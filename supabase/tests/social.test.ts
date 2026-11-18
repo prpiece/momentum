@@ -122,6 +122,12 @@ describe("check-in buddies", () => {
 });
 
 describe("send_task checks sub-tasks and the due date (20261118070000)", () => {
+  // An earlier describe ends a and b's friendship, so this one sends between fresh friends.
+  let a: User, b: User;
+  beforeAll(async () => {
+    [a, b] = await Promise.all([user(), user()]);
+    await rpc(b.db, "redeem_invite", { p_code: await rpc<string>(a.db, "create_friend_invite") });
+  });
   it("refuses wrong shapes and accepts a valid task", async () => {
     const msg = async (p: Record<string, unknown>) => (await sendTask(a, b, { title: "t", ...p })).error?.message;
     expect(await msg({ subtasks: [{ title: "s", checklist: 5 }] })).toContain("bad_subtask");

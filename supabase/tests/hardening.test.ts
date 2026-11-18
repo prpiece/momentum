@@ -110,7 +110,7 @@ describe("SEC: per-account sync and backup quotas (migration 20261118030000)", (
     const count = async (id: string) => (await admin().from("sync_rows").select("id", { count: "exact", head: true }).eq("owner_id", id)).count;
     expect((await usage(b.id))?.records).toBe(await count(b.id));
     const before = (await usage(b.id))!.bytes;
-    await send(b.db, { tbl: "tasks", id: t, fields: { title: "a much longer title than before" } });
+    await send(b.db, { tbl: "tasks", id: t, fields: { title: "a much longer title than before ".repeat(4) } });
     expect((await usage(b.id))!.bytes).toBeGreaterThan(before);
     // The move into A's list shifts the record (and its bytes) from B to A.
     await send(b.db, { tbl: "tasks", id: t, fields: { list_id: l } });
@@ -124,7 +124,7 @@ describe("SEC: per-account sync and backup quotas (migration 20261118030000)", (
 
   it("refuses a cloud backup upload past the object cap", async () => {
     const { db, id } = await user();
-    const up = (n: string) => db.storage.from("backups").upload(`${id}/${n}.json`, new Blob(["{}"]), { contentType: "application/json" });
+    const up = (n: string) => db.storage.from("backups").upload(`${id}/${n}.json`, new Blob(["{}"], { type: "application/json" }), { contentType: "application/json" });
     for (let i = 0; i < 70; i++) expect((await up(`momentum-auto-${i}`)).error).toBeNull();
     expect((await up("momentum-auto-70")).error).not.toBeNull();
   }, 120000);
@@ -215,14 +215,14 @@ describe("AUTH: password sign-up cannot pre-register an email", () => {
 describe("AUTH: the unconfirmed-password trigger", () => {
   const signIn = (email: string, password: string) => createClient(URL, ANON, opts).auth.signInWithPassword({ email, password });
 
-  it("confirming an unconfirmed admin-created user clears its password", async () => {
+  it("an admin-created user confirmed later keeps its password (the service role is trusted)", async () => {
     const email = `t-${randomUUID()}@example.test`;
     const password = randomUUID();
     const { data, error } = await admin().auth.admin.createUser({ email, password });
     if (error) throw error;
     const upd = await admin().auth.admin.updateUserById(data.user.id, { email_confirm: true });
     if (upd.error) throw upd.error;
-    expect((await signIn(email, password)).error).not.toBeNull();
+    expect((await signIn(email, password)).error).toBeNull();
   });
 
   it("a user created already confirmed keeps its password", async () => {

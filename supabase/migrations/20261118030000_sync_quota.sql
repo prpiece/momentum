@@ -214,11 +214,16 @@ begin
 end $$;
 revoke all on function public.sync_size(jsonb), public.sync_usage_track() from public, anon, authenticated;
 
-lock table public.sync_rows in share row exclusive mode;
-insert into public.sync_usage (owner_id, records, bytes)
-  select owner_id, count(*), sum(public.sync_size(data)) from public.sync_rows group by owner_id;
-create trigger sync_rows_usage after insert or update of data, owner_id or delete on public.sync_rows
-  for each row execute function public.sync_usage_track();
+-- One statement, so one transaction: the CLI runs migration statements without a wrapping transaction,
+-- and the lock must hold until the trigger exists, or a write in between would be counted twice or not at all.
+do $$
+begin
+  lock table public.sync_rows in share row exclusive mode;
+  insert into public.sync_usage (owner_id, records, bytes)
+    select owner_id, count(*), sum(public.sync_size(data)) from public.sync_rows group by owner_id;
+  create trigger sync_rows_usage after insert or update of data, owner_id or delete on public.sync_rows
+    for each row execute function public.sync_usage_track();
+end $$;
 
 /* Whether the account may add another cloud backup: under 70 files (the client keeps at most 60) and 2 GiB. */
 create function public.backups_room() returns boolean

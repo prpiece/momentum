@@ -231,20 +231,20 @@ describe("commands", () => {
     expect(await chat("today")).toContain("1. Late report");
     expect(await chat("week")).toContain("Call the bank");
     expect(await chat("inbox")).toBe("Inbox\n1. water the plants");
-    expect(await chat("list work")).toContain("Late report");
-    expect(await chat("list nowhere")).toContain("No list");
-    expect(await chat("search bank")).toBe('Matching "bank"\n1. Call the bank');
+    expect(await chat("/list work")).toContain("Late report");
+    expect(await chat("/list nowhere")).toContain("No list");
+    expect(await chat("/search bank")).toBe('Matching "bank"\n1. Call the bank');
     expect(await chat("waiting")).toBe("Waiting for\n1. Hear back from Sam");
   });
 
   it("done, snooze, move and deadline act on the numbers of the last listing", async () => {
     await chat("inbox");
-    expect(await chat("move 1 work")).toBe('Moved "water the plants" to Work.');
+    expect(await chat("/move 1 work")).toBe('Moved "water the plants" to Work.');
     expect((await byTitle("water the plants"))?.list_id).toBe(work);
     await chat("overdue");
     expect(await chat("snooze 1 friday")).toBe('Snoozed "Late report".');
     expect((await byTitle("Late report"))?.due_date).not.toBe("2020-01-01");
-    await chat("search bank");
+    await chat("/search bank");
     expect(await chat("deadline 1 dec 24")).toMatch(/^Deadline for "Call the bank": \d{4}-12-24\.$/);
     expect((await byTitle("Call the bank"))?.deadline).toMatch(/-12-24$/);
     expect(await chat("done 1")).toBe('Done: "Call the bank".');
@@ -256,7 +256,7 @@ describe("commands", () => {
 
   it("done on a repeating task completes only that occurrence", async () => {
     await chat("add Stretch every day");
-    await chat("search stretch");
+    await chat("/search stretch");
     expect(await chat("done 1")).toBe('Done: "Stretch".');
     const all = (await tasks()).filter((t) => t.title === "Stretch");
     expect(all.map((t) => t.status).sort()).toEqual(["done", "open"]);
@@ -264,11 +264,11 @@ describe("commands", () => {
   });
 
   it("habit checks in today, once for a once-a-day habit", async () => {
-    expect(await chat("habit read")).toBe('Checked in "Read".');
-    expect(await chat("habit read")).toContain("already checked in");
+    expect(await chat("/habit read")).toBe('Checked in "Read".');
+    expect(await chat("/habit read")).toContain("already checked in");
     const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney" }).format(new Date());
     expect((await replica(u.db)).get(`habit_checkins/${habitId}|${day}`)).toMatchObject({ value: 1 });
-    expect(await chat("habit nope")).toContain("No habit");
+    expect(await chat("/habit nope")).toContain("No habit");
   });
 
   it("send reaches a friend's Requests, and nobody else's", async () => {
@@ -331,7 +331,7 @@ describe("every command from every connection (D288)", () => {
 
   it("update changes the date, deadline, duration, priority, list and tags", async () => {
     await chat("add Paint fence");
-    await chat("search paint");
+    await chat("/search paint");
     expect(await chat("update 1 tomorrow 30m by dec 24 !high #diy ~Home")).toBe('Updated "Paint fence": date, deadline, duration, priority, list, tags.');
     const t = await byTitle("Paint fence");
     expect(t).toMatchObject({ list_id: home, priority: 3, duration_min: 30 });
@@ -342,7 +342,7 @@ describe("every command from every connection (D288)", () => {
   });
 
   it("view shows one task's details and its full id", async () => {
-    await chat("search paint");
+    await chat("/search paint");
     const id = String((await byTitle("Paint fence"))?.id);
     const v = await chat("view 1");
     for (const s of ["Paint fence", "List: Home", "Priority: high", "Duration: 30m", "Tags: #diy", `id: ${id}`]) expect(v).toContain(s);
@@ -350,9 +350,9 @@ describe("every command from every connection (D288)", () => {
   });
 
   it("done and reopen, by number or full id", async () => {
-    await chat("search paint");
+    await chat("/search paint");
     expect(await chat("done 1")).toBe('Done: "Paint fence".');
-    expect(await chat("search paint")).toBe('Matching "paint"\n1. Paint fence (done)');
+    expect(await chat("/search paint")).toBe('Matching "paint"\n1. Paint fence (done)');
     expect(await chat("reopen 1")).toBe('Reopened "Paint fence".');
     expect((await byTitle("Paint fence"))?.status).toBe("open");
     expect(await chat(`reopen ${(await byTitle("Paint fence"))?.id}`)).toContain("already open");
@@ -360,15 +360,15 @@ describe("every command from every connection (D288)", () => {
 
   it("reopen undoes done on a repeating task's occurrence", async () => {
     await chat("add Water plants every day");
-    await chat("search water");
+    await chat("/search water");
     await chat("done 1");
     expect(await chat("reopen 1")).toBe('Reopened "Water plants".');
     expect((await tasks()).filter((t) => t.title === "Water plants").map((t) => t.status)).toEqual(["open", "open"]);
   });
 
   it("delete moves one task to the Trash, subtasks only when asked, and restore brings it back", async () => {
-    expect(await chat("delete all")).toContain("Which one?");
-    expect(await chat(`delete ${parent} ${child}`)).toContain("one task at a time");
+    expect(await chat("/delete all")).toContain("Which one?");
+    expect(await chat(`/delete ${parent} ${child}`)).toContain("one task at a time");
     expect(await chat(`delete ${parent}`)).toContain('"Plan trip" has 1 subtask. To move them to the Trash too, send: delete');
     expect((await stored(parent)).deleted_at).toBeNull();
     expect(await chat(`delete ${parent} with subtasks`)).toBe(`Moved "Plan trip" with 1 subtask ("Book flights") to the Trash. To undo: restore ${parent}`);
@@ -384,14 +384,14 @@ describe("every command from every connection (D288)", () => {
     expect((await stored(parent)).deleted_at).toBeNull();
     expect(await chat(`restore ${child}`)).toContain("isn't in the Trash");
     // A number from a listing works too.
-    await chat("search book");
+    await chat("/search book");
     await chat("delete 1");
     expect(await chat("restore 1")).toBe('Restored "Book flights".');
   });
 
   it("habits shows today's habits", async () => {
     expect(await chat("habits")).toBe("Habits today\nRead: not yet");
-    await chat("habit read");
+    await chat("/habit read");
     expect(await chat("habits")).toBe("Habits today\nRead: done");
   });
 
@@ -406,7 +406,7 @@ describe("every command from every connection (D288)", () => {
     expect(await chat(`delete ${parent}`)).toContain("can only add tasks");
     expect(await chat("add from an add-only chat")).toBe('Added "from an add-only chat".');
     await rpc(u.db, "set_connection_permission", { p_id: link.id, p_permission: "full" });
-    expect(await chat("search add-only")).toContain("1. from an add-only chat");
+    expect(await chat("/search add-only")).toContain("1. from an add-only chat");
   });
 
   it("SOC-21: the webhook takes its secret in a header, and the old URL form still works", async () => {
