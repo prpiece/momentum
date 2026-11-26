@@ -350,9 +350,12 @@
     outline-offset: 2px;
   }
 
+  /* Selected text: stronger than row selection (accent-soft), and it stays visible over hover fills (D361). */
   ::selection {
-    background: var(--accent-soft);
+    background: color-mix(in srgb, var(--accent) 40%, transparent);
+    color: var(--fg);
   }
+  [data-theme="dark"] ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
 }
 
 /* The window chrome and the content panel stay solid; a custom background shows only inside task lists (D222, BackgroundLayer). */
