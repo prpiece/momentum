@@ -1,9 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { todayLocal } from "../domain/dates";
 import { MAX_SUBTASK_DEPTH } from "../domain/types";
 import { addList, addTask, replaceAll, setEditGuard, updateList, useData } from "../stores/data";
 import { replaceHabits, setCheckin } from "../stores/habits";
 import { answerAgentRequest, runAgentRequest as run } from "./agentApi";
+import { fetchAttachment, readAttachment } from "./appFiles";
+
+vi.mock("./appFiles", async (orig) => ({ ...(await orig<typeof import("./appFiles")>()), readAttachment: vi.fn(async () => null), fetchAttachment: vi.fn(async () => false) }));
 
 // Repos are no-ops outside Tauri, so this runs the agent ops against the real stores.
 beforeEach(() => {
@@ -13,6 +16,9 @@ beforeEach(() => {
 const live = () => Object.values(useData.getState().tasks).filter((t) => !t.deletedAt);
 type Res = { task: { id: string; title: string; tags: string[]; planned: string | null }; subtasks: { id: string }[] };
 const call = (op: string, args: unknown) => run(op, args) as Res;
+/** `get` answers asynchronously: it reads the note images. */
+const got = (id: string | undefined) => run("get", { id }) as Promise<Res & { attachments: Att[] }>;
+type Att = { name: string; mimeType?: string; data?: string; skipped?: string };
 
 describe("add", () => {
   it("lists the tags it just created", () => {
@@ -136,12 +142,12 @@ describe("find explains a miss (AGENT-01/03)", () => {
 
 describe("delete on a recurring task (AGENT-04)", () => {
   const series = () => addTask({ title: "Tuesdays", schedule: { kind: "day", date: "2026-10-25" }, recurrence: { rule: "FREQ=DAILY", exdates: [], tz: null } });
-  it("removes only the current occurrence by default, the series with scope all", () => {
+  it("removes only the current occurrence by default, the series with scope all", async () => {
     const s = series();
     const d = run("delete", { id: s.id }) as { deleted: { planned: string; repeats: string } };
     expect(d.deleted.planned).toBe("2026-10-25");
     expect(useData.getState().tasks[s.id].deletedAt).toBeNull();
-    expect(call("get", { id: s.id }).task.planned).toBe("2026-10-26");
+    expect((await got(s.id)).task.planned).toBe("2026-10-26");
     run("delete", { id: s.id, scope: "all" });
     expect(useData.getState().tasks[s.id].deletedAt).not.toBeNull();
   });
@@ -176,14 +182,14 @@ describe("habits", () => {
 });
 
 describe("recurrence info, archived lists, structured add (AGENT-15/17/19)", () => {
-  it("says whether a task is an occurrence and of which series", () => {
+  it("says whether a task is an occurrence and of which series", async () => {
     const t = addTask({ title: "Weekly", schedule: { kind: "day", date: "2026-10-25" }, recurrence: { rule: "FREQ=WEEKLY;COUNT=5", exdates: [], tz: null } });
-    expect(call("get", { id: t.id }).task).toMatchObject({ isOccurrence: true, seriesId: t.id });
+    expect((await got(t.id)).task).toMatchObject({ isOccurrence: true, seriesId: t.id });
     const plain = call("add", { text: "plain" }).task;
     expect(plain).toMatchObject({ isOccurrence: false, seriesId: null, archived: false });
     run("complete", { id: t.id });
     const done = Object.values(useData.getState().tasks).find((x) => x.recurrenceParentId === t.id);
-    expect(call("get", { id: done?.id }).task).toMatchObject({ isOccurrence: true, seriesId: t.id });
+    expect((await got(done?.id)).task).toMatchObject({ isOccurrence: true, seriesId: t.id });
   });
   it("adds with structured fields and a time block, and updates the time and pin", () => {
     const r = call("add", { text: "dentist", date: "2026-12-01", time: "14:30", durationMin: 45, priority: "high", tags: ["health"], deadline: "2026-12-02" });
@@ -311,28 +317,98 @@ describe("view-only lists", () => {
 
 describe("agent:request nonce", () => {
   const req = { id: "r1", op: "add", args: { text: "spoofed" } };
-  it("ignores a request with a missing or wrong nonce, and runs one with the right nonce", () => {
-    expect(answerAgentRequest(req, "secret")).toBeNull();
-    expect(answerAgentRequest({ ...req, nonce: "guess" }, "secret")).toBeNull();
-    expect(answerAgentRequest({ ...req, nonce: "secret" }, null)).toBeNull();
-    expect(answerAgentRequest({ ...req, nonce: "" }, "")).toBeNull();
+  it("ignores a request with a missing or wrong nonce, and runs one with the right nonce", async () => {
+    expect(await answerAgentRequest(req, "secret")).toBeNull();
+    expect(await answerAgentRequest({ ...req, nonce: "guess" }, "secret")).toBeNull();
+    expect(await answerAgentRequest({ ...req, nonce: "secret" }, null)).toBeNull();
+    expect(await answerAgentRequest({ ...req, nonce: "" }, "")).toBeNull();
     expect(live()).toHaveLength(0);
-    const out = answerAgentRequest({ ...req, nonce: "secret" }, "secret");
+    const out = await answerAgentRequest({ ...req, nonce: "secret" }, "secret");
     expect(JSON.parse(out ?? "{}").ok).toBe(true);
     expect(live()).toHaveLength(1);
   });
 });
 
 describe("spent repeat rules and event ranges", () => {
-  it("refuses an expired repeat rule up front and leaves the task as it was", () => {
+  it("refuses an expired repeat rule up front and leaves the task as it was", async () => {
     const t = addTask({ title: "Plain", schedule: { kind: "day", date: "2026-10-25" } });
     const before = JSON.stringify(useData.getState().tasks);
     for (const repeat of ["FREQ=DAILY;UNTIL=20200101", "FREQ=DAILY;COUNT=0"]) expect(() => run("update", { id: t.id, repeat }), repeat).toThrow(/no occurrence/);
     expect(JSON.stringify(useData.getState().tasks)).toBe(before);
-    expect(call("get", { id: t.id }).task.title).toBe("Plain");
+    expect((await got(t.id)).task.title).toBe("Plain");
     expect(() => run("update", { id: t.id, repeat: "FREQ=DAILY" })).not.toThrow();
   });
   it("rejects events with only a `to` before today", () => {
     expect(() => run("events", { to: "2000-01-01" })).toThrow(/to is before from/);
+  });
+});
+
+describe("get returns the note images (D363)", () => {
+  const read = vi.mocked(readAttachment);
+  const fetchIt = vi.mocked(fetchAttachment);
+  const MB = 1024 * 1024;
+  /** Files on this device, by name: their size in bytes. */
+  let disk: Record<string, number>;
+  beforeEach(() => {
+    disk = {};
+    read.mockReset().mockImplementation(async (name) => (name in disk ? new Blob([new Uint8Array(disk[name])]) : null));
+    fetchIt.mockReset().mockResolvedValue(false);
+  });
+  afterEach(() => vi.useRealTimers());
+  const img = (n: string) => `![](attachment:${n})`;
+
+  it("returns each image as base64 in note order, subtask images after the task's", async () => {
+    disk = { "b.png": 3, "a.jpg": 3, "c.webp": 3 };
+    const p = addTask({ title: "Feedback", description: `look ${img("b.png")}\nand ${img("a.jpg")} ${img("b.png")}` });
+    addTask({ title: "Kid", parentId: p.id, description: img("c.webp") });
+    const r = await got(p.id);
+    expect(r.attachments).toEqual([
+      { name: "b.png", mimeType: "image/png", data: "AAAA" },
+      { name: "a.jpg", mimeType: "image/jpeg", data: "AAAA" },
+      { name: "c.webp", mimeType: "image/webp", data: "AAAA" },
+    ]);
+    expect(r.task).toMatchObject({ title: "Feedback" });
+  });
+  it("never reads a name that isn't the attachment shape, and marks other files unsupported", async () => {
+    const t = addTask({ title: "x", description: `${img("../../secret.png")} ${img("C:\\a.png")} ${img(`${"a".repeat(65)}.png`)} ${img("doc.pdf")}` });
+    expect((await got(t.id)).attachments).toEqual([{ name: "doc.pdf", skipped: "unsupported" }]);
+    expect(read).not.toHaveBeenCalled();
+  });
+  it("downloads an image this device doesn't have yet, and says when it can't", async () => {
+    fetchIt.mockImplementation(async (name) => {
+      if (name !== "synced.png") return false;
+      disk[name] = 6;
+      return true;
+    });
+    const t = addTask({ title: "x", description: `${img("synced.png")} ${img("gone.png")}` });
+    expect((await got(t.id)).attachments).toEqual([{ name: "synced.png", mimeType: "image/png", data: "AAAAAAAA" }, { name: "gone.png", skipped: "missing" }]);
+    expect(fetchIt.mock.calls.map((c) => c[0])).toEqual(["synced.png", "gone.png"]);
+  });
+  it("gives up on downloads after the time budget, so the reply beats the bridge's 10 s timeout", async () => {
+    vi.useFakeTimers();
+    fetchIt.mockReturnValue(new Promise(() => {}));
+    disk = { "here.png": 3 };
+    const t = addTask({ title: "x", description: `${img("slow.png")} ${img("slower.png")} ${img("here.png")}` });
+    const pending = got(t.id);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect((await pending).attachments).toEqual([{ name: "slow.png", skipped: "offline" }, { name: "slower.png", skipped: "offline" }, { name: "here.png", mimeType: "image/png", data: "AAAA" }]);
+    expect(fetchIt).toHaveBeenCalledTimes(1); // one budget for the whole reply, not one per image
+  });
+  it("caps at 4 images, 5 MB each and 8 MB in all (base64), reporting what it left out", async () => {
+    disk = { "big.png": 4 * MB, "a.png": 3 * MB, "b.png": 3 * MB, "c.png": 1, "d.png": 1, "e.png": 1, "f.png": 1 };
+    const t = addTask({ title: "x", description: Object.keys(disk).map(img).join(" ") });
+    const r = (await got(t.id)).attachments.map((a) => [a.name, a.skipped ?? "ok"]);
+    // 4 MB is over 5 MB once encoded; a and b are 4 MB each encoded, so c no longer fits the 8 MB total.
+    expect(r).toEqual([["big.png", "too_large"], ["a.png", "ok"], ["b.png", "ok"], ["c.png", "over_limit"], ["d.png", "over_limit"], ["e.png", "over_limit"], ["f.png", "over_limit"]]);
+    disk = { "1.png": 1, "2.png": 1, "3.png": 1, "4.png": 1, "5.png": 1 };
+    read.mockClear();
+    const u = addTask({ title: "y", description: Object.keys(disk).map(img).join(" ") });
+    expect((await got(u.id)).attachments.map((a) => a.skipped ?? "ok")).toEqual(["ok", "ok", "ok", "ok", "over_limit"]);
+    expect(read).not.toHaveBeenCalledWith("5.png"); // past the count cap nothing more is read
+  });
+  it("gives attachments: [] when the note has no images, and only get adds them", async () => {
+    const t = addTask({ title: "plain", description: "no pictures" });
+    expect((await got(t.id)).attachments).toEqual([]);
+    expect(call("update", { id: t.id, title: "still plain" })).not.toHaveProperty("attachments");
   });
 });

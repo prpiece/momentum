@@ -590,6 +590,14 @@ fn human(op: &str, d: &Value) -> String {
             for k in d["subtasks"].as_array().into_iter().flatten() {
                 out.push_str(&format!("\n  {}", task_line(k)));
             }
+            // Note images: names and sizes here, the data only with --json (D363).
+            for a in d["attachments"].as_array().into_iter().flatten() {
+                let what = match a["data"].as_str() {
+                    Some(b64) => format!("{} KB", (b64.len() * 3 / 4).div_ceil(1024)),
+                    None => format!("skipped: {}", s(&a["skipped"])),
+                };
+                out.push_str(&format!("\nimage {} ({what})", s(&a["name"])));
+            }
             out
         }
         "add" => format!("Added {}{}", task_line(&d["task"]), d["note"].as_str().map(|n| format!("\n{n}")).unwrap_or_default()),
@@ -717,7 +725,7 @@ fn tools() -> Value {
           "inputSchema": { "type": "object", "properties": { "view": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 200 }, "includeArchived": { "type": "boolean", "description": "Also tasks in archived lists (their archived field is true)." } } } },
         { "name": "search_tasks", "description": "Find tasks whose title or notes contain the words. Open and finished by default; status narrows it.",
           "inputSchema": { "type": "object", "properties": { "text": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 200 }, "status": { "type": "string", "enum": ["open", "done", "all"] }, "includeArchived": { "type": "boolean", "description": "Also tasks in archived lists." } }, "required": ["text"] } },
-        { "name": "get_task", "description": "One task with its subtasks.", "inputSchema": { "type": "object", "properties": id, "required": ["id"] } },
+        { "name": "get_task", "description": "One task with its subtasks, and the images pasted into their notes (screenshots, photos) as image blocks, so call it to see a task's pictures. The attachments field names each image in note order, or says why one was left out (at most 4 images, 8 MB in all).", "inputSchema": { "type": "object", "properties": id, "required": ["id"] } },
         { "name": "add_task", "description": "Add a task from quick-add text: dates, times, durations, !priority, #tags, ~List and repeats are picked out, e.g. \"call mom by fri 15m !high #family\".",
           "inputSchema": { "type": "object", "properties": { "text": { "type": "string" }, "list": { "type": "string", "description": "List name (default Inbox)." }, "parentId": { "type": "string", "description": "Make it a subtask of this task." }, "date": { "type": "string", "description": "Planned day: YYYY-MM-DD or \"someday\"." }, "time": { "type": "string", "description": "HH:mm: makes it a time block on its day (today if no date)." }, "deadline": { "type": "string", "description": "YYYY-MM-DD." }, "durationMin": { "type": "integer", "description": "Expected minutes." }, "priority": { "type": "string", "enum": ["none", "low", "medium", "high"] }, "tags": { "type": "array", "items": { "type": "string" } } }, "required": ["text"] } },
         { "name": "update_task", "description": "Change fields of a task. Only the fields given change.",
@@ -800,14 +808,30 @@ fn mcp_reply(msg: &Value) -> Option<Value> {
             let name = msg["params"]["name"].as_str().unwrap_or("");
             let Some(op) = tool_op(name) else { return fail(-32602, &format!("unknown tool {name}")) };
             let args = msg["params"].get("arguments").cloned().unwrap_or_else(|| json!({}));
-            let (text, is_error) = match call(op, &args) {
-                Ok(v) => (serde_json::to_string_pretty(&v).unwrap_or_default(), false),
-                Err(Fail::Error(m) | Fail::Usage(m)) => (m, true),
-            };
-            ok(json!({ "content": [{ "type": "text", "text": text }], "isError": is_error }))
+            ok(tool_result(op, call(op, &args)))
         }
         m => fail(-32601, &format!("method not found: {m}")),
     }
+}
+
+/// A `tools/call` result: the JSON as one text block. `get`'s note images (D363) leave the text and follow it
+/// as image blocks, in note order; the text keeps each attachment's name and type, or why it was skipped.
+fn tool_result(op: &str, res: R<Value>) -> Value {
+    let mut v = match res {
+        Ok(v) => v,
+        Err(Fail::Error(m) | Fail::Usage(m)) => return json!({ "content": [{ "type": "text", "text": m }], "isError": true }),
+    };
+    let mut images = Vec::new();
+    if op == "get" {
+        for a in v.get_mut("attachments").and_then(Value::as_array_mut).into_iter().flatten() {
+            if let Some(data) = a.as_object_mut().and_then(|o| o.remove("data")) {
+                images.push(json!({ "type": "image", "data": data, "mimeType": a["mimeType"] }));
+            }
+        }
+    }
+    let mut content = vec![json!({ "type": "text", "text": serde_json::to_string_pretty(&v).unwrap_or_default() })];
+    content.extend(images);
+    json!({ "content": content, "isError": false })
 }
 
 /// Tool calls in flight, by request id, and whether the client has cancelled them. A call can't be taken
@@ -1066,5 +1090,49 @@ mod tests {
         assert!(["list_tasks", "search_tasks", "get_task", "add_task", "update_task", "complete_task", "list_habits"].iter().all(|n| names.contains(n)));
         assert!(names.iter().all(|n| tool_op(n).is_some()));
         assert_eq!(mcp_reply(&json!({ "jsonrpc": "2.0", "id": 3, "method": "nope" })).unwrap()["error"]["code"], -32601);
+    }
+
+    fn with_images() -> Value {
+        json!({ "task": { "id": "t1", "title": "Feedback", "notes": "![](attachment:a.png)" }, "subtasks": [], "attachments": [
+            { "name": "a.png", "mimeType": "image/png", "data": "QUJD" },
+            { "name": "b.pdf", "skipped": "unsupported" },
+            { "name": "c.jpg", "mimeType": "image/jpeg", "data": "REVG" }
+        ] })
+    }
+
+    #[test]
+    fn get_task_sends_note_images_as_image_blocks() {
+        let r = tool_result("get", Ok(with_images()));
+        assert_eq!(r["isError"], false);
+        let content = r["content"].as_array().unwrap();
+        assert_eq!(content.len(), 3);
+        let text = content[0]["text"].as_str().unwrap();
+        assert!(!text.contains("QUJD") && !text.contains("REVG"), "no image data in the text");
+        let parsed: Value = serde_json::from_str(text).unwrap();
+        assert_eq!(parsed["task"]["notes"], "![](attachment:a.png)");
+        assert_eq!(parsed["attachments"], json!([{ "name": "a.png", "mimeType": "image/png" }, { "name": "b.pdf", "skipped": "unsupported" }, { "name": "c.jpg", "mimeType": "image/jpeg" }]));
+        assert_eq!(content[1], json!({ "type": "image", "data": "QUJD", "mimeType": "image/png" }));
+        assert_eq!(content[2], json!({ "type": "image", "data": "REVG", "mimeType": "image/jpeg" }));
+    }
+
+    #[test]
+    fn other_tools_and_errors_keep_one_text_block() {
+        let r = tool_result("list", Ok(with_images()));
+        assert_eq!(r["content"].as_array().unwrap().len(), 1);
+        assert!(r["content"][0]["text"].as_str().unwrap().contains("QUJD"), "only get_task maps images");
+        let e = tool_result("get", Err(Fail::Error("No task with id x.".into())));
+        assert_eq!(e, json!({ "content": [{ "type": "text", "text": "No task with id x." }], "isError": true }));
+        let none = tool_result("get", Ok(json!({ "task": {}, "subtasks": [], "attachments": [] })));
+        assert_eq!(none["content"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn human_get_lists_attachments_without_their_data() {
+        let mut d = with_images();
+        d["attachments"][0]["data"] = json!("A".repeat(4096)); // 3 KB once decoded
+        let out = human("get", &d);
+        assert!(out.contains("image a.png (3 KB)"), "{out}");
+        assert!(out.contains("image b.pdf (skipped: unsupported)"), "{out}");
+        assert!(!out.contains("AAAA") && !out.contains("REVG"), "{out}");
     }
 }
