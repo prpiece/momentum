@@ -14,7 +14,7 @@ export const TOKENS = {
     "accent": "#5151CC",
     "accent-hover": "#4949B8",
     "accent-press": "#4141A3",
-    "accent-soft": "#EFEEF6",
+    "accent-soft": "#E0DEEE",
     "accent-fg": "#FFFFFF",
     "accent-text": "#5151CC",
     "danger": "#C8352A",
@@ -60,7 +60,7 @@ export const TOKENS = {
     "accent": "#9C9CF2",
     "accent-hover": "#AAAAF4",
     "accent-press": "#8989D5",
-    "accent-soft": "#323447",
+    "accent-soft": "#333649",
     "accent-fg": "#141519",
     "accent-text": "#9C9CF2",
     "danger": "#EF6C5C",
@@ -98,7 +98,7 @@ export const TOKENS = {
         "accent": "#2563D9",
         "accent-hover": "#2159C3",
         "accent-press": "#1E4FAE",
-        "accent-soft": "#ECF0F7",
+        "accent-soft": "#D8E0EF",
         "accent-fg": "#FFFFFF",
         "accent-text": "#2563D9"
       },
@@ -106,7 +106,7 @@ export const TOKENS = {
         "accent": "#7AA8F7",
         "accent-hover": "#8DB4F8",
         "accent-press": "#6B94D9",
-        "accent-soft": "#2C3648",
+        "accent-soft": "#2D3749",
         "accent-fg": "#141519",
         "accent-text": "#7AA8F7"
       }
@@ -116,7 +116,7 @@ export const TOKENS = {
         "accent": "#0B7A75",
         "accent-hover": "#0A6E69",
         "accent-press": "#09625E",
-        "accent-soft": "#EAF2EF",
+        "accent-soft": "#D3E4DD",
         "accent-fg": "#FFFFFF",
         "accent-text": "#0B7A75"
       },
@@ -134,7 +134,7 @@ export const TOKENS = {
         "accent": "#277F4B",
         "accent-hover": "#237244",
         "accent-press": "#1F663C",
-        "accent-soft": "#ECF2EC",
+        "accent-soft": "#D7E3D7",
         "accent-fg": "#FFFFFF",
         "accent-text": "#277F4B"
       },
@@ -152,7 +152,7 @@ export const TOKENS = {
         "accent": "#E0A021",
         "accent-hover": "#CA901E",
         "accent-press": "#B8831B",
-        "accent-soft": "#FBF5E9",
+        "accent-soft": "#F2DEB7",
         "accent-fg": "#141519",
         "accent-text": "#8C5B00"
       },
@@ -170,7 +170,7 @@ export const TOKENS = {
         "accent": "#C8432B",
         "accent-hover": "#B43C27",
         "accent-press": "#A03622",
-        "accent-soft": "#F9EDE9",
+        "accent-soft": "#F3DBD3",
         "accent-fg": "#FFFFFF",
         "accent-text": "#C8432B"
       },
@@ -178,7 +178,7 @@ export const TOKENS = {
         "accent": "#F28B74",
         "accent-hover": "#F49B87",
         "accent-press": "#D57A66",
-        "accent-soft": "#423131",
+        "accent-soft": "#443333",
         "accent-fg": "#141519",
         "accent-text": "#F28B74"
       }
@@ -188,7 +188,7 @@ export const TOKENS = {
         "accent": "#C23668",
         "accent-hover": "#AF315E",
         "accent-press": "#9B2B53",
-        "accent-soft": "#F8ECEE",
+        "accent-soft": "#F2DADE",
         "accent-fg": "#FFFFFF",
         "accent-text": "#C23668"
       },
@@ -196,7 +196,7 @@ export const TOKENS = {
         "accent": "#F084AB",
         "accent-hover": "#F295B7",
         "accent-press": "#D37496",
-        "accent-soft": "#41303B",
+        "accent-soft": "#43323D",
         "accent-fg": "#141519",
         "accent-text": "#F084AB"
       }
@@ -206,7 +206,7 @@ export const TOKENS = {
         "accent": "#7A45C8",
         "accent-hover": "#6E3EB4",
         "accent-press": "#6237A0",
-        "accent-soft": "#F3EDF6",
+        "accent-soft": "#E8DCEE",
         "accent-fg": "#FFFFFF",
         "accent-text": "#7A45C8"
       },
@@ -214,7 +214,7 @@ export const TOKENS = {
         "accent": "#B892F0",
         "accent-hover": "#C2A1F2",
         "accent-press": "#A280D3",
-        "accent-soft": "#373247",
+        "accent-soft": "#393449",
         "accent-fg": "#141519",
         "accent-text": "#B892F0"
       }
@@ -224,7 +224,7 @@ export const TOKENS = {
         "accent": "#525B73",
         "accent-hover": "#4A5268",
         "accent-press": "#42495C",
-        "accent-soft": "#EFEFEF",
+        "accent-soft": "#E0E0E0",
         "accent-fg": "#FFFFFF",
         "accent-text": "#525B73"
       },
@@ -242,7 +242,7 @@ export const TOKENS = {
         "accent": "#3A3733",
         "accent-hover": "#4E4B47",
         "accent-press": "#5D5B58",
-        "accent-soft": "#EDECEA",
+        "accent-soft": "#E1E0DD",
         "accent-fg": "#FFFFFF",
         "accent-text": "#3A3733"
       },
@@ -260,7 +260,7 @@ export const TOKENS = {
         "accent": "#5151CC",
         "accent-hover": "#4949B8",
         "accent-press": "#4141A3",
-        "accent-soft": "#EFEEF6",
+        "accent-soft": "#E0DEEE",
         "accent-fg": "#FFFFFF",
         "accent-text": "#5151CC"
       },
@@ -268,7 +268,7 @@ export const TOKENS = {
         "accent": "#9C9CF2",
         "accent-hover": "#AAAAF4",
         "accent-press": "#8989D5",
-        "accent-soft": "#323447",
+        "accent-soft": "#333649",
         "accent-fg": "#141519",
         "accent-text": "#9C9CF2"
       }

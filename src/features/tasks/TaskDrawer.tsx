@@ -442,7 +442,8 @@ ${md}` : md });
         role="button"
         tabIndex={0}
         aria-label="Edit description"
-        onClick={(e) => !(e.target instanceof HTMLAnchorElement) && setEditing(true)}
+        // A drag that selected text stays in read mode, so the selection stays visible and copyable (D361).
+        onClick={(e) => !(e.target instanceof HTMLAnchorElement) && !!window.getSelection()?.isCollapsed && setEditing(true)}
         onKeyDown={(e) => e.key === "Enter" && setEditing(true)}
         className="prose-md min-h-24 cursor-text rounded-control py-1 pl-[30px] pr-1 text-fg-2 hover:bg-surface-2"
       >

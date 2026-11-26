@@ -98,6 +98,28 @@ describe.each(ACCENTS.slice(1))("accent preset $id", (a) => {
   });
 });
 
+// Selected text (notes, inputs) is the accent at a fixed strength over whatever it sits on, hover included, with
+// fg text on it (D361). Read from the ::selection rules: color-mix(in srgb, accent N%, transparent).
+describe("text selection", () => {
+  const pct = (sel: RegExp) => Number(css.match(new RegExp(`${sel.source}\\s*\\{[^}]*var\\(--accent\\) (\\d+)%`))?.[1]) / 100;
+  const over = (a: string, u: string, al: number) =>
+    "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * al + parseInt(u.slice(i, i + 2), 16) * (1 - al)).toString(16).padStart(2, "0")).join("");
+  // Dark adds the raised layer's hover (the task drawer, where notes live).
+  const darkUnder = [...SURFACES.map((k) => dark[k]), block('[data-theme="dark"] .layer-raised')["surface-2"]];
+  it.each([
+    ["light", light.fg, SURFACES.map((k) => light[k]), ACCENTS.map((a) => a.light), pct(/\n {2}::selection/)],
+    ["dark", dark.fg, darkUnder, ACCENTS.map((a) => a.dark), pct(/\[data-theme="dark"\] ::selection/)],
+  ])("is visible on every %s surface for every accent", (_n, fg, under, accents, al) => {
+    expect(al).toBeGreaterThan(0);
+    for (const a of accents)
+      for (const u of under) {
+        const sel = over(a, u, al);
+        expect(contrast(sel, u), `${a} selection on ${u}`).toBeGreaterThanOrEqual(1.25);
+        expect(contrast(fg, sel), `fg on ${a} selection over ${u}`).toBeGreaterThanOrEqual(4.5);
+      }
+  });
+});
+
 it("indigo, the default, matches :root and the dark block", () => {
   expect(light.accent).toBe(ACCENTS[0].light);
   expect(dark.accent).toBe(ACCENTS[0].dark);
