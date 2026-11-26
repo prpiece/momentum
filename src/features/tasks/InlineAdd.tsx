@@ -25,6 +25,10 @@ export function useAddSuggest(text: string, setText: (t: string) => void, input:
   return useTokenSuggest({ text, setText, input, lists: smartParse ? names.lists : [], tags: smartParse ? names.tags : [] });
 }
 
+/** The borderless add row under a group of tasks: a board column, a list section, the subtask list. */
+export const addField =
+  "mt-1 h-8 w-full rounded-control border border-transparent bg-transparent px-2 text-[length:var(--fs-sm)] outline-none placeholder:text-muted hover:bg-surface-2 focus-visible:border-accent-text focus-visible:bg-surface focus-visible:shadow-[var(--focus-ring-input)] focus-visible:outline-none";
+
 /**
  * The compact add field of boards, matrix quadrants and the subtask list. It parses the same natural
  * language as the main bar (D220); the view's context arrives as `defaults`, explicit tokens win.

@@ -9,6 +9,7 @@ import {
   type GroupBy,
   type LocalDate,
   type Schedule,
+  type Section,
   type SmartListId,
   type SortBy,
   type Tag,
@@ -174,6 +175,17 @@ export function groupVMs(vms: readonly TaskVM[], groupBy: GroupBy, ctx: GroupCtx
     }
   }
   return [...groups.values()].sort((a, b) => (listOrder.get(a.key) ?? 0) - (listOrder.get(b.key) ?? 0) || a.key.localeCompare(b.key));
+}
+
+/**
+ * One list's open roots under its sections (D362): unsectioned first with no label, then every section in
+ * `sortOrder`, empty ones too. A task whose section is gone counts as unsectioned. Items keep the incoming order.
+ */
+export function groupBySection(vms: readonly TaskVM[], sections: readonly Section[]): Group[] {
+  const none: Group = { key: "all", label: "", items: [] };
+  const bySection = new Map([...sections].sort((a, b) => a.sortOrder - b.sortOrder).map((s): [string, Group] => [s.id, { key: `section:${s.id}`, label: s.name, items: [] }]));
+  for (const vm of vms) (bySection.get(vm.task.sectionId ?? "") ?? none).items.push(vm);
+  return [none, ...bySection.values()];
 }
 
 /**

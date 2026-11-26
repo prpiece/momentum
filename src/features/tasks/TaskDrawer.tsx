@@ -24,7 +24,7 @@ import { openSend } from "../friends/friendsUi";
 import { confirmShareMove } from "../friends/moveGuard";
 import { deleteTasks, editTask, setWontDo, toggleDone } from "./actions";
 import { NoteMarkdown } from "./NoteMarkdown";
-import { InlineAdd } from "./InlineAdd";
+import { addField, InlineAdd } from "./InlineAdd";
 import { DeadlineEditor, DurationEditor, WaitingEditor } from "./PlanningEditors";
 import { ScheduleEditor } from "./ScheduleEditor";
 import { TaskComments } from "./TaskComments";
@@ -623,7 +623,6 @@ function Reorderable({ ids, onMove, children }: { ids: string[]; onMove: (id: st
 
 /** A row with a grip handle (pointer or Space + arrows); the rest of the row stays clickable and editable. */
 /** The "+ Add subtask" / "+ Add item" field: a quiet row that shows the input focus ring once focused. */
-const addField = "mt-1 h-8 w-full rounded-control border border-transparent bg-transparent px-2 text-[length:var(--fs-sm)] outline-none placeholder:text-muted hover:bg-surface-2 focus-visible:border-accent-text focus-visible:bg-surface focus-visible:shadow-[var(--focus-ring-input)] focus-visible:outline-none";
 
 function SortableItem({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, transition, isDragging, isOver, index, activeIndex } = useSortable({ id, transition: SORT_TRANSITION });

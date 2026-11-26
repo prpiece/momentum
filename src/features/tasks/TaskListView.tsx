@@ -1,27 +1,30 @@
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronRight } from "lucide-react";
-import { useEffect, useMemo, useRef } from "react";
+import { ChevronRight, Plus } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { droppedSchedule } from "../../domain/calendar";
 import { todayLocal } from "../../domain/dates";
 import { rangeBetween } from "../../domain/focus";
 import { idsMoveBy, idsMoveNear } from "../../domain/order";
-import { flattenTree, groupVMs, sortVMs, topLevelIn, type TaskVM, type TreeRow } from "../../domain/taskViews";
+import { flattenTree, groupBySection, groupVMs, sortVMs, topLevelIn, type TaskVM, type TreeRow } from "../../domain/taskViews";
 import type { ViewId, ViewOptions } from "../../domain/types";
 import { onDrop } from "../../lib/dnd";
-import { reorderTask, useData } from "../../stores/data";
+import { addSection, canEdit, mayEdit, reorderTask, useData } from "../../stores/data";
 import { applySchedule, currentSchedule } from "../../stores/schedule";
 import { useSettings } from "../../stores/settings";
 import { openTask, setSelection, toggleCollapsed, useUi } from "../../stores/ui";
 import type { Derived } from "../../domain/taskViews";
+import { addField, InlineAdd } from "./InlineAdd";
 import { TaskRow, type RowClick } from "./TaskRow";
 import { isDayView, setManualOrder, setViewOptions, viewOptionsOf } from "./viewOptions";
 import type { TaskViewSpec } from "./viewSpec";
 
 type Row =
-  | { kind: "header"; key: string; label: string; count: number; collapsible?: string; date?: string }
-  | { kind: "task"; key: string; row: TreeRow; parent?: string };
+  | { kind: "header"; key: string; label: string; count: number; collapsible?: string; expanded?: boolean; date?: string }
+  | { kind: "task"; key: string; row: TreeRow; parent?: string }
+  | { kind: "add"; key: string; sectionId: string; label: string }
+  | { kind: "newSection"; key: string; listId: string };
 
 /** Views ordered by date (Today, Upcoming, any list sorted or grouped by date) move tasks between days instead of reordering (D253). */
 const movesByDate = (o: ViewOptions) => o.groupBy === "date" || o.sortBy === "date";
@@ -76,6 +79,7 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
   const { spec, vms, derived, options } = props;
   const lists = useData((s) => s.lists);
   const tags = useData((s) => s.tags);
+  const allSections = useData((s) => s.sections);
   const collapsed = useUi((s) => s.collapsed);
   const today = todayLocal();
   const saved = useSettings((s) => s.settings.manualOrder[spec.id]);
@@ -83,6 +87,10 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
   const reorderable = (!!spec.list || dayView) && options.sortBy === "manual" && options.groupBy === "none";
   const container = spec.id;
   const byDate = !reorderable && movesByDate(options);
+  // A single list (Inbox too) in its plain order shows its sections (D362); an explicit group-by wins.
+  const sectionList = spec.list && options.groupBy === "none" ? spec.list : null;
+  const editable = !!sectionList && canEdit(sectionList.id);
+  const sections = useMemo(() => (sectionList ? Object.values(allSections).filter((x) => x.listId === sectionList.id) : []), [allSections, sectionList]);
 
   const { rows, groups } = useMemo(() => {
     // Every view nests a subtask under its parent when both are in it; otherwise the subtask
@@ -97,17 +105,28 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
     const groups: string[][] = [];
     const openOnes = spec.splitCompleted ? vms.filter(isOpen) : vms;
     const roots = topLevelIn(openOnes);
-    for (const g of groupVMs(sortVMs(roots, options.sortBy, saved), options.groupBy, { today, lists: new Map(Object.entries(lists)), tags: new Map(Object.entries(tags)) })) {
+    const sorted = sortVMs(roots, options.sortBy, saved);
+    const grouped = sections.length
+      ? groupBySection(sorted, sections)
+      : groupVMs(sorted, options.groupBy, { today, lists: new Map(Object.entries(lists)), tags: new Map(Object.entries(tags)) });
+    for (const g of grouped) {
       // Day groups (Today, each of the next seven days) take drops too (D253).
       const date = options.groupBy !== "date" ? undefined : g.key === "1" ? today : g.key.startsWith("2:") ? g.key.slice(2) : undefined;
-      if (g.label) out.push({ kind: "header", key: `h:${g.key}`, label: g.label, count: g.items.length, date });
+      // Sections start expanded: a key in the map means collapsed.
+      const section = g.key.startsWith("section:");
+      const shown = !section || !collapsed[g.key];
+      if (section) out.push({ kind: "header", key: `h:${g.key}`, label: g.label, count: g.items.length, collapsible: g.key, expanded: shown });
+      else if (g.label) out.push({ kind: "header", key: `h:${g.key}`, label: g.label, count: g.items.length, date });
       const ids: string[] = [];
-      for (const r of flattenTree(g.items, childrenOf, collapsedSet, all)) {
-        out.push({ kind: "task", key: `${g.key}:${r.vm.task.id}`, row: r, parent: parentOf(r) });
-        if (r.depth === 0) ids.push(r.vm.task.id);
-      }
+      if (shown)
+        for (const r of flattenTree(g.items, childrenOf, collapsedSet, all)) {
+          out.push({ kind: "task", key: `${g.key}:${r.vm.task.id}`, row: r, parent: parentOf(r) });
+          if (r.depth === 0) ids.push(r.vm.task.id);
+        }
+      if (section && shown && editable) out.push({ kind: "add", key: `add:${g.key}`, sectionId: g.key.slice("section:".length), label: g.label });
       groups.push(ids);
     }
+    if (sectionList && editable) out.push({ kind: "newSection", key: "new-section", listId: sectionList.id });
     if (spec.splitCompleted) {
       // Finished subtasks of an open parent in the view stay nested under it.
       const done = vms.filter((v) => !isOpen(v) && !(v.task.parentId && inView.has(v.task.parentId) && derived.byId.get(v.task.parentId)?.task.status === "open"));
@@ -115,7 +134,7 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
         const ck = `completed:${spec.id}`;
         // Completed starts collapsed; toggling records "expanded" in the same map.
         const expanded = !!collapsed[ck];
-        out.push({ kind: "header", key: "h:done", label: "Completed", count: done.length, collapsible: ck });
+        out.push({ kind: "header", key: "h:done", label: "Completed", count: done.length, collapsible: ck, expanded });
         if (expanded)
           for (const vm of sortVMs(done, "created").sort((a, b) => (b.task.completedAt ?? "").localeCompare(a.task.completedAt ?? ""))) {
             const row = flattenTree([vm], () => [], collapsedSet, all)[0];
@@ -124,7 +143,7 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
       }
     }
     return { rows: out, groups };
-  }, [vms, derived, options, spec, collapsed, lists, tags, today, saved]);
+  }, [vms, derived, options, spec, collapsed, lists, tags, today, saved, sections, sectionList, editable]);
 
   useEffect(() => {
     if (!dayView) return;
@@ -163,7 +182,7 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
   const virtual = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroller.current,
-    estimateSize: (i) => (rows[i].kind === "header" ? 48 : 36),
+    estimateSize: (i) => (rows[i].kind === "header" ? 48 : rows[i].kind === "newSection" ? 52 : 36),
     overscan: 12,
     getItemKey: (i) => rows[i].key,
   });
@@ -179,7 +198,17 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
             return (
               <div key={vi.key} data-index={vi.index} ref={virtual.measureElement} className="absolute inset-x-0" style={{ top: vi.start }}>
                 {r.kind === "header" ? (
-                  <GroupHeader label={r.label} count={r.count} toggleKey={r.collapsible} expanded={r.collapsible ? !!collapsed[r.collapsible] : true} date={byDate ? r.date : undefined} />
+                  <GroupHeader id={r.key} label={r.label} count={r.count} toggleKey={r.collapsible} expanded={r.expanded ?? true} date={byDate ? r.date : undefined} />
+                ) : r.kind === "add" ? (
+                  <InlineAdd
+                    defaults={{ ...spec.defaults(today), listId: sectionList?.id, sectionId: r.sectionId }}
+                    position="bottom"
+                    placeholder="+ Add task"
+                    label={`Add task to ${r.label}`}
+                    className={addField}
+                  />
+                ) : r.kind === "newSection" ? (
+                  <NewSection listId={r.listId} />
                 ) : (
                   <TaskRow row={r.row} parent={r.parent} container={container} reorderable={reorderable} movesByDate={byDate} dayOrder={dayView} showList={!spec.list} onClick={onClick} />
                 )}
@@ -193,9 +222,38 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
   );
 }
 
-function GroupHeader(props: { label: string; count: number; toggleKey?: string; expanded: boolean; date?: string }) {
+/** "+ Section" with a hairline under it, between the list's sections and Completed (D362). Enter adds, Escape or an empty name cancels. */
+function NewSection({ listId }: { listId: string }) {
+  const [adding, setAdding] = useState(false);
+  return (
+    <div className="border-b border-border pt-3 pb-2">
+      {adding ? (
+        <input
+          autoFocus
+          placeholder="Section name"
+          aria-label="New section name"
+          className="input"
+          onBlur={() => setAdding(false)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setAdding(false);
+            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+            const name = e.currentTarget.value.trim();
+            if (name && mayEdit(listId)) addSection(listId, name);
+            setAdding(false);
+          }}
+        />
+      ) : (
+        <button type="button" onClick={() => setAdding(true)} className="btn btn-ghost btn-sm text-muted">
+          <Plus size={16} strokeWidth={1.75} /> Section
+        </button>
+      )}
+    </div>
+  );
+}
+
+function GroupHeader(props: { id: string; label: string; count: number; toggleKey?: string; expanded: boolean; date?: string }) {
   // A day's header is a drop target for that day (the calendar's keep-time slot).
-  const { setNodeRef, isOver } = useDroppable({ id: `group:${props.date ?? props.label}`, data: { type: "slot", date: props.date, mode: "keepTime" }, disabled: !props.date });
+  const { setNodeRef, isOver } = useDroppable({ id: `group:${props.date ?? props.id}`, data: { type: "slot", date: props.date, mode: "keepTime" }, disabled: !props.date });
   const content = (
     <>
       {props.toggleKey && <ChevronRight size={16} strokeWidth={1.75} className={`transition-transform duration-[var(--dur)] ${props.expanded ? "rotate-90" : ""}`} />}

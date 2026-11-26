@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addDaysLocal, atLocalTime, setDayEndHour, timed } from "./dates";
-import { derive, doneWindowDays, hiddenAsOld, flattenTree, groupVMs, topLevelIn, inSmartList, inSmartScope, isOverdue, matchScore, plannedMinutes, sortVMs, toVM, type TaskVM } from "./taskViews";
-import type { Schedule, SmartListId, Task, TaskList } from "./types";
+import { derive, doneWindowDays, hiddenAsOld, flattenTree, groupBySection, groupVMs, topLevelIn, inSmartList, inSmartScope, isOverdue, matchScore, plannedMinutes, sortVMs, toVM, type TaskVM } from "./taskViews";
+import type { Schedule, Section, SmartListId, Task, TaskList } from "./types";
 
 const TODAY = "2026-10-25";
 let n = 0;
@@ -158,6 +158,38 @@ describe("grouping", () => {
       ["#School", 1],
       ["No tag", 1],
     ]);
+  });
+});
+
+describe("groupBySection", () => {
+  const sec = (id: string, sortOrder: number): Section => ({ id, listId: "inbox", name: id.toUpperCase(), sortOrder });
+  const shape = (gs: ReturnType<typeof groupBySection>) => gs.map((g) => [g.label, g.items.map((v) => v.task.id)]);
+
+  it("without sections is one group with no label", () => {
+    const [a, b] = [mk(), mk()];
+    expect(groupBySection([vm(a), vm(b)], [])).toEqual([{ key: "all", label: "", items: [vm(a), vm(b)] }]);
+  });
+
+  it("puts unsectioned first, then sections in sortOrder, empty ones included", () => {
+    const [x, u] = [mk({ sectionId: "bio" }), mk()];
+    expect(shape(groupBySection([vm(x), vm(u)], [sec("chem", 2), sec("bio", 1), sec("art", 3)]))).toEqual([
+      ["", [u.id]],
+      ["BIO", [x.id]],
+      ["CHEM", []],
+      ["ART", []],
+    ]);
+  });
+
+  it("counts a task whose section is gone as unsectioned", () => {
+    const t = mk({ sectionId: "deleted" });
+    expect(shape(groupBySection([vm(t)], [sec("bio", 1)]))).toEqual([["", [t.id]], ["BIO", []]]);
+  });
+
+  it("keeps the incoming task order and keys sections by id", () => {
+    const [a, b, c] = [mk({ sectionId: "bio" }), mk({ sectionId: "bio" }), mk({ sectionId: "bio" })];
+    const g = groupBySection([vm(c), vm(a), vm(b)], [sec("bio", 1)])[1];
+    expect(g.key).toBe("section:bio");
+    expect(g.items.map((v) => v.task.id)).toEqual([c.id, a.id, b.id]);
   });
 });
 

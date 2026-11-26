@@ -153,6 +153,23 @@ describe("undoable", () => {
   });
 });
 
+describe("sections on tasks (D362)", () => {
+  it("creates a task in a section of its list, and ignores a section of another list", () => {
+    const sec = addSection("l1", "Biology");
+    expect(addTask({ title: "Worksheet", listId: "l1", sectionId: sec.id }).sectionId).toBe(sec.id);
+    expect(addTask({ title: "Elsewhere", listId: "l2", sectionId: sec.id }).sectionId).toBeNull();
+  });
+
+  it("moves tasks into a section and back out", () => {
+    const sec = addSection("l1", "Biology");
+    const [a, b] = [addTask({ title: "A", listId: "l1" }), addTask({ title: "B", listId: "l1" })];
+    moveTasks([a.id, b.id], "l1", sec.id);
+    expect([a, b].map((t) => useData.getState().tasks[t.id].sectionId)).toEqual([sec.id, sec.id]);
+    moveTasks([a.id], "l1", null);
+    expect(useData.getState().tasks[a.id].sectionId).toBeNull();
+  });
+});
+
 describe("moveSection", () => {
   const names = () => Object.values(useData.getState().sections).sort((a, b) => a.sortOrder - b.sortOrder).map((s) => s.name);
   it("moves a section to an index among its list's sections, writing one row", () => {
