@@ -11,6 +11,7 @@ One spec per release, built from the decisions in `PLAN.md` and the ADRs in `doc
 | v1.4 | [Friends, shares and connections](v1.4-social-connections.md) | C | v1.1 sync; merges after v1.3 |
 | v1.5 | [Pro plan](v1.5-pro.md) | — | v1.4 |
 | v1.2.4 | [Test findings](v1.2.4-test-findings/README.md) (244 entries from a full test pass) | — | v1.2.3 |
+| — | Small fixes 2026-11-26: [selection contrast](2026-11-26-small-fixes/selection-contrast.md), [list-view sections](2026-11-26-small-fixes/list-sections.md), [agent note images](2026-11-26-small-fixes/agent-note-images.md) | — | v1.3.1 |
 | — | Repo moves to the other GitHub account and goes private (D269) | — | after the app work |
 
 ## Building fast (D258)
