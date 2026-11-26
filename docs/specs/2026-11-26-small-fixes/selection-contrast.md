@@ -2,6 +2,8 @@
 
 Momentum task: "hard to see what is being highlighted" (Ui list).
 
+> **Amended during implementation (D361):** the user meant *selected text*, not selected rows. The row/sidebar retune below was built and then reverted at their request. What shipped: `::selection` gets its own fill (the accent at 40% in light, 30% in dark, `fg` text) with a contrast test, and drag-selecting in a saved note no longer switches it to edit mode and drops the selection. `--accent-soft` is unchanged.
+
 ## Problem Statement
 
 In the light theme you can't tell which task row, sidebar item or toggle is selected. The selection fill (`--accent-soft`) is almost the same colour as the hover fill and the page behind it. Measured for the default Indigo preset: 1.12:1 against the content surface, 1.06:1 against the window/sidebar background, and **1.01:1 against the hover fill**. So a selected row looks the same as a hovered one, and the active sidebar item barely shows. Ocean, Amber and the other presets have the same problem (Amber is 1.00:1 against the sidebar). Dark theme is better (Indigo 1.38 / 1.49 / 1.24) but uses the same token, so it should meet the same rule.
