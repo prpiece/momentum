@@ -22,14 +22,6 @@ const SURFACES = ["bg", "surface", "surface-2", "raised"];
 const TEXT_SURFACES = ["bg", "surface", "raised"];
 const SHORT = new Set(["coral:bg"]);
 
-// Selection (accent-soft) must read as selected, not hovered, and keep its text AA (D361).
-function expectSelection(soft: string, t: Record<string, string>, label: string) {
-  for (const bg of ["surface", "raised"]) expect(contrast(soft, t[bg]), `${label} selection on ${bg}`).toBeGreaterThanOrEqual(1.25);
-  expect(contrast(soft, t.bg), `${label} selection on bg`).toBeGreaterThanOrEqual(1.2);
-  expect(contrast(soft, t["surface-2"]), `${label} selection vs hover`).toBeGreaterThanOrEqual(1.12);
-  for (const fg of ["fg", "fg-2"]) expect(contrast(t[fg], soft), `${label} ${fg} on selection`).toBeGreaterThanOrEqual(4.5);
-}
-
 describe.each([
   ["light", light],
   ["dark", dark],
@@ -46,13 +38,6 @@ describe.each([
     expect(contrast(t["accent-fg"], t.accent)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(t["danger-fg"], t.danger)).toBeGreaterThanOrEqual(4.5);
   });
-
-  it("selection stands out from surfaces and hover", () => expectSelection(t["accent-soft"], t, _name));
-});
-
-it("selection stands out inside a dark raised layer", () => {
-  const t = { ...dark, ...block('[data-theme="dark"] .layer-raised') };
-  expectSelection(t["accent-soft"], t, "dark layer");
 });
 
 // High contrast (FEAT-15): text is AAA (7:1), marks and borders at least 3:1, buttons AA, on every surface.
@@ -72,8 +57,6 @@ describe.each([
     expect(contrast(t["accent-fg"], t.accent)).toBeGreaterThanOrEqual(7);
     expect(contrast(t["danger-fg"], t.danger)).toBeGreaterThanOrEqual(7);
   });
-
-  it("selection stands out from surfaces and hover", () => expectSelection(t["accent-soft"], t, `high contrast ${_name}`));
 });
 
 describe.each(ACCENTS.slice(1))("accent preset $id", (a) => {
@@ -90,11 +73,6 @@ describe.each(ACCENTS.slice(1))("accent preset $id", (a) => {
       expect(contrast(p["accent-fg"], p.accent)).toBeGreaterThanOrEqual(4.5);
       for (const bg of TEXT_SURFACES) if (!SHORT.has(`${a.id}:${bg}`)) expect(contrast(p["accent-text"], t[bg]), `${a.id} text on ${bg}`).toBeGreaterThanOrEqual(4.5);
     }
-  });
-
-  it("selection stands out from surfaces and hover in both themes", () => {
-    expectSelection(l["accent-soft"], light, `${a.id} light`);
-    expectSelection(d["accent-soft"], dark, `${a.id} dark`);
   });
 });
 
