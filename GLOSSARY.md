@@ -13,11 +13,11 @@ A named collection of tasks that lives at the top level or inside one folder.
 _Avoid_: Project, sublist
 
 **Section**:
-A named, ordered column within one list, shown as a column on the board.
+A named, ordered group within one list, shown as a column on the board and as a collapsible group in the list view (PLAN D362).
 _Avoid_: Column, lane, stage
 
 **Unsectioned**:
-The implicit column on a board that holds a list's tasks that belong to no section; it is not a section itself.
+The implicit column on a board, or the headerless top of a list view, that holds a list's tasks that belong to no section; it is not a section itself.
 _Avoid_: Default section, not sectioned
 
 **Note**:

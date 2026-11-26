@@ -1,6 +1,6 @@
 import { useDndContext, useDraggable, useDroppable } from "@dnd-kit/core";
 import { horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
-import { ArrowRightLeft, MoreHorizontal, Plus } from "lucide-react";
+import { MoreHorizontal, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { MenuItem, Popover, useMenu } from "../../components/ui/Popover";
 import { TaskCheckbox } from "../../components/ui/TaskCheckbox";
@@ -12,9 +12,9 @@ import { confirmShareMove } from "../friends/moveGuard";
 import { insertionIndex, placeAt } from "./kanbanDrop";
 import { addSection, mayEdit, moveSection, moveTasks, removeSection, updateSection, updateTask, useData } from "../../stores/data";
 import { withStructureUndo, withUndo } from "../../stores/undo";
-import { confirm, openContextMenu, openTask, useUi, type MenuEntry } from "../../stores/ui";
+import { confirm, openContextMenu, openTask, useUi } from "../../stores/ui";
 import { toggleDone } from "./actions";
-import { InlineAdd } from "./InlineAdd";
+import { addField, InlineAdd } from "./InlineAdd";
 import { taskMenu } from "./taskMenu";
 
 onDrop("kanban-column", (drag, drop, e) => {
@@ -184,18 +184,10 @@ function Column({ list, section, items, index, count }: { list: TaskList; sectio
         position="bottom"
         placeholder="+ Add task"
         label={`Add task to ${section?.name ?? "Unsectioned"}`}
-        className="mt-1 h-8 shrink-0 rounded-control border border-transparent bg-transparent px-2 text-[length:var(--fs-sm)] outline-none placeholder:text-muted hover:bg-surface-2 focus-visible:border-accent-text focus-visible:bg-surface focus-visible:shadow-[var(--focus-ring-input)] focus-visible:outline-none"
+        className={`${addField} shrink-0`}
       />
     </section>
   );
-}
-
-/** Menu entries that move a card to another column: the keyboard alternative to dragging it there. */
-function columnMoves(id: string, listId: string, sectionId: string | null): MenuEntry[] {
-  const all = useData.getState().sections;
-  const cols = [{ id: null as string | null, name: "Unsectioned" }, ...Object.values(all).filter((x) => x.listId === listId).sort((a, b) => a.sortOrder - b.sortOrder)];
-  const moves = cols.filter((c) => c.id !== sectionId).map((c) => ({ label: `Move to column “${c.name}”`, icon: <ArrowRightLeft size={14} />, run: () => withUndo(`Moved to ${c.name}`, () => moveTasks([id], listId, c.id)) }));
-  return moves.length ? ["sep", ...moves] : [];
 }
 
 function Card({ vm }: { vm: TaskVM }) {
@@ -209,7 +201,7 @@ function Card({ vm }: { vm: TaskVM }) {
       {...attributes}
       {...listeners}
       onClick={() => openTask(t.id, vm.key)}
-      onContextMenu={(e) => openContextMenu(e, [...taskMenu(t.id, vm.key), ...columnMoves(t.id, t.listId, t.sectionId)])}
+      onContextMenu={(e) => openContextMenu(e, taskMenu(t.id, vm.key))}
       onKeyDown={rowKeys(() => openTask(t.id, vm.key), listeners?.onKeyDown)}
       className={`flex cursor-grab flex-col gap-2 rounded-card border border-border bg-surface px-3 py-2.5 hover:border-border-strong ${isDragging ? "opacity-40" : ""}`}
     >

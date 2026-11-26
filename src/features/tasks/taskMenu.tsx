@@ -1,11 +1,11 @@
-import { AlarmClock, Archive, Ban, CalendarArrowUp, CalendarX2, CheckCircle2, Circle, Copy, FastForward, Flag, FolderInput, LayoutTemplate, PanelRightOpen, Pin, PinOff, Send, Sun, Sunrise, Trash2 } from "lucide-react";
+import { AlarmClock, Archive, ArrowRightLeft, Ban, CalendarArrowUp, CalendarX2, CheckCircle2, Circle, Copy, FastForward, Flag, FolderInput, LayoutTemplate, PanelRightOpen, Pin, PinOff, Send, Sun, Sunrise, Trash2 } from "lucide-react";
 import { saveAsTemplate } from "../../stores/templates";
 import { openSnooze } from "./SnoozeDialog";
 import { addDaysLocal, moveToDate, todayLocal } from "../../domain/dates";
 import { missedKeys, scheduleForKey } from "../../domain/recurrence";
 import { PRIORITIES, PRIORITY_LABEL, PRIORITY_VAR, type LocalDate, type Schedule, type Task } from "../../domain/types";
 import { withUndo } from "../../stores/undo";
-import { duplicateTask, moveTasks, setStatus, skipMissed, useData } from "../../stores/data";
+import { canEdit, duplicateTask, moveTasks, setStatus, skipMissed, useData } from "../../stores/data";
 import { openTask, toast, useUi, type MenuEntry } from "../../stores/ui";
 import { openSend } from "../friends/friendsUi";
 import { confirmShareMove } from "../friends/moveGuard";
@@ -24,6 +24,25 @@ export function skipMissedWithUndo(id: string) {
   let n = 0;
   withUndo("Skipped missed occurrences", () => void (n = skipMissed(id, todayLocal())));
   if (!n) toast("Nothing missed to skip.");
+}
+
+/**
+ * Moves into the task's list's sections, and out of a section (D362): the list view's way to file tasks, and the
+ * board's keyboard alternative to dragging. Only when every picked task is in that list and the user may edit it.
+ */
+function sectionMoves(t: Task, ids: string[]): MenuEntry[] {
+  const { tasks, sections } = useData.getState();
+  if (!canEdit(t.listId) || ids.some((id) => tasks[id]?.listId !== t.listId)) return [];
+  const own = Object.values(sections).filter((x) => x.listId === t.listId).sort((a, b) => a.sortOrder - b.sortOrder);
+  if (!own.length) return [];
+  const here = ids.length === 1 ? t.sectionId : undefined;
+  return [...own.map((x) => ({ id: x.id as string | null, name: x.name })), { id: null, name: "" }]
+    .filter((x) => x.id !== here)
+    .map((x) => ({
+      label: x.id ? `Move to section “${x.name}”` : "Move to no section",
+      icon: <ArrowRightLeft size={14} />,
+      run: () => withUndo(x.id ? `Moved to ${x.name}` : "Moved out of section", () => moveTasks(ids, t.listId, x.id)),
+    }));
 }
 
 /**
@@ -79,6 +98,7 @@ export function taskMenu(id: string, key: string | null): MenuEntry[] {
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .slice(0, 6)
       .map((l) => ({ label: `Move to ${l.name}`, icon: <FolderInput size={14} />, run: () => void confirmShareMove("list", l.id, many ? "these tasks" : "this task", t.listId).then((ok) => ok && withUndo(`Moved to ${l.name}`, () => moveTasks(ids, l.id))) })),
+    ...sectionMoves(t, ids),
     "sep",
     ...(many
       ? []

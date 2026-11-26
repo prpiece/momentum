@@ -243,7 +243,6 @@ export function addTask(input: NewTask, position: "top" | "bottom" = "top"): Tas
   const sib = siblings(listId, parentId);
   const t: Task = {
     description: "",
-    sectionId: null,
     status: "open",
     priority: 0,
     schedule: { kind: "none" },
@@ -262,6 +261,8 @@ export function addTask(input: NewTask, position: "top" | "bottom" = "top"): Tas
     ...input,
     listId,
     parentId,
+    // A section belongs to one list: a `~List` token that moves the task elsewhere drops the view's section.
+    sectionId: input.sectionId && get().sections[input.sectionId]?.listId === listId ? input.sectionId : null,
     sortOrder: input.sortOrder ?? (position === "top" ? before(sib) : after(sib)),
     id: uid(),
     createdAt: now(),
