@@ -5,6 +5,7 @@
  */
 import { AgentError, agentTask, applyPlanned, parseRequest, type AgentRequest, type AgentTask, type TaskPatch } from "../domain/agentOps";
 import { addDaysLocal, atLocalTime, daysBetween, durationMinutes, hhmm, scheduleDate, timed, todayLocal } from "../domain/dates";
+import { attachmentRefs, imageType, isAttachmentName } from "../domain/attachments";
 import { calendarItems } from "../domain/calendar";
 import { elapsedMs } from "../domain/focus";
 import { matchesFilter, nameKey, parseFilter } from "../domain/filter";
@@ -19,6 +20,7 @@ import { setCheckin, useHabits, valuesOf } from "../stores/habits";
 import { createFromText, listByName } from "../stores/quickAddSubmit";
 import { useSettings } from "../stores/settings";
 import { toast } from "../stores/toast";
+import { fetchAttachment, readAttachment } from "./appFiles";
 
 const today = () => todayLocal();
 
@@ -194,6 +196,67 @@ function get(id: string) {
   return { task: shape(fresh), subtasks: d.childrenOf(fresh.task.id).map(shape) };
 }
 
+/** What `get` adds: each image the notes reference, or why it was left out (D363). */
+type Attachment = { name: string; mimeType: string; data: string } | { name: string; skipped: "missing" | "too_large" | "over_limit" | "unsupported" | "offline" };
+// The caps are on the base64 text, which is what an MCP client receives and measures.
+const MAX_IMAGES = 4;
+const MAX_EACH = 5 * 1024 * 1024;
+const MAX_TOTAL = 8 * 1024 * 1024;
+/** Downloads stop after this, so the reply beats the bridge's 10 s REPLY_TIMEOUT (src-tauri/src/agent.rs). */
+const DOWNLOAD_MS = 6000;
+
+async function base64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** `get` plus the note images of the task and its subtasks, in note order. */
+function getWithImages(id: string) {
+  const res = get(id); // throws before anything async, like every other op
+  return attachmentsOf([res.task, ...res.subtasks].map((t) => t.notes)).then((attachments) => ({ ...res, attachments }));
+}
+
+async function attachmentsOf(notes: string[]): Promise<Attachment[]> {
+  const deadline = Date.now() + DOWNLOAD_MS;
+  const out: Attachment[] = [];
+  let count = 0;
+  let total = 0;
+  for (const name of attachmentRefs(notes)) {
+    if (!isAttachmentName(name)) continue; // note text is untrusted: only this shape becomes a path
+    const mimeType = imageType(name);
+    if (!mimeType) out.push({ name, skipped: "unsupported" });
+    else if (count >= MAX_IMAGES) out.push({ name, skipped: "over_limit" });
+    else {
+      let blob = await readAttachment(name);
+      if (!blob) {
+        const left = deadline - Date.now();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const late = new Promise<"late">((ok) => (timer = setTimeout(() => ok("late"), left)));
+        // Offline or out of time: fetchAttachment can't tell "not on the server" from "no network", so don't ask it.
+        const got = globalThis.navigator?.onLine === false || left <= 0 ? "late" : await Promise.race([fetchAttachment(name), late]);
+        clearTimeout(timer);
+        if (got === "late") {
+          out.push({ name, skipped: "offline" });
+          continue;
+        }
+        blob = got ? await readAttachment(name) : null;
+      }
+      const size = blob ? Math.ceil(blob.size / 3) * 4 : 0;
+      if (!blob) out.push({ name, skipped: "missing" });
+      else if (size > MAX_EACH) out.push({ name, skipped: "too_large" });
+      else if (total + size > MAX_TOTAL) out.push({ name, skipped: "over_limit" });
+      else {
+        out.push({ name, mimeType, data: await base64(blob) });
+        count++;
+        total += size;
+      }
+    }
+  }
+  return out;
+}
+
 function finish(id: string, to: "done" | "open", scope: "this" | "all" = "this") {
   const vm = find(id);
   if (to === "done" && vm.task.status !== "open") throw new AgentError(`“${vm.task.title}” is already ${vm.task.status === "done" ? "done" : "closed"}.`);
@@ -346,7 +409,7 @@ function targetLists(r: AgentRequest): string[] {
   }
 }
 
-/** Runs one request. Throws `AgentError` for anything the caller got wrong. */
+/** Runs one request. Throws `AgentError` for anything the caller got wrong. `get` answers with a promise (it reads note images). */
 export function runAgentRequest(op: unknown, args: unknown): unknown {
   if (!useData.getState().ready) throw new AgentError("Momentum is still loading; try again in a moment.");
   const r = parseRequest(op, args);
@@ -357,7 +420,7 @@ export function runAgentRequest(op: unknown, args: unknown): unknown {
     case "search": return search(r.text, r.limit, r.status, r.includeArchived);
     case "lists": return lists();
     case "tags": return tags();
-    case "get": return get(r.id);
+    case "get": return getWithImages(r.id);
     case "add": return add(r);
     case "update": return update(r);
     case "delete": return remove(r);
@@ -379,11 +442,12 @@ let unlisten: (() => void) | null = null;
  * The reply (JSON) to one `agent:request`, or null to ignore it. Popups can emit events too, so a request only counts
  * if it carries the nonce Rust gave this window in `agent_ready`: only the Rust server knows it (D33).
  */
-export function answerAgentRequest(p: Request, nonce: string | null): string | null {
+export async function answerAgentRequest(p: Request, nonce: string | null): Promise<string | null> {
   if (!nonce || p.nonce !== nonce) return null;
   let reply: { ok: true; data: unknown; revision: number } | { ok: false; error: string };
   try {
-    reply = { ok: true, data: runAgentRequest(p.op, p.args), revision };
+    const data = await runAgentRequest(p.op, p.args);
+    reply = { ok: true, data, revision };
   } catch (err) {
     if (!(err instanceof AgentError)) console.error("Agent request failed", err);
     reply = { ok: false, error: err instanceof AgentError ? err.message : "Something went wrong inside Momentum." };
@@ -396,8 +460,8 @@ export async function initAgentApi() {
   const [{ listen }, { invoke }] = await Promise.all([import("@tauri-apps/api/event"), import("@tauri-apps/api/core")]);
   unlisten?.(); // a second init (dev hot reload) must not answer every request twice
   let nonce: string | null = null;
-  unlisten = await listen<Request>("agent:request", (e) => {
-    const result = answerAgentRequest(e.payload, nonce);
+  unlisten = await listen<Request>("agent:request", async (e) => {
+    const result = await answerAgentRequest(e.payload, nonce);
     if (result !== null) void invoke("agent_reply", { id: e.payload.id, result });
   });
   // Until now requests are answered "starting" instead of waiting for a listener that isn't there.

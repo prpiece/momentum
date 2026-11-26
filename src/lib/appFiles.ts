@@ -46,13 +46,20 @@ export async function sweepAttachments(descriptions: Iterable<string>): Promise<
   for (const name of staleAttachments(await listImages("attachments"), refs, Date.now() / 1000, 1)) await deleteImage("attachments", name);
 }
 
+/** A note image from the attachments folder; null when this device doesn't have it. */
+export async function readAttachment(name: string): Promise<Blob | null> {
+  const url = await imageUrl("attachments", name);
+  const res = url ? await fetch(url).catch(() => null) : null;
+  return res?.ok ? res.blob() : null;
+}
+
 /** After each push: upload the note images other devices and share members don't have yet (D291). */
 export async function uploadAttachments(): Promise<void> {
   if (!isTauri) return;
   const read = async (name: string) => {
-    const res = await fetch((await imageUrl("attachments", name)) ?? "");
-    if (!res.ok) throw new Error(`can't read ${name} (${res.status})`);
-    return res.blob();
+    const blob = await readAttachment(name);
+    if (!blob) throw new Error(`can't read ${name}`);
+    return blob;
   };
   const list = async () => (await listImages("attachments")).map((f) => f.name);
   await uploadNoteImages({ list, read }, Object.values(useData.getState().tasks).map((t) => t.description));
