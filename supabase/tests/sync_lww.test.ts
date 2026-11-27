@@ -4,7 +4,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { admin, list, push, row, rpc, send, task, uid, user } from "./helpers";
+import { admin, list, pull, push, row, rpc, send, task, uid, user } from "./helpers";
 
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
 
@@ -132,5 +132,70 @@ describe("server_write stamps its fields (20261118110000)", () => {
     expect((await row(u.db, "tasks", t))?.title).toBe("bot");
     await push(u.db, dev, [{ seq: 4, tbl: "tasks", id: t, fields: { title: "new" }, ts: new Date(Date.now() + 60_000).toISOString() }]);
     expect((await row(u.db, "tasks", t))?.title).toBe("new");
+  });
+});
+
+describe("D365: delete against edit, and the server's clock", () => {
+  const setup = async () => {
+    const u = await user();
+    const [a, b] = [randomUUID(), randomUUID()];
+    const l = uid(), t = uid();
+    await push(u.db, a, [{ seq: 1, ...list(l), ts: ago(8 * 24 * 60) }, { seq: 2, ...task(t, l), ts: ago(8 * 24 * 60) }]);
+    return { u, a, b, t };
+  };
+  const restored = async (db: Awaited<ReturnType<typeof user>>["db"], t: string) =>
+    (await pull(db)).filter((r) => r.tbl === "task_activity" && r.data.task_id === t && r.data.kind === "restored");
+
+  it("an edit stamped after a delete brings the task back out of the Trash, with one note", async () => {
+    const { u, a, b, t } = await setup();
+    await push(u.db, a, [{ seq: 3, tbl: "tasks", id: t, fields: { deleted_at: ago(30) }, ts: ago(30) }]);
+    const r = await push(u.db, b, [{ seq: 1, tbl: "tasks", id: t, fields: { title: "phone" }, ts: ago(10) }]);
+    expect(r.refused).toEqual([]);
+    expect(await row(u.db, "tasks", t)).toMatchObject({ title: "phone", deleted_at: null });
+    expect(await restored(u.db, t)).toHaveLength(1);
+    // A later edit to a task that is no longer deleted writes no second note.
+    await push(u.db, b, [{ seq: 2, tbl: "tasks", id: t, fields: { title: "phone 2" }, ts: ago(5) }]);
+    expect(await restored(u.db, t)).toHaveLength(1);
+  });
+
+  it("a delete stamped before an edit the server already has doesn't apply", async () => {
+    const { u, a, b, t } = await setup();
+    await push(u.db, b, [{ seq: 1, tbl: "tasks", id: t, fields: { title: "phone" }, ts: ago(10) }]);
+    await push(u.db, a, [{ seq: 3, tbl: "tasks", id: t, fields: { deleted_at: ago(30) }, ts: ago(30) }]);
+    expect(await row(u.db, "tasks", t)).toMatchObject({ title: "phone" });
+  });
+
+  it("an edit stamped before the delete leaves the task in the Trash", async () => {
+    const { u, a, b, t } = await setup();
+    await push(u.db, a, [{ seq: 3, tbl: "tasks", id: t, fields: { deleted_at: ago(10) }, ts: ago(10) }]);
+    await push(u.db, b, [{ seq: 1, tbl: "tasks", id: t, fields: { title: "phone" }, ts: ago(30) }]);
+    expect(await row(u.db, "tasks", t)).toBeUndefined();
+    expect(await restored(u.db, t)).toHaveLength(0);
+  });
+
+  it("a purge is final: a later edit doesn't bring the task back", async () => {
+    const { u, a, b, t } = await setup();
+    await push(u.db, a, [{ seq: 3, tbl: "tasks", id: t, fields: { deleted_at: ago(30), _purged: 1 }, ts: ago(30) }]);
+    await push(u.db, b, [{ seq: 1, tbl: "tasks", id: t, fields: { title: "phone" }, ts: ago(10) }]);
+    const last = (await pull(u.db)).filter((r) => r.tbl === "tasks" && r.id === t).at(-1);
+    expect(last?.data).toMatchObject({ _purged: 1 });
+    expect(last?.data.deleted_at).not.toBeNull();
+    expect(await restored(u.db, t)).toHaveLength(0);
+  });
+
+  it("a push says the server's time, so a device can correct its clock", async () => {
+    const u = await user();
+    const r = (await push(u.db, randomUUID(), [{ seq: 1, ...list(uid()) }])) as { now?: string };
+    expect(Math.abs(Date.parse(String(r.now)) - Date.now())).toBeLessThan(60_000);
+  });
+
+  it("a week of queued edits pushed in one go lands every field once, newest edit last", async () => {
+    const { u, b, t } = await setup();
+    const patches = Array.from({ length: 300 }, (_, i) => ({
+      seq: i + 1, tbl: "tasks", id: t, fields: { title: `v${i}`, sort_order: i }, ts: ago(7 * 24 * 60 - i * 30),
+    }));
+    const r = await push(u.db, b, patches);
+    expect(r).toMatchObject({ last_seq: 300, refused: [] });
+    expect(await row(u.db, "tasks", t)).toMatchObject({ title: "v299", sort_order: 299 });
   });
 });

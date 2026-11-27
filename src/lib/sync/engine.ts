@@ -111,7 +111,7 @@ async function addIssues(found: SyncIssue[]) {
 
 // ---------- push ----------
 
-type PushResult = { last_seq: number; refused: { seq: number; tbl: string; id: string; reason: string }[] } | { error: "update_required" };
+type PushResult = { last_seq: number; refused: { seq: number; tbl: string; id: string; reason: string }[]; now: number | null } | { error: "update_required" };
 
 /** Boundary check on the RPC response. */
 function parsePush(v: unknown): PushResult | null {
@@ -123,7 +123,9 @@ function parsePush(v: unknown): PushResult | null {
     (x): x is { seq: number; tbl: string; id: string; reason: string } =>
       typeof x === "object" && x !== null && typeof x.seq === "number" && typeof x.reason === "string",
   );
-  return { last_seq: r.last_seq, refused };
+  // The server's clock (D365); servers before it send none.
+  const now = typeof r.now === "string" ? Date.parse(r.now) : NaN;
+  return { last_seq: r.last_seq, refused, now: Number.isNaN(now) ? null : now };
 }
 
 /**
@@ -152,13 +154,17 @@ async function push(device: string): Promise<"ok" | "updateRequired"> {
     // restored backup that shares its device id with the original (SYNC-06).
     // A copy that has since made more seqs than the original is caught by the id kept outside the file (deviceId).
     const [made] = await select<{ seq: number }>("SELECT seq FROM sqlite_sequence WHERE name = 'sync_outbox'");
+    // Server minus device clock, learned from the last push (D365); 0 until this device has reached the server.
+    let offset = Number((await state("clock_offset")) ?? 0) || 0;
     for (const batch of pushBatches(rows)) {
       // Each patch says when its fields were edited, so the server keeps the newest edit of each field (SYNC-11).
-      const patches = batch.map(toPatch);
+      const patches = batch.map((r) => toPatch(r, offset));
       // Signed out (and maybe into another account) since these rows were read: they are not this session's to send (SYNC-04).
       if (session !== started) return "ok";
       await transact((d) => setState(d, "sent_seq", String(batch[batch.length - 1].seq)));
+      const sentAt = Date.now();
       const { data, error } = await supabase.rpc("sync_push", { p_device: device, p_schema: CLIENT_SCHEMA, p_patches: patches });
+      const midpoint = (sentAt + Date.now()) / 2;
       if (error) throw error;
       if (session !== started) return "ok"; // the wipe took the outbox: its seqs must not be deleted again
       const res = parsePush(data);
@@ -178,9 +184,12 @@ async function push(device: string): Promise<"ok" | "updateRequired"> {
         continue pages;
       }
       const at = new Date().toISOString();
+      // ponytail: one constant offset (a clock drifts slowly); measure per edit if devices change their clock often.
+      if (res.now !== null) offset = Math.round(res.now - midpoint);
       await transact(async (d) => {
         await d.execute("DELETE FROM sync_outbox WHERE seq <= $1", [res.last_seq]);
         await setState(d, "pushed_at", at);
+        if (res.now !== null) await setState(d, "clock_offset", String(offset));
       });
       await addIssues(res.refused.map((x) => ({ at, tbl: String(x.tbl), id: String(x.id), reason: x.reason })));
     }

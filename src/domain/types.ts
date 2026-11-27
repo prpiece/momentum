@@ -149,7 +149,7 @@ export type Folder = { id: string; name: string; parentId: string | null; sortOr
 export type Section = { id: string; listId: string; name: string; sortOrder: number };
 export type Tag = { id: string; name: string; color: string | null };
 
-export type ActivityKind = "created" | "completed" | "reopened" | "wont_do" | "moved" | "scheduled" | "priority" | "renamed";
+export type ActivityKind = "created" | "completed" | "reopened" | "wont_do" | "moved" | "scheduled" | "priority" | "renamed" | "restored";
 export type Activity = { id: string; taskId: string; at: Instant; kind: ActivityKind; detail: string };
 
 // ---------- Calendar ----------
