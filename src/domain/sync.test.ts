@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coalesceOutbox, keyFromId, pickProfile, parentCycleBreaks, pendingFields, planApply, pushBatches, tagWinner, toPatch, zoneToWrite, type OutboxRow, type RemoteRow, type SyncTable } from "./sync";
+import { CODE_LIFETIME_MS, classifyVerifyError, coalesceOutbox, keyFromId, pickProfile, parentCycleBreaks, pendingFields, planApply, pushBatches, tagWinner, toPatch, zoneToWrite, type OutboxRow, type RemoteRow, type SyncTable } from "./sync";
 
 const COLS = {
   folders: ["id", "name", "parent_id"],
@@ -194,5 +194,19 @@ describe("TIME-04: zoneToWrite", () => {
     expect(zoneToWrite("Not/AZone", null)).toBeNull();
     expect(zoneToWrite("", null)).toBeNull();
     expect(zoneToWrite(undefined, null)).toBeNull();
+  });
+});
+
+describe("classifyVerifyError", () => {
+  it("tells a wrong code from an expired one", () => {
+    expect(classifyVerifyError({ message: "Token has expired or is invalid", code: "otp_expired", status: 403 }, 60_000)).toBe("wrong");
+    expect(classifyVerifyError({ message: "Token has expired or is invalid", code: "otp_expired", status: 403 }, CODE_LIFETIME_MS + 1)).toBe("expired");
+    expect(classifyVerifyError({ message: "Email link is invalid or has expired", status: 403 }, null)).toBe("wrong");
+    expect(classifyVerifyError({ message: "OTP expired", code: "otp_expired", status: 403 }, null)).toBe("expired");
+    expect(classifyVerifyError({ message: "Invalid token", status: 422 }, null)).toBe("wrong");
+  });
+  it("leaves network and server errors alone", () => {
+    expect(classifyVerifyError({ message: "Failed to fetch" }, null)).toBe("other");
+    expect(classifyVerifyError({ message: "Internal error", status: 500 }, null)).toBe("other");
   });
 });

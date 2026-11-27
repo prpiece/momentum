@@ -2,8 +2,9 @@
  * Sign-in and account actions shared by the desktop Account page and the phone (PLAN D229).
  * Each returns the message to show; the apps only draw the forms.
  */
-import { pickProfile } from "../../domain/sync";
+import { classifyVerifyError, pickProfile, type VerifyFailure } from "../../domain/sync";
 import { deviceId, enableSync, setLocalState, signInSituation, signOut, state, wipeLocal, type SyncStatus } from "./engine";
+import { clearPending, codeAgeMs, rememberSent } from "./signInMemory";
 import { supabase } from "./supabase";
 
 export const HANDLE = /^[a-z0-9_]{3,20}$/;
@@ -16,29 +17,51 @@ const GRACE_MS = 7 * 86_400_000;
 /** Emails a 6-digit code. Returns an error message, or null when sent. */
 export async function sendCode(email: string): Promise<string | null> {
   const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
-  return error ? `Couldn't send the code: ${error.message}` : null;
+  if (error) return `Couldn't send the code: ${error.message}`;
+  await rememberSent(email.trim());
+  return null;
 }
 
+const CODE_MESSAGE: Record<VerifyFailure, string> = {
+  wrong: "That code isn't right. Check it and try again.",
+  expired: "That code has expired. Send a new code.",
+  other: "That code didn't work.",
+};
+
 /**
- * Checks the code and turns sync on (D118). When this device holds another account's data,
- * `addOtherData` asks whether to add it to this account; no removes it (a backup is kept).
+ * Checks the code and answers the merge question (D118), then returns: the first sync runs on, and
+ * `synced` resolves to its summary when it ends (it never rejects). When this device holds another
+ * account's data, `addOtherData` asks whether to add it to this account; no removes it (a backup is kept).
  */
-export async function verifyCode(email: string, code: string, addOtherData: () => Promise<boolean>): Promise<{ ok: boolean; message: string }> {
+export async function verifyCode(
+  email: string,
+  code: string,
+  addOtherData: () => Promise<boolean>,
+): Promise<{ ok: boolean; message: string; reason?: VerifyFailure; synced?: Promise<string> }> {
   try {
     const { data, error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: "email" });
-    if (error || !data.user) return { ok: false, message: error ? `That code didn't work: ${error.message}` : "That code didn't work." };
+    if (error || !data.user) {
+      const reason = error ? classifyVerifyError(error, await codeAgeMs()) : "other";
+      return { ok: false, reason, message: reason === "other" && error ? `That code didn't work: ${error.message}` : CODE_MESSAGE[reason] };
+    }
     const uid = data.user.id;
     const situation = await signInSituation(uid);
     if (situation === "otherAccount" && !(await addOtherData())) await wipeLocal();
-    const { counts } = await enableSync(uid, situation === "resume" ? "resume" : "fresh");
-    const total = Object.values(counts).reduce((a, b) => a + (b ?? 0), 0);
-    return {
-      ok: true,
-      message: situation === "resume" ? "Signed in. Sync is back on." : `Signed in. Added ${counts.tasks ?? 0} tasks, ${counts.lists ?? 0} lists and ${counts.habits ?? 0} habits (${total} items) to your account.`,
-    };
+    await clearPending();
+    const synced = enableSync(uid, situation === "resume" ? "resume" : "fresh").then(
+      ({ counts }) => {
+        const total = Object.values(counts).reduce((a, b) => a + (b ?? 0), 0);
+        return situation === "resume" ? "Sync is back on." : `Added ${counts.tasks ?? 0} tasks, ${counts.lists ?? 0} lists and ${counts.habits ?? 0} habits (${total} items) to your account.`;
+      },
+      (err) => {
+        console.error(err);
+        return `Sync failed: ${err instanceof Error ? err.message : String(err)}`;
+      },
+    );
+    return { ok: true, message: "Signed in.", synced };
   } catch (err) {
     console.error(err);
-    return { ok: false, message: `Sign-in failed: ${err instanceof Error ? err.message : String(err)}` };
+    return { ok: false, reason: "other", message: `Sign-in failed: ${err instanceof Error ? err.message : String(err)}` };
   }
 }
 
