@@ -296,3 +296,20 @@ export function parentCycleBreaks(parents: Iterable<[string, string | null]>): s
   }
   return breaks;
 }
+
+/** How long an emailed sign-in code works (SOC-22). */
+export const CODE_LIFETIME_MS = 10 * 60_000;
+export type VerifyFailure = "wrong" | "expired" | "other";
+/**
+ * Sorts a failed code check into "wrong", "expired" or "other" (network, server). The server words
+ * both as "expired or invalid", so when it says both, `sentAgoMs` (how long ago the code was sent, null
+ * when unknown) decides: past the lifetime means expired.
+ */
+export function classifyVerifyError(e: { message: string; code?: string; status?: number }, sentAgoMs: number | null): VerifyFailure {
+  const expired = e.code === "otp_expired" || /expired/i.test(e.message);
+  const invalid = /invalid|incorrect/i.test(e.message);
+  if (expired && invalid) return sentAgoMs !== null && sentAgoMs >= CODE_LIFETIME_MS ? "expired" : "wrong";
+  if (expired) return "expired";
+  if (invalid) return "wrong";
+  return "other";
+}

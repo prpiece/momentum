@@ -33,7 +33,7 @@ function SignIn() {
 
   const verify = async () => {
     setBusy(true);
-    const { message } = await verifyCode(email, code, () =>
+    const { message, synced } = await verifyCode(email, code, () =>
       confirm(
         "Add this device's data to your account?",
         "The data here belongs to another account. Add it to the account you're signing in to, or remove it from this device (a backup is kept).",
@@ -42,6 +42,7 @@ function SignIn() {
     );
     setBusy(false);
     toast(message);
+    void synced?.then(toast);
   };
 
   return (

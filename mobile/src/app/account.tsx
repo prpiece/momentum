@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "react-native";
 import { deleteAccount, keepAccount, loadAccount, saveHandle, sendCode, statusText, verifyCode, type AccountInfo } from "@core/lib/sync/account";
+import { loadSignIn } from "@core/lib/sync/signInMemory";
 import { signOut, syncNow, useSync } from "@core/lib/sync/engine";
 import { syncConfigured } from "@core/lib/sync/supabase";
 import { setFocus } from "@core/lib/sync/social";
@@ -38,13 +39,27 @@ function SignIn({ c }: { c: Colors }) {
     if (error) return toast(error);
     setSent(true);
   };
-  const verify = async () => {
+  // Back from a killed app: the email, consent and (while the code is valid) the code step.
+  useEffect(() => {
+    void loadSignIn().then((s) => {
+      setEmail(s.email);
+      setAgreed(s.consented);
+      setSent(s.pending);
+    });
+  }, []);
+  const verify = async (token: string) => {
     setBusy(true);
-    const { message } = await verifyCode(email, code, () =>
+    const { message, synced } = await verifyCode(email, token, () =>
       ask("Add this phone's data to your account?", "The data here belongs to another account. Add it to the account you're signing in to, or remove it from this phone (a backup is kept).", "Add it", "Remove it"),
     );
     setBusy(false);
     toast(message);
+    void synced?.then(toast);
+  };
+  // The sixth digit signs in; no separate tap.
+  const typeCode = (t: string) => {
+    setCode(t);
+    if (/^\d{6}$/.test(t.trim()) && !busy) void verify(t);
   };
 
   return (
@@ -72,8 +87,8 @@ function SignIn({ c }: { c: Colors }) {
       ) : (
         <>
           <Text style={[styles.small, { color: c.fg2 }]}>We sent a 6-digit code to {email.trim()}.</Text>
-          <Field c={c} value={code} onChangeText={setCode} placeholder="123456" keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" onSubmitEditing={() => canVerify && void verify()} />
-          <Button c={c} label={busy ? "Signing in…" : "Sign in"} onPress={verify} disabled={!canVerify} busy={busy} />
+          <Field c={c} value={code} onChangeText={typeCode} placeholder="123456" keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" onSubmitEditing={() => canVerify && void verify(code)} />
+          <Button c={c} label={busy ? "Signing in…" : "Sign in"} onPress={() => verify(code)}disabled={!canVerify} busy={busy} />
           <Button c={c} label="Use another email" onPress={() => setSent(false)} secondary />
         </>
       )}

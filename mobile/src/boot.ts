@@ -9,6 +9,7 @@ import * as SecureStore from "expo-secure-store";
 import { Alert, AppState, Platform } from "react-native";
 import { setDriver, write } from "@core/db/client";
 import { setDeviceStore, setSnapshot, setSyncHost, startSync } from "@core/lib/sync/engine";
+import { setSignInStore } from "@core/lib/sync/signInMemory";
 import { configureSync, supabase } from "@core/lib/sync/supabase";
 import { setDateOrder } from "@core/domain/dates";
 import { hydrate } from "@core/stores/data";
@@ -56,6 +57,14 @@ configureSync(process.env.EXPO_PUBLIC_SUPABASE_URL, process.env.EXPO_PUBLIC_SUPA
   get: () => SecureStore.getItemAsync(TOKEN),
   set: (value) => SecureStore.setItemAsync(TOKEN, value),
   delete: () => SecureStore.deleteItemAsync(TOKEN),
+});
+
+// A pending sign-in (email, code-sent time) and the consent given on this phone, device-private like the token.
+const SIGN_IN = "sign_in";
+setSignInStore({
+  get: () => SecureStore.getItemAsync(SIGN_IN),
+  set: (value) => SecureStore.setItemAsync(SIGN_IN, value),
+  delete: () => SecureStore.deleteItemAsync(SIGN_IN),
 });
 
 // The device id also lives in the Keychain / Keystore, so a database copied to another phone is caught (SYNC-06).
