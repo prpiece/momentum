@@ -8788,4 +8788,169 @@ function derive(tasks, lists) {
 	};
 	return out;
 }
-export { INBOX_ID, addDaysLocal, bestName, derive, detachOccurrence, effective, inSmartList, isOverdue, matchScore, moveToDate, parseList, parseQuickAdd, parseTask, setDayEndHour, taskToRow, toLocalDate, toVM, todayLocal };
+// src/domain/agentPermissions.ts
+const ORDER = [
+	"read",
+	"add",
+	"write",
+	"calendar",
+	"delete"
+];
+/**
+* delete ⇒ write ⇒ add and read. `add` does not imply `read` (amends the spec): an add-only chat or a leaked
+* webhook secret must not read the user's tasks, as under D288. Calendar stands alone.
+*/
+const IMPLIES = {
+	read: [],
+	add: [],
+	write: ["add", "read"],
+	calendar: [],
+	delete: ["write"]
+};
+/** Scopes from an untrusted source (a server row, a file), closed under implication, in a fixed order. */
+function normaliseScopes(raw) {
+	const out = /* @__PURE__ */ new Set();
+	const addWith = (s) => {
+		if (out.has(s)) return;
+		out.add(s);
+		IMPLIES[s].forEach(addWith);
+	};
+	if (Array.isArray(raw)) {
+		for (const s of raw) if (ORDER.includes(s)) addWith(s);
+	}
+	return ORDER.filter((s) => out.has(s));
+}
+/** The D288 permission as scopes: `full` keeps what it could do (read, write, delete with the confirmation on). */
+const legacyScopes = (p) => normaliseScopes(p === "full" ? [
+	"read",
+	"write",
+	"delete"
+] : ["add"]);
+/** A connection row's scopes: its `scopes` column, else (an older server) its `permission`, else add-only. */
+function grantScopes(scopes, permission) {
+	return Array.isArray(scopes) ? normaliseScopes(scopes) : legacyScopes(permission === "full" ? "full" : "add");
+}
+normaliseScopes([
+	"read",
+	"write",
+	"delete",
+	"calendar"
+]);
+/** The scope each op needs; null for none. */
+const OP_SCOPE = {
+	list: "read",
+	search: "read",
+	get: "read",
+	lists: "read",
+	tags: "read",
+	trash: "read",
+	habits: "read",
+	focus: "read",
+	plan: "read",
+	doesntFit: "read",
+	add: "add",
+	update: "write",
+	complete: "write",
+	reopen: "write",
+	restore: "write",
+	checkin: "write",
+	delete: "delete",
+	events: "calendar",
+	tools: null
+};
+/** The scope each chat and webhook command needs (supabase/functions/inbound/bot.ts). */
+const CHAT_COMMAND_SCOPE = {
+	add: OP_SCOPE.add,
+	today: OP_SCOPE.list,
+	week: OP_SCOPE.list,
+	overdue: OP_SCOPE.list,
+	inbox: OP_SCOPE.list,
+	waiting: OP_SCOPE.list,
+	list: OP_SCOPE.list,
+	search: OP_SCOPE.search,
+	view: OP_SCOPE.get,
+	trash: OP_SCOPE.trash,
+	habits: OP_SCOPE.habits,
+	focus: OP_SCOPE.focus,
+	digest: OP_SCOPE.list,
+	update: OP_SCOPE.update,
+	snooze: OP_SCOPE.update,
+	move: OP_SCOPE.update,
+	deadline: OP_SCOPE.update,
+	done: OP_SCOPE.complete,
+	reopen: OP_SCOPE.reopen,
+	restore: OP_SCOPE.restore,
+	habit: OP_SCOPE.checkin,
+	send: "write",
+	delete: OP_SCOPE.delete,
+	help: null,
+	start: null,
+	link: null,
+	unlink: null
+};
+/** The scope `need` that `scopes` lacks, or null. */
+const missingScope = (scopes, need) => need && !scopes.includes(need) ? need : null;
+const VERB = {
+	delete: "Delete",
+	complete: "Complete"
+};
+/** Allow, deny (naming the missing scope) or ask (with what the user would approve). */
+function decide(grant, action, impact = {
+	touches: 1,
+	title: "this task"
+}) {
+	const need = OP_SCOPE[action.op];
+	const missing = missingScope(grant.scopes, need);
+	if (missing) return {
+		kind: "deny",
+		missing
+	};
+	if (need === null || need === "read" || need === "calendar") return { kind: "allow" };
+	const verb = VERB[action.op] ?? "Change";
+	if (impact.series && (action.scope === "all" || action.scope === "following")) return {
+		kind: "ask",
+		summary: action.scope === "all" ? `${verb} every occurrence of “${impact.title}”` : `${verb} “${impact.title}” from this occurrence on`
+	};
+	if (impact.touches > 5) {
+		const n = impact.touches - 1;
+		return {
+			kind: "ask",
+			summary: `${verb} “${impact.title}” and its ${n} subtask${n === 1 ? "" : "s"}`
+		};
+	}
+	if (action.op === "delete" && grant.confirmDelete) return {
+		kind: "ask",
+		summary: `Delete “${impact.title}”`
+	};
+	return { kind: "allow" };
+}
+const CAN = {
+	read: "read your tasks",
+	add: "add tasks",
+	write: "change tasks",
+	calendar: "see your calendar",
+	delete: "delete tasks"
+};
+const denyMessage = (missing) => `This connection can't ${CAN[missing]}. To allow it, change what it may do in Settings → Connections.`;
+/** What an enforcement point does with a decision. */
+function gate(d, live = false) {
+	switch (d.kind) {
+		case "allow": return {
+			run: true,
+			wouldAsk: null
+		};
+		case "deny": return {
+			run: false,
+			message: denyMessage(d.missing)
+		};
+		case "ask": return live ? {
+			run: false,
+			pending: d.summary,
+			message: `Waiting for approval in Momentum: ${d.summary}. Ask the user to approve it, then retry the same call.`
+		} : {
+			run: true,
+			wouldAsk: d.summary
+		};
+	}
+}
+export { CHAT_COMMAND_SCOPE, INBOX_ID, addDaysLocal, bestName, decide, denyMessage, derive, detachOccurrence, effective, gate, grantScopes, inSmartList, isOverdue, matchScore, missingScope, moveToDate, parseList, parseQuickAdd, parseTask, setDayEndHour, taskToRow, toLocalDate, toVM, todayLocal };

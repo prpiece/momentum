@@ -63,7 +63,7 @@ export function agentTask(t: Task, schedule: Schedule, ctx: { lists: Record<stri
 
 export type Planned = { kind: "none" } | { kind: "someday" } | { kind: "day"; date: LocalDate };
 /** Which occurrences an update to a recurring task changes. */
-export type AgentScope = "this" | "following" | "all";
+export type SeriesScope = "this" | "following" | "all";
 export type TaskPatch = {
   title?: string;
   description?: string;
@@ -93,8 +93,8 @@ export type AgentRequest =
   | { op: "search"; text: string; limit: number; status: "open" | "done" | "all"; includeArchived: boolean }
   | { op: "get"; id: string }
   | { op: "add"; text: string; list: string | null; parentId: string | null; fields: TaskPatch | null }
-  | { op: "update"; id: string; patch: TaskPatch; scope: AgentScope }
-  | { op: "delete"; id: string; withSubtasks: boolean; scope: AgentScope }
+  | { op: "update"; id: string; patch: TaskPatch; scope: SeriesScope }
+  | { op: "delete"; id: string; withSubtasks: boolean; scope: SeriesScope }
   | { op: "restore"; id: string }
   | { op: "trash"; limit: number }
   | { op: "complete"; id: string; scope: "this" | "all" }
@@ -103,6 +103,8 @@ export type AgentRequest =
   | { op: "events"; from: LocalDate | null; to: LocalDate | null; limit: number }
   | { op: "plan"; from: LocalDate | null; to: LocalDate | null; limit: number }
   | { op: "habits" | "focus" | "doesntFit" }
+  /** The ops the calling agent may use (D370), so the MCP server can list only those tools. */
+  | { op: "tools" }
   | { op: "lists" | "tags" };
 
 const DEFAULT_LIMIT = 50;
@@ -148,7 +150,7 @@ function limitOf(args: Args): number {
   return Math.min(v, MAX_LIMIT);
 }
 
-function scopeOf(args: Args): AgentScope {
+function scopeOf(args: Args): SeriesScope {
   const scope = args.scope ?? "this";
   if (scope !== "this" && scope !== "following" && scope !== "all") throw new AgentError('scope must be "this", "following" or "all".');
   return scope;
@@ -341,6 +343,7 @@ export function parseRequest(op: unknown, raw: unknown): AgentRequest {
     case "habits":
     case "focus":
     case "doesntFit":
+    case "tools":
     case "lists":
     case "tags":
       only(args, []);

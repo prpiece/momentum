@@ -10,9 +10,11 @@ import type { LocalDate, Schedule, Task, TaskList } from "./core.bundle.js";
 import { chatViews } from "./view.ts";
 
 export type Source = "discord" | "slack" | "telegram";
-/** What a connection may do (D288): add tasks only, or every command. */
+/** The D288 permission older apps still write; `scopes` follows it on the server (D370). */
 export type Permission = "add" | "full";
-export type Link = { id: string; account_id: string; source: Source; external_id: string; permission?: Permission };
+/** A chat link or the webhook as read from its row: `scopes` and `confirm_delete` are unchecked until `grantOf`. */
+export type Link = { id: string; account_id: string; source: Source; external_id: string; permission?: Permission; scopes?: unknown; confirm_delete?: unknown };
+type Grant = { scopes: core.AgentScope[]; confirmDelete: boolean };
 export type Chat = { source: Source; externalId: string; label: string | null; reply: Record<string, unknown> };
 
 // ---------- time zones ----------
@@ -101,8 +103,6 @@ const COMMANDS = ["add", "today", "week", "overdue", "inbox", "list", "search", 
 type Command = (typeof COMMANDS)[number];
 type Parsed = { cmd: Command; arg: string };
 
-/** What an add-only connection may run. */
-const ADD_ONLY: ReadonlySet<Command> = new Set(["add", "help", "start", "link", "unlink"]);
 /** Commands about the chat itself, which the webhook doesn't have. */
 const CHAT_ONLY: ReadonlySet<Command> = new Set(["link", "unlink", "digest"]);
 
@@ -143,7 +143,18 @@ export function parseCommand(text: string, plain = false): Parsed | null {
 type Item = { id: string; key: string | null };
 /** Where a connection's last numbered listing lives, for an hour. */
 type Listings = { load(): Promise<Item[] | null>; save(items: Item[]): Promise<void> };
-type Ctx = { db: SupabaseClient; link: Link; tz: string; dayEndHour: number; permission: Permission; via: "chat" | "webhook"; listings: Listings };
+type Ctx = { db: SupabaseClient; link: Link; tz: string; dayEndHour: number; grant: Grant; via: "chat" | "webhook"; listings: Listings };
+
+/** The row's scopes, checked at this boundary (D370). A row from before the scopes column falls back to its permission. */
+const grantOf = (link: Link): Grant => ({ scopes: core.grantScopes(link.scopes, link.permission), confirmDelete: link.confirm_delete !== false });
+
+/** The refusal for a change, or null to go ahead. Until approvals ship, an `ask` goes ahead as today and is only logged (D370). */
+function refusal(d: core.Decision): string | null {
+  const g = core.gate(d);
+  if (!g.run) return g.message;
+  if (g.wouldAsk) console.info(`[inbound] would ask before: ${g.wouldAsk}`);
+  return null;
+}
 
 const fresh = (at: unknown) => typeof at === "string" && Date.parse(at) > Date.now() - 3_600_000;
 
@@ -377,6 +388,8 @@ async function change(c: Ctx, cmd: "done" | "reopen" | "snooze" | "move" | "dead
   const extra = series ? [series] : [];
   if (cmd === "done") {
     const kids = series ? [] : descendants(all, task.id).filter((k) => k.status === "open").map((k) => ({ ...k, status: "done" as const, completedAt: at, updatedAt: at }));
+    const refused = refusal(core.decide(c.grant, { op: "complete" }, { touches: 1 + kids.length, title: task.title }));
+    if (refused) return refused;
     await save(c, ...extra, { ...task, status: "done", completedAt: at, updatedAt: at }, ...kids);
     await log(c, task.id, "completed");
     // The listing's number now means the completed occurrence, so `reopen N` undoes it.
@@ -448,12 +461,16 @@ async function remove(c: Ctx, arg: string): Promise<string> {
   if (!t) return "That task is gone.";
   // A repeating task is listed as its current occurrence: like the agent API, only that one goes unless asked for the series.
   const key = t.recurrence && !/series/i.test(m[2] ?? "") ? p.item.key ?? core.effective(shiftTask(t, c.tz))?.key : null;
+  const kids = descendants(tasks, t.id);
+  const withSubtasks = /subtasks/i.test(m[2] ?? "");
+  const refused = refusal(core.decide(c.grant, { op: "delete", scope: t.recurrence && !key ? "all" : "this", withSubtasks },
+    { touches: 1 + (withSubtasks ? kids.length : 0), title: t.title, series: !!t.recurrence }));
+  if (refused) return refused;
   if (t.recurrence && key) {
     await save(c, { ...t, recurrence: { ...t.recurrence, exdates: [...t.recurrence.exdates, key] }, updatedAt: iso() });
     return `Removed that occurrence of "${t.title}"; earlier ones stay. To move the whole series to the Trash, send: delete ${m[1]} series`;
   }
-  const kids = descendants(tasks, t.id);
-  if (kids.length && !/subtasks/i.test(m[2] ?? "")) {
+  if (kids.length && !withSubtasks) {
     return `"${t.title}" has ${kids.length} subtask${kids.length === 1 ? "" : "s"}. To move them to the Trash too, send: delete ${m[1]} with subtasks`;
   }
   const at = iso();
@@ -612,12 +629,13 @@ async function context(db: SupabaseClient, link: Link, via: Ctx["via"]): Promise
   const { data } = await db.from("profiles").select("time_zone").eq("id", link.account_id).maybeSingle();
   const [s] = await records(db, link.account_id, "settings");
   const listings = via === "chat" ? chatListings(db, link.id) : hookListings(db, link.account_id);
-  return { db, link, tz: validZone(data?.time_zone), dayEndHour: typeof s?.dayEndHour === "number" ? s.dayEndHour : 0, permission: link.permission ?? "full", via, listings };
+  return { db, link, tz: validZone(data?.time_zone), dayEndHour: typeof s?.dayEndHour === "number" ? s.dayEndHour : 0, grant: grantOf(link), via, listings };
 }
 
-/** Runs one command for a linked chat or the webhook, within the connection's permission. */
+/** Runs one command for a linked chat or the webhook, within the connection's scopes, read on every command (D370). */
 async function run(c: Ctx, { cmd, arg }: Parsed): Promise<string> {
-  if (c.permission === "add" && !ADD_ONLY.has(cmd)) return ADD_ONLY_REPLY;
+  const missing = core.missingScope(c.grant.scopes, core.CHAT_COMMAND_SCOPE[cmd]);
+  if (missing) return core.denyMessage(missing);
   if (c.via === "webhook" && CHAT_ONLY.has(cmd)) return "That command only works in a chat.";
   switch (cmd) {
     case "add": return add(c, arg);
@@ -638,7 +656,7 @@ async function run(c: Ctx, { cmd, arg }: Parsed): Promise<string> {
       await c.db.from("chat_links").delete().eq("id", c.link.id);
       return "Unlinked. This chat can't reach your Momentum any more.";
     case "link": return "This chat is already linked. Send unlink first to link another account.";
-    case "help": case "start": return c.permission === "add" ? `${ADD_ONLY_REPLY}\n\n${HELP.split("\n")[0]}` : HELP;
+    case "help": case "start": return c.grant.scopes.includes("read") ? HELP : `${ADD_ONLY_REPLY}\n\n${HELP.split("\n")[0]}`;
   }
 }
 
@@ -647,7 +665,7 @@ async function run(c: Ctx, { cmd, arg }: Parsed): Promise<string> {
  * instructions or link with a code; `plainAdds` makes a message without a command word an `add`.
  */
 export async function runChat(db: SupabaseClient, chat: Chat, text: string, plainAdds = false): Promise<string> {
-  const { data: link, error: lookup } = await db.from("chat_links").select("id, account_id, source, external_id, permission")
+  const { data: link, error: lookup } = await db.from("chat_links").select("id, account_id, source, external_id, permission, scopes, confirm_delete")
     .eq("source", chat.source).eq("external_id", chat.externalId).maybeSingle();
   // A failed lookup is a server problem, never "not linked": that sent people to re-link for nothing.
   if (lookup) {
@@ -673,16 +691,17 @@ export async function runChat(db: SupabaseClient, chat: Chat, text: string, plai
  * `{"command": "…"}` runs any command the webhook's permission allows (add-only by default).
  */
 export async function runWebhook(db: SupabaseClient, secret: string, body: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
-  const { data: hook } = await db.from("webhooks").select("account_id, permission").eq("secret", secret).maybeSingle();
+  const { data: hook } = await db.from("webhooks").select("account_id, permission, scopes, confirm_delete").eq("secret", secret).maybeSingle();
   if (!hook) return { status: 404, body: { error: "unknown webhook" } };
   const b = (typeof body === "object" && body !== null ? body : {}) as { text?: unknown; command?: unknown };
   const input = b.command !== undefined ? b.command : b.text;
   if (typeof input !== "string" || !input.trim() || input.length > 2000) return { status: 400, body: { error: 'send {"text": "…"} or {"command": "…"}' } };
   const parsed: Parsed = b.command !== undefined ? parseCommand(input) ?? { cmd: "help", arg: "" } : { cmd: "add", arg: input.trim() };
-  const permission = (hook.permission as Permission | null) ?? "add";
-  if (permission === "add" && !ADD_ONLY.has(parsed.cmd)) return { status: 403, body: { error: ADD_ONLY_REPLY } };
+  const link: Link = { id: "", account_id: hook.account_id as string, source: "telegram", external_id: "", permission: hook.permission === "full" ? "full" : "add", scopes: hook.scopes, confirm_delete: hook.confirm_delete };
+  const missing = core.missingScope(grantOf(link).scopes, core.CHAT_COMMAND_SCOPE[parsed.cmd]);
+  if (missing) return { status: 403, body: { error: core.denyMessage(missing) } };
   const { data: ok } = await db.rpc("hit_rate", { p_key: `hook:${hook.account_id}`, p_max: 500, p_window: "1 day" });
   if (!ok) return { status: 429, body: { error: "500 a day" } };
-  const c = await context(db, { id: "", account_id: hook.account_id as string, source: "telegram", external_id: "", permission }, "webhook");
+  const c = await context(db, link, "webhook");
   return { status: 200, body: { ok: true, reply: await run(c, parsed) } };
 }

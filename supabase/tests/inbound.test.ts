@@ -401,9 +401,9 @@ describe("every command from every connection (D288)", () => {
     await chat("digest on 7:00");
     await rpc(u.db, "set_connection_permission", { p_id: link.id, p_permission: "add" });
     expect((await rpc<{ digest_time: string | null }[]>(u.db, "my_connections"))[0].digest_time).toBeNull();
-    expect(await chat("today")).toContain("can only add tasks");
-    expect(await chat("digest on 7:00")).toContain("can only add tasks");
-    expect(await chat(`delete ${parent}`)).toContain("can only add tasks");
+    expect(await chat("today")).toContain("can't read your tasks");
+    expect(await chat("digest on 7:00")).toContain("can't read your tasks");
+    expect(await chat(`delete ${parent}`)).toContain("can't delete tasks");
     expect(await chat("add from an add-only chat")).toBe('Added "from an add-only chat".');
     await rpc(u.db, "set_connection_permission", { p_id: link.id, p_permission: "full" });
     expect(await chat("/search add-only")).toContain("1. from an add-only chat");
@@ -434,6 +434,33 @@ describe("every command from every connection (D288)", () => {
     expect((await post({ command: "done 1" })).body.reply).toBe('Done: "plain hook task".');
     expect((await post({ command: "unlink" })).body.reply).toContain("only works in a chat");
     expect(await rpc(u.db, "webhook_permission")).toBe("full");
+  });
+
+  it("scopes follow the old permission and are read on every command (D370)", async () => {
+    const row = async () => (await admin().from("chat_links").select("id, permission, scopes, confirm_delete").eq("account_id", u.id).single()).data!;
+    const [link] = await rpc<{ id: string }[]>(u.db, "my_connections");
+    // An older app still sets add/full; the scopes follow.
+    await rpc(u.db, "set_connection_permission", { p_id: link.id, p_permission: "add" });
+    expect(await row()).toMatchObject({ permission: "add", scopes: ["add"], confirm_delete: true });
+    await rpc(u.db, "set_connection_permission", { p_id: link.id, p_permission: "full" });
+    expect((await row()).scopes).toEqual(["read", "add", "write", "delete"]);
+    await admin().from("webhooks").delete().eq("account_id", u.id);
+    await rpc(u.db, "create_webhook");
+    expect((await admin().from("webhooks").select("scopes").eq("account_id", u.id).single()).data?.scopes).toEqual(["add"]);
+
+    // Narrowed mid-conversation: the next command is refused, nothing is deleted.
+    await chat("add Scoped task");
+    await chat("/search scoped");
+    const id = String((await byTitle("Scoped task"))?.id);
+    await admin().from("chat_links").update({ scopes: ["read", "write"] }).eq("id", link.id);
+    expect(await chat("delete 1")).toBe("This connection can't delete tasks. To allow it, change what it may do in Settings → Connections.");
+    expect((await stored(id)).deleted_at).toBeNull();
+    expect(await chat("/search scoped")).toContain("1. Scoped task");
+
+    // A delete that would ask still runs as today while approvals are off (APPROVALS_LIVE).
+    await admin().from("chat_links").update({ scopes: ["read", "add", "write", "delete"] }).eq("id", link.id);
+    expect(await chat("delete 1")).toContain('Moved "Scoped task" to the Trash.');
+    expect((await stored(id)).deleted_at).toBeTruthy();
   });
 });
 
