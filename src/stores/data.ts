@@ -4,8 +4,9 @@ import * as repo from "../db/repo";
 import { canAddChild, canNest, childFolders } from "../domain/folders";
 import { after, before, reorder as reorderItems } from "../domain/order";
 import { detachOccurrence, effective, missedKeys, shiftSeries, splitSeries } from "../domain/recurrence";
-import { scheduleDate } from "../domain/dates";
+import { describeChange, diffFields, type ChangeSource } from "../domain/changeHistory";
 import { waitLoops } from "../domain/waiting";
+import { taskToRow } from "../db/rows";
 import { keepEdited, serially } from "./keepEdited";
 import { toast } from "./toast";
 import {
@@ -13,8 +14,7 @@ import {
   type CalendarEvent,
   type Schedule,
   MAX_SUBTASK_DEPTH,
-  PRIORITY_LABEL,
-  type ActivityKind,
+  type Activity,
   type Folder,
   type Section,
   type Tag,
@@ -86,14 +86,44 @@ function stampTz<T extends Pick<Task, "schedule" | "recurrence">>(next: T, prev:
   return tz === rec.tz ? next : { ...next, recurrence: { ...rec, tz } };
 }
 
-/** Put tasks in the store and persist them. The single write path for tasks; it refuses view-only lists (H11). */
+/** Who or what is changing tasks right now (D371). The user, unless an agent, a connection or replanning says otherwise. */
+export type ChangeContext = { source: ChangeSource; batchId?: string; reason?: string | null };
+let changeContext: ChangeContext = { source: { kind: "you" } };
+
+/** Label every task change made inside `fn` (synchronously) with a source, and optionally one batch and a reason. */
+export function withChangeSource<T>(ctx: ChangeContext, fn: () => T): T {
+  const prev = changeContext;
+  changeContext = ctx;
+  try {
+    return fn();
+  } finally {
+    changeContext = prev;
+  }
+}
+
+/** One change-log entry per task that changed, in the current context. Sync never comes through here: its entries arrive with it. */
+function entriesFor(changed: Task[]): Activity[] {
+  const { source, batchId = uid(), reason = null } = changeContext;
+  const at = now();
+  return changed.flatMap((t) => {
+    const prev = get().tasks[t.id];
+    const changes = prev ? diffFields(taskToRow(prev), taskToRow(t)) : null;
+    if (changes && !changes.length) return [];
+    const { kind, detail } = describeChange(changes, (id) => get().lists[id]?.name ?? "");
+    return [{ id: uid().replace(/-/g, ""), taskId: t.id, at, kind, detail, actorId: null, log: { source, batchId, changes: changes ?? [], reason, undoneAt: null } }];
+  });
+}
+
+/** Put tasks in the store and persist them. The single write path for tasks; it refuses view-only lists (H11) and logs each change (D371). */
 function commit(all: Task[]) {
   const kept = all.filter((t) => canEditList(t.listId) && canEditList(get().tasks[t.id]?.listId ?? t.listId));
   if (kept.length < all.length) viewOnlyToast();
-  const changed = kept.map((t) => stampTz(t, get().tasks[t.id]));
+  const changed = Object.values(byId(kept.map((t) => stampTz(t, get().tasks[t.id])))); // one write (and entry) per task
   if (!changed.length) return;
+  const entries = entriesFor(changed);
   set((s) => ({ tasks: { ...s.tasks, ...byId(changed) } }));
   void repo.saveTasks(changed);
+  if (entries.length) void repo.logEntries(entries);
 }
 
 /** Runs after events change: lib/sync/engine.ts plugs in the push to Google or Outlook (FEAT-01, D345). */
@@ -110,11 +140,6 @@ export function commitEvents(all: CalendarEvent[]) {
 
 /** A copy split off a linked series is a new event on the same calendar: the provider doesn't have it yet. */
 const newLink = (e: CalendarEvent): Pick<CalendarEvent, "link"> => (e.link ? { link: { ...e.link, externalId: null, etag: null, syncedAt: null } } : {});
-
-function log(taskId: string, kind: ActivityKind, detail = "") {
-  if (get().tasks[taskId]?.deletedAt) return; // a trashed task's history would only sync as an orphan
-  void repo.logActivity(taskId, kind, detail);
-}
 
 const live = () => Object.values(get().tasks).filter((t) => !t.deletedAt);
 const childrenOf = (id: string) => live().filter((t) => t.parentId === id);
@@ -271,7 +296,6 @@ export function addTask(input: NewTask, position: "top" | "bottom" = "top"): Tas
   if (t.schedule.kind === "none" || t.schedule.kind === "someday") t.recurrence = null;
   if (parentId && input.tags) t.tags = [...new Set([...(get().tasks[parentId]?.tags ?? []), ...input.tags])];
   commit([t]);
-  log(t.id, "created");
   return t;
 }
 
@@ -285,7 +309,6 @@ export function updateTask(id: string, patch: Partial<Task>) {
   const changed = [next];
   changed.push(...inheritedByOpenSubtasks(t, next));
   if (patch.listId && patch.listId !== t.listId) {
-    log(id, "moved", get().lists[patch.listId]?.name ?? "");
     // Subtasks travel with their parent; a moved subtask leaves its parent behind.
     if (patch.parentId === undefined && t.parentId && get().tasks[t.parentId]?.listId !== patch.listId) next.parentId = null;
     next.sectionId = patch.sectionId ?? null;
@@ -296,13 +319,6 @@ export function updateTask(id: string, patch: Partial<Task>) {
       if (i < 0) changed.push(moved);
       else changed[i] = moved;
     }
-  }
-  if (patch.title !== undefined && patch.title !== t.title) log(id, "renamed", patch.title);
-  if (patch.priority !== undefined && patch.priority !== t.priority) log(id, "priority", PRIORITY_LABEL[patch.priority]);
-  if (patch.schedule && JSON.stringify(patch.schedule) !== JSON.stringify(t.schedule)) {
-    const from = scheduleDate(t.schedule);
-    const to = scheduleDate(patch.schedule);
-    log(id, "scheduled", from && to ? `${from} → ${to}` : "");
   }
   commit(changed);
 }
@@ -315,7 +331,6 @@ export function setStatus(id: string, status: TaskStatus, occurrenceKey?: string
   const t = get().tasks[id];
   if (!t) return;
   const finished = status !== "open";
-  const kind: ActivityKind = status === "done" ? "completed" : status === "wont_do" ? "wont_do" : "reopened";
   if (t.recurrence && finished) {
     const key = occurrenceKey ?? effective(t)?.key;
     if (!key) return;
@@ -325,13 +340,11 @@ export function setStatus(id: string, status: TaskStatus, occurrenceKey?: string
     const fresh = { ...series, checklist: series.checklist.map((i) => ({ ...i, done: false })) };
     const seriesNext = effective(series) ? fresh : { ...series, deletedAt: now() };
     commit([seriesNext, done]);
-    log(done.id, kind);
     return;
   }
   // Subtasks are part of their parent: finishing it finishes the open ones too (D58). Reopening doesn't reopen them.
   const kids = finished ? descendants(id).filter((d) => d.status === "open").map((d) => ({ ...d, status, completedAt: now(), updatedAt: now() })) : [];
   commit([{ ...t, status, completedAt: finished ? now() : null, updatedAt: now() }, ...kids]);
-  log(id, kind);
 }
 
 /** Soft-delete tasks and their subtasks. Returns the affected ids for undo. */

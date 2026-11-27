@@ -22,6 +22,9 @@ describe("planApply", () => {
     const pending = pendingFields([ob(1, "tasks", "t3", { deleted_at: "2026-01-02T00:00:00.000Z" })]);
     const live = rr("tasks", "t3", { id: "t3", title: "x", deleted_at: null });
     expect(ids(planApply([live, act("a3", "t3")], pending, COLS))).toEqual([]);
+    // D371: a task going to the Trash stays, and so does its "deleted" entry.
+    const trashed = rr("tasks", "t4", { id: "t4", title: "x", deleted_at: "2026-01-02T00:00:00.000Z" });
+    expect(ids(planApply([trashed, act("a4", "t4")], new Map(), COLS))).toEqual(["t4", "a4"]);
   });
 
   it("writes remote rows when nothing is pending, dropping unknown columns", () => {

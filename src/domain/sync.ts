@@ -86,10 +86,11 @@ export function planApply(remote: RemoteRow[], pending: Map<string, Set<string>>
   const upserts: Extract<ApplyOp, { kind: "upsert" }>[] = [];
   const settings: Record<string, unknown> = {};
   // Tasks this batch removes or leaves alone: their activity rows and plan blocks would be orphans (the server doesn't cascade).
+  // A task going to the Trash stays, so its change log (the "deleted" entry Undo reads, D371) is kept.
   const goneTasks = new Set<string>();
   for (const r of latest.values()) {
     const mine = pending.get(rowKey(r.tbl, r.id)) ?? new Set<string>();
-    if (r.tbl === "tasks" && (mine.has("deleted_at") || r.data.deleted_at != null)) goneTasks.add(r.id);
+    if (r.tbl === "tasks" && mine.has("deleted_at")) goneTasks.add(r.id);
     if (mine.has("deleted_at")) continue;
     const fields = Object.fromEntries(Object.entries(r.data).filter(([f]) => !mine.has(f)));
     if (r.tbl === "settings") {
@@ -103,6 +104,7 @@ export function planApply(remote: RemoteRow[], pending: Map<string, Set<string>>
     const key: readonly string[] = SYNC_TABLES[r.tbl];
     const bare = r.data._purged === 1 || r.data._purged === true || Object.keys(r.data).every((f) => f === "deleted_at" || key.includes(f));
     if (r.data.deleted_at != null && (bare || !cols.has("deleted_at"))) {
+      if (r.tbl === "tasks") goneTasks.add(r.id);
       deletes.push({ kind: "delete", tbl: r.tbl, id: r.id, key: keyFromId(r.tbl, r.id) });
       continue;
     }

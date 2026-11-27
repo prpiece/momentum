@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eventToRow, parseEvent, parsePlanBlock, parseTask, planBlockToRow, taskToRow } from "./rows";
+import { activityToRow, eventToRow, parseActivity, parseEvent, parsePlanBlock, parseTask, planBlockToRow, taskToRow } from "./rows";
 import type { CalendarEvent, Task } from "../domain/types";
 
 const base: Task = {
@@ -121,5 +121,25 @@ describe("plan block rows (D369)", () => {
     const row = planBlockToRow(b);
     for (const bad of [{ task_id: null }, { chunk: 0 }, { chunk: 3 }, { chunks: 1.5 }, { revision: -1 }, { start_at: "soon" }, { end_at: b.start }, { end_at: "2026-12-01T13:00:00.000Z" }])
       expect(parsePlanBlock({ ...row, ...bad }), JSON.stringify(bad)).toBeNull();
+  });
+});
+
+describe("change-log entries (D371)", () => {
+  const old = { id: "a1", task_id: "t1", at: "2026-11-01T10:00:00.000Z", kind: "renamed", detail: "Call mom" };
+  it("an entry from an older app parses read-only, with its text", () => {
+    expect(parseActivity(old)).toEqual({ id: "a1", taskId: "t1", at: old.at, kind: "renamed", detail: "Call mom", actorId: null, log: null });
+    expect(parseActivity({ ...old, kind: "edited", source: "{bad", changes: "[]", batch_id: "b" })?.log).toBeNull();
+    expect(parseActivity({ ...old, kind: "zapped" })).toBeNull();
+  });
+  it("a new entry round-trips", () => {
+    const a = parseActivity({
+      ...old, actor_id: "acc", batch_id: "b1", reason: "deadline is Friday", undone_at: null,
+      source: JSON.stringify({ kind: "agent", grantId: "cli", name: "CLI", via: "local" }),
+      changes: JSON.stringify([{ field: "title", before: "Call mom", after: "Call dad" }]),
+    });
+    if (!a) throw new Error("the entry didn't parse");
+    expect(a.actorId).toBe("acc");
+    expect(a.log).toEqual({ source: { kind: "agent", grantId: "cli", name: "CLI", via: "local" }, batchId: "b1", changes: [{ field: "title", before: "Call mom", after: "Call dad" }], reason: "deadline is Friday", undoneAt: null });
+    expect(parseActivity({ ...activityToRow(a), actor_id: "acc" })).toEqual(a);
   });
 });

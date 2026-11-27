@@ -721,7 +721,7 @@ fn tools() -> Value {
     update_props.extend(id.as_object().cloned().unwrap_or_default());
     update_props.extend(update_only.as_object().cloned().unwrap_or_default());
     update_props.insert("scope".into(), json!({ "type": "string", "enum": ["this", "following", "all"], "description": "Recurring tasks only: which occurrences change. Default this (just the current one)." }));
-    json!([
+    let mut list = json!([
         { "name": "list_tasks", "description": "List open tasks in a view: today, inbox, upcoming, someday, waiting, a list name, or a filter such as \"#work !high overdue\". Defaults to today.",
           "inputSchema": { "type": "object", "properties": { "view": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 200 }, "includeArchived": { "type": "boolean", "description": "Also tasks in archived lists (their archived field is true)." } } } },
         { "name": "search_tasks", "description": "Find tasks whose title or notes contain the words. Open and finished by default; status narrows it.",
@@ -750,7 +750,14 @@ fn tools() -> Value {
         { "name": "list_plan_blocks", "description": "Auto-plan blocks between two days (default the next 7 days): where the planner put each task, as local date and times plus UTC instants. A split task has several blocks (chunk of chunks).",
           "inputSchema": { "type": "object", "properties": { "from": { "type": "string" }, "to": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 200 } } } },
         { "name": "list_doesnt_fit", "description": "Tasks the last auto-plan couldn't place, with the reason and the minutes missing, plus the plan's warnings (days over the cap, late blocks, overlaps).", "inputSchema": { "type": "object", "properties": {} } }
-    ])
+    ]);
+    // Every write can say why, in the agent's own words; the app's activity log shows it with the change (D371).
+    for t in list.as_array_mut().into_iter().flatten() {
+        if matches!(t["name"].as_str(), Some("add_task" | "update_task" | "complete_task" | "reopen_task" | "delete_task" | "restore_task")) {
+            t["inputSchema"]["properties"]["reason"] = json!({ "type": "string", "maxLength": 200, "description": "Optional: why you are making this change, in a short sentence. Shown to the user with the change." });
+        }
+    }
+    list
 }
 
 /// The tool list as sent: the server refuses unknown fields, so the schemas say so, and each tool says
