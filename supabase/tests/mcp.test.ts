@@ -110,6 +110,11 @@ describe("discovery and transport", () => {
     expect(ok.status).toBe(401);
     expect(ok.headers.get("access-control-allow-origin")).toBe("https://claude.ai");
   });
+
+  it("answers the approval endpoints only from its own page", async () => {
+    const r = await call("/authorize/csrf", { method: "POST", headers: { origin: "https://claude.ai", authorization: "Bearer x" } });
+    expect(r.status).toBe(403);
+  });
 });
 
 describe("registration and approval", () => {

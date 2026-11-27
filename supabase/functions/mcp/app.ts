@@ -338,6 +338,8 @@ export async function handle(req: Request, env: Env, opts: Opts = {}): Promise<R
       return new Response("The approval page is not built yet. Connect from the Momentum app once it ships.", { status: 501, headers: { "content-type": "text/plain; charset=utf-8", ...cors } });
     }
     if (req.method === "POST" && path === "/register") return await register(req, b, db, now);
+    // Only the approval page (this function's own origin) answers the user; agent web clients never call these.
+    if (path.startsWith("/authorize") && origin && origin !== self) return oauthError(b, "invalid_request", "Approve from the Momentum approval page.", 403);
     if (req.method === "POST" && path === "/authorize/csrf") return await csrf(req, b, db, now);
     if (req.method === "POST" && path === "/authorize") return await authorize(req, b, db, now);
     if (req.method === "POST" && path === "/token") return await token(req, b, db, now);

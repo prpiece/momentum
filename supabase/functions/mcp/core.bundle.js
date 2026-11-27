@@ -6642,6 +6642,17 @@ const FEATURES = [
 		]
 	}
 ];
+// src/domain/learnDurations.ts
+const LEARN_MODES = [
+	"off",
+	"suggest",
+	"plan"
+];
+const LEARN_DEFAULTS = {
+	mode: "suggest",
+	useGlobal: false,
+	resetAt: {}
+};
 // src/domain/types.ts
 /** Finished tasks show in each view with Show completed, and the `done` search keyword finds them all (D165). */
 const SMART_LISTS = [
@@ -6951,6 +6962,7 @@ const DEFAULT_SETTINGS = {
 		listId: null,
 		priority: 0
 	},
+	learn: LEARN_DEFAULTS,
 	autoPlan: (({ horizonDays: _, ...rest }) => ({
 		on: false,
 		...rest
@@ -7088,6 +7100,15 @@ function parseAutoPlan(raw) {
 		maxChunkMin: r.maxChunkMin === null ? null : minutesIn(r.maxChunkMin, minChunkMin, 1440) ?? d.maxChunkMin,
 		dailyCapMin: r.dailyCapMin === null ? null : minutesIn(r.dailyCapMin, 15, 1440) ?? d.dailyCapMin,
 		planLate: typeof r.planLate === "boolean" ? r.planLate : d.planLate
+	};
+}
+function parseLearn(raw) {
+	const r = isRecord(raw) ? raw : {};
+	const resetAt = isRecord(r.resetAt) ? Object.fromEntries(Object.entries(r.resetAt).filter((e) => isLocalDate(e[1]))) : {};
+	return {
+		mode: oneOf(LEARN_MODES, r.mode) ? r.mode : LEARN_DEFAULTS.mode,
+		useGlobal: r.useGlobal === true,
+		resetAt
 	};
 }
 function parseMatrix(raw) {
@@ -7301,7 +7322,8 @@ function parseSettings(raw) {
 		manualOrder: parseManualOrder(r.manualOrder),
 		templates: parseTemplates(r.templates),
 		taskDefaults: parseTaskDefaults(r.taskDefaults),
-		autoPlan: parseAutoPlan(r.autoPlan)
+		autoPlan: parseAutoPlan(r.autoPlan),
+		learn: parseLearn(r.learn)
 	};
 }
 const PLATFORMS = [
@@ -11598,6 +11620,7 @@ function parseTask(r) {
 		durationMin: parseDuration(r.duration_min),
 		waiting: ((w) => w?.kind === "task" && w.taskId === r.id ? null : w)(parseWaiting(json$1(r.waiting))),
 		assigneeId: optStr(r.assignee_id),
+		actualMin: parseDuration(r.actual_min),
 		recurrence: rule && (schedule.kind === "day" || schedule.kind === "timed") && isValidRule(rule) ? {
 			rule,
 			exdates: arr(r.exdates).filter((x) => typeof x === "string"),
@@ -11634,6 +11657,7 @@ function taskToRow(t) {
 		duration_min: t.durationMin,
 		waiting: t.waiting ? JSON.stringify(t.waiting) : null,
 		assignee_id: t.assigneeId,
+		actual_min: t.actualMin,
 		rrule: t.recurrence?.rule ?? null,
 		exdates: JSON.stringify(t.recurrence?.exdates ?? []),
 		rrule_tz: t.recurrence?.tz ?? null,
