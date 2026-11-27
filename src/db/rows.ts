@@ -206,6 +206,7 @@ const ACTIVITY_KINDS: readonly ActivityKind[] = [
   "scheduled",
   "priority",
   "renamed",
+  "restored", // written by the server when an edit made after a delete brings the task back (D365)
 ];
 export const parseActivity = (r: Row): Activity | null =>
   (typeof r.id === "string" || typeof r.id === "number") && typeof r.task_id === "string" && isInstant(r.at) && oneOf(ACTIVITY_KINDS, r.kind)

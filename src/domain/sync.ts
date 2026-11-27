@@ -253,11 +253,13 @@ export function coalesceOutbox(rows: readonly OutboxEntry[], sent = 0): { seq: n
 /**
  * An outbox row as sync_push takes it: the fields, and when they were edited (`ts`): one time for the
  * whole patch, or a map per field for a merged row. Servers before SYNC-11 ignore `ts`.
+ * `offset` (ms, server minus device clock, D365) is added at push time, so edits queued before it was known are corrected too.
  */
-export function toPatch(r: OutboxEntry): { seq: number; tbl: string; id: string; fields: Fields; ts: string | Record<string, string> } {
+export function toPatch(r: OutboxEntry, offset = 0): { seq: number; tbl: string; id: string; fields: Fields; ts: string | Record<string, string> } {
+  const shift = (t: string) => (offset && !Number.isNaN(Date.parse(t)) ? new Date(Date.parse(t) + offset).toISOString() : t);
   const { _ts, ...fields } = parseFields(r.fields) ?? {};
-  if (typeof _ts !== "object" || _ts === null) return { seq: r.seq, tbl: r.tbl, id: r.row_id, fields, ts: r.created_at };
-  const times = fieldTimes({ ...fields, _ts }, r.created_at);
+  if (typeof _ts !== "object" || _ts === null) return { seq: r.seq, tbl: r.tbl, id: r.row_id, fields, ts: shift(r.created_at) };
+  const times = Object.fromEntries(Object.entries(fieldTimes({ ...fields, _ts }, r.created_at)).map(([k, t]) => [k, shift(t)]));
   const one = new Set(Object.values(times));
   return { seq: r.seq, tbl: r.tbl, id: r.row_id, fields, ts: one.size === 1 ? [...one][0] : times };
 }

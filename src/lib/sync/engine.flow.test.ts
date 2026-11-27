@@ -279,6 +279,43 @@ describe("SYNC-18: sync health", () => {
   });
 });
 
+describe("D365: edit times are corrected for the device clock", () => {
+  const pushes = (now?: () => string) => {
+    const sent: { id: string; ts: unknown }[] = [];
+    sb.rpc = async (name, args) => {
+      if (name !== "sync_push") return { data: [], error: null };
+      sent.push(...(args.p_patches as typeof sent));
+      return { data: { last_seq: maxSeq(args), refused: [], ...(now ? { now: now() } : {}) }, error: null };
+    };
+    return sent;
+  };
+
+  it("learns the clock error from a push and corrects edits queued before it knew, on the next push", async () => {
+    signedIn();
+    const behind = 3 * 3600_000; // this device's clock runs three hours slow
+    const sent = pushes(() => new Date(Date.now() + behind).toISOString());
+    db.prepare("INSERT INTO lists (id, name, sort_order) VALUES ('l1', 'A', 1)").run();
+    db.prepare("UPDATE sync_outbox SET created_at = '2026-11-01T08:00:00.000Z'").run();
+    await engine.syncNow();
+    expect(sent[0].ts).toBe("2026-11-01T08:00:00.000Z"); // the first push has nothing to correct with
+    db.prepare("INSERT INTO lists (id, name, sort_order) VALUES ('l2', 'B', 2)").run();
+    db.prepare("UPDATE sync_outbox SET created_at = '2026-11-01T09:00:00.000Z'").run(); // queued long ago
+    await engine.syncNow();
+    expect(Math.abs(Date.parse(String(sent[1].ts)) - (Date.parse("2026-11-01T09:00:00.000Z") + behind))).toBeLessThan(5_000);
+  });
+
+  it("sends device time unchanged when the server never said its time", async () => {
+    signedIn();
+    const sent = pushes();
+    db.prepare("INSERT INTO lists (id, name, sort_order) VALUES ('l1', 'A', 1)").run();
+    await engine.syncNow();
+    db.prepare("INSERT INTO lists (id, name, sort_order) VALUES ('l2', 'B', 2)").run();
+    db.prepare("UPDATE sync_outbox SET created_at = '2026-11-01T09:00:00.000Z'").run();
+    await engine.syncNow();
+    expect(sent[1].ts).toBe("2026-11-01T09:00:00.000Z");
+  });
+});
+
 describe("SYNC-19/11: the outbox is coalesced, and each patch says when it was edited", () => {
   it("pushes one patch for a run of edits to one task, with each field's edit time", async () => {
     signedIn();

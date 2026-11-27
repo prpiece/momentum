@@ -658,6 +658,7 @@ const ACTIVITY_TEXT: Record<Activity["kind"], string> = {
   scheduled: "Rescheduled",
   priority: "Priority set to",
   renamed: "Renamed to",
+  restored: "Restored:",
 };
 
 function ActivityLog({ task }: { task: Task }) {
