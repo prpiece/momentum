@@ -103,6 +103,12 @@ fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/0013_rrule_tz.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 14,
+            description: "tasks can be assigned to a member of the share",
+            sql: include_str!("../migrations/0014_task_assignee.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

@@ -80,6 +80,8 @@ export type Task = {
   /** Expected minutes. A timed task's duration is its end minus its start, so this is for untimed tasks. */
   durationMin: number | null;
   waiting: Waiting | null;
+  /** The account responsible for this task in a shared list (D366); null when nobody is. */
+  assigneeId: string | null;
   recurrence: Recurrence | null;
   /** Set on an occurrence detached from a series (edited or completed individually). */
   recurrenceParentId: string | null;

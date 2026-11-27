@@ -7,7 +7,7 @@ import type { Task } from "./types";
 const TODAY = "2026-10-25";
 const task = (schedule: Task["schedule"], title = "T"): Task => ({
   id: title, title, description: "", listId: "inbox", parentId: null, sectionId: null, status: "open", priority: 0, schedule, deadline: null,
-  durationMin: null, waiting: null, recurrence: null, recurrenceParentId: null, tags: [], checklist: [], reminders: [], sortOrder: 0, pinned: false,
+  durationMin: null, waiting: null, assigneeId: null, recurrence: null, recurrenceParentId: null, tags: [], checklist: [], reminders: [], sortOrder: 0, pinned: false,
   createdAt: "2026-10-01T00:00:00.000Z", updatedAt: "2026-10-01T00:00:00.000Z", completedAt: null, deletedAt: null,
 });
 

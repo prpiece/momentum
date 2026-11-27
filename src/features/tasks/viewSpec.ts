@@ -6,6 +6,7 @@ import { SMART_LISTS, type LocalDate, type SavedFilter, type SmartListId, type T
 import type { NewTask } from "../../stores/data";
 import { useSettings } from "../../stores/settings";
 import { SMART_LIST_NAV } from "../shell/nav";
+import { useSync } from "../../lib/sync/engine";
 
 export type TaskViewSpec = {
   id: ViewId;
@@ -96,7 +97,7 @@ export function taskViewSpec(
       list: null,
       tag: null,
       splitCompleted: f.status === null,
-      filter: (vm, today) => matchesFilter(vm, f, { today, lists, tags }),
+      filter: (vm, today) => matchesFilter(vm, f, { today, lists, tags, me: useSync.getState().account }),
       defaults: () => ({
         ...(f.priority !== null ? { priority: f.priority } : {}),
         ...(listId ? { listId } : {}),

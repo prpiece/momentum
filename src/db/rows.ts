@@ -89,6 +89,7 @@ export function parseTask(r: Row): Task | null {
     durationMin: parseDuration(r.duration_min),
     // A task can't wait on itself (loops through other tasks are refused when a wait is set).
     waiting: ((w) => (w?.kind === "task" && w.taskId === r.id ? null : w))(parseWaiting(json(r.waiting))),
+    assigneeId: optStr(r.assignee_id),
     recurrence:
       rule && (schedule.kind === "day" || schedule.kind === "timed") && isValidRule(rule)
         ? { rule, exdates: arr(r.exdates).filter((x): x is string => typeof x === "string"), tz: zoneOrNull(r.rrule_tz) }
@@ -128,6 +129,7 @@ export function taskToRow(t: Task): Row {
     deadline: t.deadline,
     duration_min: t.durationMin,
     waiting: t.waiting ? JSON.stringify(t.waiting) : null,
+    assignee_id: t.assigneeId,
     rrule: t.recurrence?.rule ?? null,
     exdates: JSON.stringify(t.recurrence?.exdates ?? []),
     rrule_tz: t.recurrence?.tz ?? null,

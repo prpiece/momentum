@@ -44,6 +44,7 @@ function mk(p: Partial<Task> = {}): TaskVM {
     deadline: null,
     durationMin: null,
     waiting: null,
+    assigneeId: null,
     recurrenceParentId: null,
     tags: [],
     checklist: [],
@@ -185,6 +186,16 @@ describe("v1.2.4 filter findings", () => {
     expect(hits("waiting @sam", a, b, c, d)).toEqual([false, false, false, true]);
     expect(isEmptyFilter(parseFilter("someday", NOW))).toBe(false);
     expect(parseFilter("buy by 10/27", NOW)).toMatchObject({ text: "buy", deadline: "2026-10-27", date: null });
+  });
+
+  it("@me and @unassigned filter by assignee, but not after waiting", () => {
+    const [mine, theirs, nobody] = [mk({ assigneeId: "acct-me" }), mk({ assigneeId: "acct-eve" }), mk()];
+    const run = (q: string) => [mine, theirs, nobody].map((v) => matchesFilter(v, parseFilter(q, NOW), { ...ctx, me: "acct-me" }));
+    expect(run("@me")).toEqual([true, false, false]);
+    expect(run("@unassigned")).toEqual([false, false, true]);
+    expect(parseFilter("@me", NOW).chips).toHaveLength(1);
+    expect(isEmptyFilter(parseFilter("@me", NOW))).toBe(false);
+    expect(parseFilter("waiting @me", NOW)).toMatchObject({ assignee: null, waiting: "me" });
   });
 
   it("QA-14: a keyword is not overridden by a stray date word", () => {

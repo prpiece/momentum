@@ -20,7 +20,7 @@ function task(schedule: Schedule, p: Partial<Task> = {}): TaskVM {
     recurrence: null,
     deadline: null,
     durationMin: null,
-    waiting: null,
+    waiting: null, assigneeId: null,
     recurrenceParentId: null,
     tags: [],
     checklist: [],
