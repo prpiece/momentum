@@ -3,6 +3,7 @@ import { todayLocal } from "../domain/dates";
 import { MAX_SUBTASK_DEPTH } from "../domain/types";
 import { addList, addTask, replaceAll, setEditGuard, updateList, useData } from "../stores/data";
 import { replaceHabits, setCheckin } from "../stores/habits";
+import { usePlan } from "../stores/plan";
 import { answerAgentRequest, runAgentRequest as run } from "./agentApi";
 import { fetchAttachment, readAttachment } from "./appFiles";
 
@@ -410,5 +411,37 @@ describe("get returns the note images (D363)", () => {
     const t = addTask({ title: "plain", description: "no pictures" });
     expect((await got(t.id)).attachments).toEqual([]);
     expect(call("update", { id: t.id, title: "still plain" })).not.toHaveProperty("attachments");
+  });
+});
+
+describe("auto-plan reads (D369)", () => {
+  it("lists the current plan's blocks in a date range, and what doesn't fit", () => {
+    const t = addTask({ title: "Essay", durationMin: 90 });
+    const r = addTask({ title: "Gym", schedule: { kind: "day", date: "2026-12-01" }, recurrence: { rule: "FREQ=DAILY", exdates: [], tz: null } });
+    const block = (id: string, start: string, end: string, revision: number, extra = {}) =>
+      ({ id, taskId: t.id, occurrenceKey: null, chunk: 1, chunks: 1, start, end, revision, ...extra });
+    usePlan.setState({
+      blocks: {
+        a: block("a", "2026-12-01T14:00:00.000Z", "2026-12-01T15:00:00.000Z", 2, { chunks: 2 }),
+        b: block("b", "2026-12-03T14:00:00.000Z", "2026-12-03T14:30:00.000Z", 2, { chunk: 2, chunks: 2 }),
+        old: block("old", "2026-12-01T18:00:00.000Z", "2026-12-01T19:00:00.000Z", 1),
+        far: block("far", "2026-12-20T14:00:00.000Z", "2026-12-20T15:00:00.000Z", 2),
+      },
+      unplaced: [
+        { key: `${r.id}:2026-12-02`, missingMin: 45, reason: { kind: "noTimeBeforeDeadline", deadline: "2026-12-02" } },
+        { key: "nodur", missingMin: null, reason: { kind: "noDuration" } },
+      ],
+      warnings: [{ kind: "dayOverCap", date: "2026-12-01", minutes: 500, cap: 480 }],
+    });
+    const res = run("plan", { from: "2026-12-01", to: "2026-12-07" }) as { total: number; autoPlan: boolean; blocks: Record<string, unknown>[] };
+    expect(res.total).toBe(2);
+    expect(res.autoPlan).toBe(false);
+    expect(res.blocks[0]).toEqual({ taskId: t.id, title: "Essay", occurrence: null, chunk: 1, chunks: 2, date: "2026-12-01", start: "09:00", end: "10:00", startAt: "2026-12-01T14:00:00.000Z", endAt: "2026-12-01T15:00:00.000Z" });
+    expect(res.blocks[1]).toMatchObject({ chunk: 2, date: "2026-12-03" });
+    expect(() => run("plan", { from: "2026-12-07", to: "2026-12-01" })).toThrow(/before/);
+    const fit = run("doesntFit", {}) as { items: unknown[]; warnings: unknown[] };
+    expect(fit.items).toEqual([{ taskId: r.id, title: "Gym", occurrence: "2026-12-02", missingMin: 45, reason: { kind: "noTimeBeforeDeadline", deadline: "2026-12-02" } }]);
+    expect(fit.warnings).toHaveLength(1);
+    expect(() => run("doesntFit", { x: 1 })).toThrow(/Unknown field/);
   });
 });

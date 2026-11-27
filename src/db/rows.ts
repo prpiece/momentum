@@ -3,6 +3,7 @@
  * bad JSON or values degrade to safe defaults, and a row that can't be a Task is dropped.
  * Pure (no Tauri imports) so it is unit-tested.
  */
+import type { PlanBlockRecord } from "../domain/autoPlan";
 import { isInstant, isLocalDate, isZone } from "../domain/dates";
 import { isValidRule } from "../domain/recurrence";
 import { isRecord, oneOf } from "../domain/settings";
@@ -283,6 +284,26 @@ export function eventToRow(e: CalendarEvent): Row {
     deleted_at: e.deletedAt,
   };
 }
+
+/** A plan block row (D369). Anything that can't be a block (bad times, chunk out of range) is dropped. */
+export function parsePlanBlock(r: Row): PlanBlockRecord | null {
+  const int = (v: unknown, min: number) => (typeof v === "number" && Number.isInteger(v) && v >= min ? v : null);
+  const [chunk, chunks, revision] = [int(r.chunk, 1), int(r.chunks, 1), int(r.revision, 0)];
+  if (typeof r.id !== "string" || typeof r.task_id !== "string" || !r.task_id || chunk === null || chunks === null || revision === null || chunk > chunks) return null;
+  if (!isInstant(r.start_at) || !isInstant(r.end_at) || Date.parse(r.end_at) <= Date.parse(r.start_at)) return null;
+  return { id: r.id, taskId: r.task_id, occurrenceKey: optStr(r.occurrence_key), chunk, chunks, start: r.start_at, end: r.end_at, revision };
+}
+
+export const planBlockToRow = (b: PlanBlockRecord): Row => ({
+  id: b.id,
+  task_id: b.taskId,
+  occurrence_key: b.occurrenceKey,
+  chunk: b.chunk,
+  chunks: b.chunks,
+  start_at: b.start,
+  end_at: b.end,
+  revision: b.revision,
+});
 
 export const parseAll = <T>(rows: Row[], parse: (r: Row) => T | null): T[] =>
   rows.map(parse).filter((x): x is T => x !== null);

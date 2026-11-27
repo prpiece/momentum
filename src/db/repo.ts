@@ -2,6 +2,7 @@ import type { Activity, ActivityKind, CalendarEvent, Folder, Section, Tag, Task,
 import { folderDepth } from "../domain/folders";
 import { TRASH_DAYS } from "../domain/trash";
 import { parseSubscription, subscriptionToRow, type CalendarSubscription } from "../domain/subscriptions";
+import type { PlanBlockRecord } from "../domain/autoPlan";
 import { select, selectAfterWrites, upsert, write } from "./client";
 import {
   eventToRow,
@@ -12,11 +13,13 @@ import {
   parseEvent,
   parseFolder,
   parseList,
+  parsePlanBlock,
   parseSection,
   parseTag,
   parseTask,
   sectionToRow,
   tagToRow,
+  planBlockToRow,
   taskToRow,
   type Row,
 } from "./rows";
@@ -80,6 +83,17 @@ export async function loadActivity(taskId: string): Promise<Activity[]> {
   const rows = await select<Row>("SELECT * FROM task_activity WHERE task_id = $1 ORDER BY at DESC LIMIT 100", [taskId]);
   return parseAll(rows, parseActivity);
 }
+
+// ---------- plan blocks (D369) ----------
+
+export const loadPlanBlocks = async () => parseAll(await select<Row>("SELECT * FROM plan_blocks"), parsePlanBlock);
+/**
+ * Writes a replan: its blocks under their revision first, then drops every block of an older revision. Readers show
+ * only the highest revision (`currentBlocks`), so a stop between the statements never shows a mix.
+ */
+export const replacePlanBlocks = (blocks: PlanBlockRecord[], revision: number) =>
+  write(...blocks.map((b) => upsert("plan_blocks", planBlockToRow(b))), ["DELETE FROM plan_blocks WHERE revision < $1", [revision]]);
+export const deletePlanBlocks = (ids: string[]) => write(...ids.map((id): [string, unknown[]] => ["DELETE FROM plan_blocks WHERE id = $1", [id]]));
 
 /** Upsert a whole workspace, parents before children so foreign keys hold. */
 export function saveWorkspace(ws: Workspace) {

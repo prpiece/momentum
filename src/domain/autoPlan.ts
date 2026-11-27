@@ -295,9 +295,27 @@ export type PlanSources = {
   now: Instant;
   zone: string;
   horizonDays: number;
-  /** Whether an all-day event blocks its days. Default: busy, except countdowns (spec story 21). */
-  allDayBusy?: (e: CalendarEvent) => boolean;
+  /** Per-calendar choice for all-day events (`Settings.calendar.allDay`, keyed by `calendarOf`). */
+  allDay?: Readonly<Record<string, AllDay>>;
 };
+
+export const ALL_DAY = ["busy", "free"] as const;
+export type AllDay = (typeof ALL_DAY)[number];
+
+/** The calendar an event belongs to: a subscription, a Google or Outlook calendar, or Momentum's own (`local`). */
+export const calendarOf = (e: CalendarEvent): string =>
+  e.subscriptionId ? `sub:${e.subscriptionId}` : e.link ? `${e.link.provider}:${e.link.calendarId}` : "local";
+
+/**
+ * Whether an all-day event blocks its days: the calendar's choice, else busy, except countdowns and a
+ * Google birthdays calendar (spec stories 20, 21).
+ * ponytail: no per-event override yet (story 22); add a column on calendar_events when the UI wants it.
+ */
+export function allDayBusy(choices: Readonly<Record<string, AllDay>>, e: CalendarEvent): boolean {
+  const pick = choices[calendarOf(e)];
+  if (pick) return pick === "busy";
+  return e.countdown === null && !/#contacts@group\.v\.calendar\.google\.com$/.test(e.link?.calendarId ?? "");
+}
 
 const DAY = 86_400_000;
 
@@ -318,7 +336,7 @@ export function planInputs(src: PlanSources): { items: PlanItem[]; busy: Busy[] 
   const from = new Date(nowMs - DAY);
   const to = new Date(nowMs + (src.horizonDays + 1) * DAY);
   const tasks = Object.fromEntries(src.tasks.map((t) => [t.id, t]));
-  const allDayBusy = src.allDayBusy ?? ((e: CalendarEvent) => e.countdown === null);
+  const choices = src.allDay ?? {};
   const items: PlanItem[] = [];
   const busy: Busy[] = [];
 
@@ -353,9 +371,48 @@ export function planInputs(src: PlanSources): { items: PlanItem[]; busy: Busy[] 
     const occs = e.recurrence ? occurrencesBetween(e, new Date(from.getTime() - span * DAY), to) : [{ schedule: e.schedule }];
     for (const { schedule: s } of occs) {
       if (s.kind === "timed") busy.push({ start: s.start, end: s.end, key: null });
-      else if (s.kind === "day" && allDayBusy(e))
+      else if (s.kind === "day" && allDayBusy(choices, e))
         busy.push({ start: iso(at(s.date, "00:00", zone)), end: iso(at(addDaysLocal(s.date, span), "00:00", zone)), key: null });
     }
   }
   return { items, busy };
 }
+
+// ---------- stored blocks (table plan_blocks, PLAN D369) ----------
+
+/** A stored plan block. The planner's key is `taskId`, or `taskId:occurrenceKey` for an occurrence. */
+export type PlanBlockRecord = {
+  id: string;
+  taskId: string;
+  occurrenceKey: string | null;
+  chunk: number;
+  chunks: number;
+  start: Instant;
+  end: Instant;
+  revision: number;
+};
+
+export const blockKey = (b: Pick<PlanBlockRecord, "taskId" | "occurrenceKey">) => (b.occurrenceKey === null ? b.taskId : `${b.taskId}:${b.occurrenceKey}`);
+
+/** A planner key as task id and occurrence key. `isTask` tells a plain task id from `taskId:occurrenceKey`. */
+export function splitKey(key: string, isTask: (id: string) => boolean): { taskId: string; occurrenceKey: string | null } {
+  const cut = isTask(key) ? -1 : key.indexOf(":");
+  return cut < 0 ? { taskId: key, occurrenceKey: null } : { taskId: key.slice(0, cut), occurrenceKey: key.slice(cut + 1) };
+}
+
+/** The plan's blocks as records under `revision`. A kept block keeps its id (key and start), so a replan rewrites only its revision. */
+export const toRecords = (blocks: readonly PlanBlock[], isTask: (id: string) => boolean, revision: number): PlanBlockRecord[] =>
+  blocks.map((b) => ({ id: `${b.key}@${b.start}`, ...splitKey(b.key, isTask), chunk: b.chunk, chunks: b.chunks, start: b.start, end: b.end, revision }));
+
+/** The current plan: the blocks of the highest revision (an older or concurrent replan's leftovers are ignored), by start. */
+export function currentBlocks(records: readonly PlanBlockRecord[]): PlanBlockRecord[] {
+  const top = Math.max(-1, ...records.map((r) => r.revision));
+  return records.filter((r) => r.revision === top).sort((a, b) => cmp(a.start, b.start) || cmp(a.id, b.id));
+}
+
+/** As planner blocks, for `PlanInput.previous`. */
+export const asPlanBlocks = (records: readonly PlanBlockRecord[]): PlanBlock[] =>
+  records.map((r) => ({ key: blockKey(r), chunk: r.chunk, chunks: r.chunks, start: r.start, end: r.end }));
+
+/** "Doesn't fit": unplaced work that has a Duration. A task with none is "needs a duration" instead (story 9). */
+export const doesntFit = (unplaced: readonly Unplaced[]): Unplaced[] => unplaced.filter((u) => u.reason.kind !== "noDuration");

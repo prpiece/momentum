@@ -11,13 +11,14 @@ import { INBOX_ID } from "../../domain/types";
 import { hydrate, setEventHook } from "../../stores/data";
 import { hydrateFocus } from "../../stores/focus";
 import { hydrateHabits } from "../../stores/habits";
+import { hydratePlan } from "../../stores/plan";
 import { hydrateSubscriptions } from "../../stores/subscriptions";
 import { useSettings } from "../../stores/settings";
 import { toast } from "../../stores/toast";
 import { restoreSession, supabase, syncConfigured } from "./supabase";
 
 /** The local schema this client speaks (latest migration); the server refuses older clients (spec, "Version skew"). */
-export const CLIENT_SCHEMA = 14;
+export const CLIENT_SCHEMA = 15;
 const PAGE = 1000;
 /** Pulled rows that failed to apply, kept to try again (more than this makes the cursor wait for the rest). */
 const RETRY_MAX = 500;
@@ -324,8 +325,8 @@ export async function applyOp(d: Driver, op: Exclude<ApplyOp, { kind: "settings"
     // (updated_at, title). SQLite checks NOT NULL before ON CONFLICT, so an upsert would fail:
     // update the row in place, and insert only when there is none.
     const guards = [`NOT EXISTS (SELECT 1 FROM ${op.tbl} WHERE ${match})`];
-    // Activity whose task is gone locally (purged, or tombstoned elsewhere) is skipped, not an error.
-    if (op.tbl === "task_activity" && cols.includes("task_id")) guards.push(`EXISTS (SELECT 1 FROM tasks WHERE id = ${p("task_id")})`);
+    // Activity and plan blocks whose task is gone locally (purged, or tombstoned elsewhere) are skipped, not an error.
+    if ((op.tbl === "task_activity" || op.tbl === "plan_blocks") && cols.includes("task_id")) guards.push(`EXISTS (SELECT 1 FROM tasks WHERE id = ${p("task_id")})`);
     const insert = `INSERT INTO ${op.tbl} (${cols.join(", ")}) SELECT ${cols.map(p).join(", ")} WHERE ${guards.join(" AND ")}`;
     const update = `UPDATE ${op.tbl} SET ${rest.map((c) => `${c} = ${p(c)}`).join(", ")} WHERE ${match}`;
     const run = async () => {
@@ -462,7 +463,7 @@ async function pull(): Promise<RemoteRow[]> {
     useSettings.setState({ settings: next });
     await saveSettings(next, false);
   }
-  await Promise.all([hydrate(false), hydrateHabits(), hydrateFocus(), hydrateSubscriptions(false)]);
+  await Promise.all([hydrate(false), hydrateHabits(), hydrateFocus(), hydrateSubscriptions(false), hydratePlan()]);
   return remote;
 }
 
@@ -781,5 +782,5 @@ export async function wipeLocal() {
     for (const t of (Object.keys(SYNC_TABLES) as SyncTable[]).reverse()) await d.execute(`DELETE FROM ${t}`);
     await d.execute("INSERT INTO lists (id, name, sort_order) VALUES ('inbox', 'Inbox', -1)");
   });
-  await Promise.all([hydrate(false), hydrateHabits(), hydrateFocus(), hydrateSubscriptions(false)]);
+  await Promise.all([hydrate(false), hydrateHabits(), hydrateFocus(), hydrateSubscriptions(false), hydratePlan()]);
 }

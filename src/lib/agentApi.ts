@@ -4,8 +4,9 @@
  * UI (never SQL) and answers with `agent_reply`. Main window only: it is the one writer (D33).
  */
 import { AgentError, agentTask, applyPlanned, parseRequest, type AgentRequest, type AgentTask, type TaskPatch } from "../domain/agentOps";
-import { addDaysLocal, atLocalTime, daysBetween, durationMinutes, hhmm, scheduleDate, timed, todayLocal } from "../domain/dates";
+import { addDaysLocal, atLocalTime, daysBetween, durationMinutes, hhmm, scheduleDate, timed, todayLocal, toLocalDate } from "../domain/dates";
 import { attachmentRefs, imageType, isAttachmentName } from "../domain/attachments";
+import { currentBlocks, doesntFit, splitKey } from "../domain/autoPlan";
 import { calendarItems } from "../domain/calendar";
 import { elapsedMs } from "../domain/focus";
 import { assignable, findAssignee, handleOf } from "../domain/assignee";
@@ -17,6 +18,7 @@ import { INBOX_ID, MAX_SUBTASK_DEPTH, SMART_LISTS, type LocalDate, type SmartLis
 import { deleteOccurrence, deleteTasks, depthOf, editOccurrence, ensureTags, mayEdit, restoreTasks, setParent, setStatus, uid, updateTask, useData } from "../stores/data";
 import type { Habit } from "../domain/habits";
 import { useFocus } from "../stores/focus";
+import { usePlan } from "../stores/plan";
 import { setCheckin, useHabits, valuesOf } from "../stores/habits";
 import { createFromText, listByName } from "../stores/quickAddSubmit";
 import { useSettings } from "../stores/settings";
@@ -397,6 +399,34 @@ function events(r: Extract<AgentRequest, { op: "events" }>) {
   return { from, to, total: items.length, events: rows };
 }
 
+/** Auto-plan blocks (D369) starting from a day to a day, default the next week, with their tasks. */
+function planBlocks(r: Extract<AgentRequest, { op: "plan" }>) {
+  const from = r.from ?? today();
+  const to = r.to ?? addDaysLocal(from, 6);
+  if (to < from) throw new AgentError("to is before from.");
+  if (daysBetween(from, to) > 366) throw new AgentError("Ask for at most a year of blocks at a time.");
+  const tasks = useData.getState().tasks;
+  const blocks = currentBlocks(Object.values(usePlan.getState().blocks)).filter((b) => {
+    const day = toLocalDate(new Date(b.start));
+    return day >= from && day <= to && tasks[b.taskId];
+  });
+  const rows = blocks.slice(0, r.limit).map((b) => ({
+    taskId: b.taskId, title: tasks[b.taskId].title, occurrence: b.occurrenceKey, chunk: b.chunk, chunks: b.chunks,
+    date: toLocalDate(new Date(b.start)), start: hhmm(new Date(b.start)), end: hhmm(new Date(b.end)), startAt: b.start, endAt: b.end,
+  }));
+  return { from, to, autoPlan: useSettings.getState().settings.autoPlan.on, total: blocks.length, blocks: rows };
+}
+
+/** What the last replan couldn't place, with the reason and the minutes missing (D369). In memory: empty until a replan this session. */
+function notFitting() {
+  const tasks = useData.getState().tasks;
+  const items = doesntFit(usePlan.getState().unplaced).map((u) => {
+    const { taskId, occurrenceKey } = splitKey(u.key, (id) => !!tasks[id]);
+    return { taskId, title: tasks[taskId]?.title ?? "", occurrence: occurrenceKey, missingMin: u.missingMin, reason: u.reason };
+  });
+  return { autoPlan: useSettings.getState().settings.autoPlan.on, items, warnings: usePlan.getState().warnings };
+}
+
 function focus() {
   const t = useFocus.getState().timer;
   if (t.status === "idle" || t.status === "done") return { status: t.status, task: null };
@@ -408,6 +438,7 @@ function focus() {
 let revision = 0;
 useData.subscribe(() => void revision++);
 useHabits.subscribe(() => void revision++);
+usePlan.subscribe(() => void revision++);
 export const agentRevision = () => revision;
 
 /** The lists a write would change: where the task is now and where it is going (a list name, or a parent's list). Reads touch none. */
@@ -445,6 +476,8 @@ export function runAgentRequest(op: unknown, args: unknown): unknown {
     case "checkin": return checkin(r);
     case "events": return events(r);
     case "focus": return focus();
+    case "plan": return planBlocks(r);
+    case "doesntFit": return notFitting();
   }
 }
 

@@ -2825,10 +2825,35 @@ function parse(rule) {
 	const { dtstart: _d, tzid: _t, ...opts } = RRule.parseString(rule);
 	return opts;
 }
+// src/domain/autoPlan.ts
+const NINE_TO_FIVE = [{
+	start: "09:00",
+	end: "17:00"
+}];
+const AUTO_PLAN_DEFAULTS = {
+	horizonDays: 14,
+	workingHours: [
+		[],
+		NINE_TO_FIVE,
+		NINE_TO_FIVE,
+		NINE_TO_FIVE,
+		NINE_TO_FIVE,
+		NINE_TO_FIVE,
+		[]
+	],
+	bufferMin: 5,
+	minChunkMin: 30,
+	maxChunkMin: null,
+	dailyCapMin: null,
+	planLate: false
+};
 // src/domain/types.ts
 const COUNTDOWN_MODES = ["until", "since"];
 const CAL_PROVIDERS = ["google", "microsoft"];
-// src/domain/settings.ts
+(({ horizonDays: _, ...rest }) => ({
+	on: false,
+	...rest
+}))(AUTO_PLAN_DEFAULTS);
 function oneOf(allowed, v) {
 	return allowed.includes(v);
 }

@@ -109,6 +109,12 @@ fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/0014_task_assignee.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 15,
+            description: "auto-plan blocks",
+            sql: include_str!("../migrations/0015_plan_blocks.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

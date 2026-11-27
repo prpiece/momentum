@@ -8476,6 +8476,56 @@ function detachOccurrence(series, key, newId, now) {
 		}
 	};
 }
+// src/domain/waiting.ts
+/** Boundary parse (DB rows, backups, the agent API). Anything malformed is no wait. */
+function parseWaiting(v) {
+	if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
+	const r = v;
+	if (r.kind === "person" && typeof r.who === "string" && r.who.trim() && isLocalDate(r.followUp)) return {
+		kind: "person",
+		who: r.who.trim().slice(0, 100),
+		followUp: r.followUp
+	};
+	if (r.kind === "task" && typeof r.taskId === "string" && r.taskId) return {
+		kind: "task",
+		taskId: r.taskId
+	};
+	return null;
+}
+/** The task a wait is still blocked on is open and not deleted. */
+const blockerOpen = (w, tasks) => w?.kind === "task" && tasks[w.taskId]?.status === "open" && !tasks[w.taskId]?.deletedAt;
+/**
+* Still waiting: a person before the follow-up date, or a task while `blocked` (its blocker is open,
+* computed by `derive`). Once it comes back the task returns to its normal views, wait still shown.
+*/
+function isWaiting(w, blocked, today) {
+	if (!w) return false;
+	return w.kind === "person" ? today < w.followUp : blocked;
+}
+/** A person's wait that has come back today or earlier: it shows in Today as a follow-up. */
+const followUpDue = (w, today) => w?.kind === "person" && w.followUp <= today;
+// src/domain/autoPlan.ts
+const NINE_TO_FIVE = [{
+	start: "09:00",
+	end: "17:00"
+}];
+const AUTO_PLAN_DEFAULTS = {
+	horizonDays: 14,
+	workingHours: [
+		[],
+		NINE_TO_FIVE,
+		NINE_TO_FIVE,
+		NINE_TO_FIVE,
+		NINE_TO_FIVE,
+		NINE_TO_FIVE,
+		[]
+	],
+	bufferMin: 5,
+	minChunkMin: 30,
+	maxChunkMin: null,
+	dailyCapMin: null,
+	planLate: false
+};
 // src/domain/types.ts
 const PRIORITIES = [
 	0,
@@ -8494,40 +8544,16 @@ const LIST_LAYOUTS = [
 	"timeline"
 ];
 const INBOX_ID = "inbox";
-// src/domain/settings.ts
+(({ horizonDays: _, ...rest }) => ({
+	on: false,
+	...rest
+}))(AUTO_PLAN_DEFAULTS);
 function oneOf(allowed, v) {
 	return allowed.includes(v);
 }
 function isRecord(v) {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
-// src/domain/waiting.ts
-/** Boundary parse (DB rows, backups, the agent API). Anything malformed is no wait. */
-function parseWaiting(v) {
-	if (!isRecord(v)) return null;
-	if (v.kind === "person" && typeof v.who === "string" && v.who.trim() && isLocalDate(v.followUp)) return {
-		kind: "person",
-		who: v.who.trim().slice(0, 100),
-		followUp: v.followUp
-	};
-	if (v.kind === "task" && typeof v.taskId === "string" && v.taskId) return {
-		kind: "task",
-		taskId: v.taskId
-	};
-	return null;
-}
-/** The task a wait is still blocked on is open and not deleted. */
-const blockerOpen = (w, tasks) => w?.kind === "task" && tasks[w.taskId]?.status === "open" && !tasks[w.taskId]?.deletedAt;
-/**
-* Still waiting: a person before the follow-up date, or a task while `blocked` (its blocker is open,
-* computed by `derive`). Once it comes back the task returns to its normal views, wait still shown.
-*/
-function isWaiting(w, blocked, today) {
-	if (!w) return false;
-	return w.kind === "person" ? today < w.followUp : blocked;
-}
-/** A person's wait that has come back today or earlier: it shows in Today as a follow-up. */
-const followUpDue = (w, today) => w?.kind === "person" && w.followUp <= today;
 // src/db/rows.ts
 const str = (v, fallback = "") => typeof v === "string" ? v : fallback;
 const zoneOrNull = (v) => typeof v === "string" && isZone(v) ? v : null;
