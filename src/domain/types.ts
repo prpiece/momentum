@@ -1,3 +1,4 @@
+import type { AllDay, AutoPlanSettings } from "./autoPlan";
 import type { AccentId, QuadrantColor } from "./color";
 import type { GettingStarted } from "./features";
 
@@ -205,6 +206,8 @@ export type CalendarSettings = {
   showFocus: boolean;
   density: (typeof DENSITIES)[number];
   arrangeOpen: boolean;
+  /** Auto-plan: whether a calendar's all-day events block the day, by `calendarOf` key (D369). Unset is the default. */
+  allDay: Record<string, AllDay>;
 };
 
 // ---------- View options ----------
@@ -358,7 +361,11 @@ export type Settings = {
   /** Saved task trees (D337). */
   templates: TaskTemplate[];
   taskDefaults: TaskDefaults;
+  /** Auto-plan (D368, D369): off by default; the planner's settings except the horizon. */
+  autoPlan: AutoPlanPrefs;
 };
+
+export type AutoPlanPrefs = { on: boolean } & Omit<AutoPlanSettings, "horizonDays">;
 
 export const ENERGIES = ["normal", "low"] as const;
 export type Energy = (typeof ENERGIES)[number];

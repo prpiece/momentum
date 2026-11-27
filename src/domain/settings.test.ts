@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { AUTO_PLAN_DEFAULTS } from "./autoPlan";
 import { DEFAULT_SETTINGS, DEVICE_SETTING_KEYS, USER_SETTING_KEYS, parseSettings, userSettingsPatch, withRemoteSettings } from "./settings";
 import type { Settings } from "./types";
 
@@ -34,13 +35,14 @@ describe("parseSettings", () => {
       theme: "dark", accent: "teal", density: "compact", motion: "on", scale: 1.25, layout: "bar", barPosition: "bottom", barStyle: "floating", background: { kind: "image", file: "a1-b2.webp", dim: 55, blur: false }, sidebarSide: "right", taskOpen: "center",
       sidebarCollapsed: true, defaultView: "inbox", weekStart: 0, timeFormat: "12h", dateFormat: "dmy", contrast: "high", smartParse: false, showCompleted: false,
       viewOptions: { inbox: { groupBy: "priority", sortBy: "date", mode: "timeline" } }, savedFilters: [{ id: "f", name: "Work", query: "#work" }],
-      calendar: { view: "month", colorBy: "priority", showCompleted: false, showHabits: true, showFocus: true, density: "compact", arrangeOpen: false },
+      calendar: { view: "month", colorBy: "priority", showCompleted: false, showHabits: true, showFocus: true, density: "compact", arrangeOpen: false, allDay: {} },
       matrix: { importantPriorities: [3], urgentDays: 5 }, matrixColors: ["teal", null, null, "ocean"], closeToTray: false, launchAtStartup: true, cliOnPath: true, checkUpdates: false,
       notify: { enabled: false, style: "popup", corner: "top-right", sound: false, taskReminders: false, habitReminders: false, starts: false, digest: false, digestTime: "21:30", focus: false, quickAdd: false },
       streakReminder: { on: false, time: "20:15" }, autoFocus: true,
       sounds: { enabled: false, volume: 0.3, picks: { focusEnd: "marimba", longBreak: "fanfare" } },
       onboarded: true, gettingStarted: { dismissed: true, done: ["habits", "tokens"], seenVersion: "1.0.0" }, quickAddShortcut: "CommandOrControl+N", miniShortcut: "Alt+F9", voiceShortcut: "Alt+Space", voiceMic: "USB Mic", pomodoro: { focusMin: 50, shortMin: 10, longMin: 30, longEvery: 3, cycles: { kind: "finite", count: 6 } },
       dayEndHour: 3, oneThing: { on: true, energy: "low" }, templates: [], taskDefaults: { reminderMin: 10, listId: "x", priority: 2 }, manualOrder: { today: ["a", "b"] },
+      autoPlan: { on: true, workingHours: [[], [{ start: "08:00", end: "12:00" }], [], [], [], [], []], bufferMin: 0, minChunkMin: 15, maxChunkMin: 90, dailyCapMin: 300, planLate: true },
     };
     expect(parseSettings(JSON.parse(JSON.stringify(s)))).toEqual(s);
   });
@@ -179,6 +181,35 @@ describe("parseSettings migrations", () => {
 
   it("maps the retired 3-day calendar view to 5 days", () => {
     expect(parseSettings({ calendar: { view: "3day" } }).calendar.view).toBe("5day");
+  });
+
+  it("keeps each calendar's all-day busy/free choice and drops anything else", () => {
+    expect(parseSettings({}).calendar.allDay).toEqual({});
+    expect(parseSettings({ calendar: { allDay: { local: "free", "sub:s1": "busy", "google:x": "maybe", bad: 1 } } }).calendar.allDay).toEqual({ local: "free", "sub:s1": "busy" });
+    expect(parseSettings({ calendar: { allDay: ["free"] } }).calendar.allDay).toEqual({});
+  });
+});
+
+describe("parseSettings auto-plan (D369)", () => {
+  it("is off by default with the planner's defaults", () => {
+    const { horizonDays: _, ...rest } = AUTO_PLAN_DEFAULTS;
+    expect(parseSettings({}).autoPlan).toEqual({ on: false, ...rest });
+    expect(parseSettings({ autoPlan: "yes" }).autoPlan.on).toBe(false);
+  });
+
+  it("keeps valid values and replaces invalid ones one by one", () => {
+    const week = [[], [{ start: "09:00", end: "12:00" }, { start: "13:00", end: "17:00" }], [{ start: "22:00", end: "02:00" }], [], [], [], []];
+    const p = parseSettings({ autoPlan: { on: true, workingHours: week, bufferMin: 10, minChunkMin: 45, maxChunkMin: 120, dailyCapMin: 360, planLate: true } }).autoPlan;
+    expect(p).toEqual({ on: true, workingHours: week, bufferMin: 10, minChunkMin: 45, maxChunkMin: 120, dailyCapMin: 360, planLate: true });
+    const bad = parseSettings({ autoPlan: { on: 1, bufferMin: -5, minChunkMin: 2.5, maxChunkMin: 10, dailyCapMin: "lots", planLate: "no" } }).autoPlan;
+    expect(bad).toEqual({ ...DEFAULT_SETTINGS.autoPlan });
+    expect(parseSettings({ autoPlan: { maxChunkMin: null, dailyCapMin: null } }).autoPlan).toMatchObject({ maxChunkMin: null, dailyCapMin: null });
+  });
+
+  it("drops malformed working-hour ranges, and a week without seven days", () => {
+    const week = [[{ start: "9:00", end: "17:00" }, { start: "09:00", end: "09:00" }, { start: "08:00", end: "24:00" }, "x", { start: "10:00", end: "11:00" }], 3, [], [], [], [], []];
+    expect(parseSettings({ autoPlan: { workingHours: week } }).autoPlan.workingHours).toEqual([[{ start: "10:00", end: "11:00" }], [], [], [], [], [], []]);
+    expect(parseSettings({ autoPlan: { workingHours: [[], []] } }).autoPlan.workingHours).toEqual(AUTO_PLAN_DEFAULTS.workingHours);
   });
 });
 

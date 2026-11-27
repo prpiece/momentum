@@ -101,7 +101,8 @@ export type AgentRequest =
   | { op: "reopen"; id: string }
   | { op: "checkin" } & HabitCheckin
   | { op: "events"; from: LocalDate | null; to: LocalDate | null; limit: number }
-  | { op: "habits" | "focus" }
+  | { op: "plan"; from: LocalDate | null; to: LocalDate | null; limit: number }
+  | { op: "habits" | "focus" | "doesntFit" }
   | { op: "lists" | "tags" };
 
 const DEFAULT_LIMIT = 50;
@@ -330,7 +331,8 @@ export function parseRequest(op: unknown, raw: unknown): AgentRequest {
       if (value !== null && value < 0) throw new AgentError("value can't be negative.");
       return { op, habit: str(args, "habit", true).trim(), date: dayOf(args, "date"), delta, value };
     }
-    case "events": {
+    case "events":
+    case "plan": {
       only(args, ["from", "to", "limit"]);
       const [from, to] = [dayOf(args, "from"), dayOf(args, "to")];
       if (from && to && to < from) throw new AgentError("to is before from.");
@@ -338,6 +340,7 @@ export function parseRequest(op: unknown, raw: unknown): AgentRequest {
     }
     case "habits":
     case "focus":
+    case "doesntFit":
     case "lists":
     case "tags":
       only(args, []);

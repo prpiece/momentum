@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eventToRow, parseEvent, parseTask, taskToRow } from "./rows";
+import { eventToRow, parseEvent, parsePlanBlock, parseTask, planBlockToRow, taskToRow } from "./rows";
 import type { CalendarEvent, Task } from "../domain/types";
 
 const base: Task = {
@@ -107,5 +107,19 @@ describe("event rows", () => {
     expect(parseEvent(eventToRow(e))).toEqual(e);
     expect(parseEvent({ ...eventToRow(e), start_date: null })).toBeNull();
     expect(parseEvent({ ...eventToRow(e), span_days: -4 })?.spanDays).toBe(1);
+  });
+});
+
+describe("plan block rows (D369)", () => {
+  const b = { id: "t1@2026-12-01T14:00:00.000Z", taskId: "t1", occurrenceKey: null, chunk: 1, chunks: 2, start: "2026-12-01T14:00:00.000Z", end: "2026-12-01T15:30:00.000Z", revision: 7 };
+  it("round-trips, with an occurrence key or without", () => {
+    expect(parsePlanBlock(planBlockToRow(b))).toEqual(b);
+    expect(parsePlanBlock({ ...planBlockToRow(b), occurrence_key: "2026-12-01" })?.occurrenceKey).toBe("2026-12-01");
+    expect(parsePlanBlock({ ...planBlockToRow(b), occurrence_key: "" })?.occurrenceKey).toBeNull();
+  });
+  it("drops a row that can't be a block", () => {
+    const row = planBlockToRow(b);
+    for (const bad of [{ task_id: null }, { chunk: 0 }, { chunk: 3 }, { chunks: 1.5 }, { revision: -1 }, { start_at: "soon" }, { end_at: b.start }, { end_at: "2026-12-01T13:00:00.000Z" }])
+      expect(parsePlanBlock({ ...row, ...bad }), JSON.stringify(bad)).toBeNull();
   });
 });

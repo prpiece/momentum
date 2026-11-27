@@ -1,3 +1,4 @@
+import { ALL_DAY, AUTO_PLAN_DEFAULTS, type HourRange } from "./autoPlan";
 import { isHex, parseAccent, parseQuadrantColor } from "./color";
 import { FEATURES, type GettingStarted } from "./features";
 import { DAY_END_MAX } from "./dates";
@@ -70,6 +71,7 @@ export const DEFAULT_SETTINGS: Settings = {
     showFocus: false,
     density: "comfortable",
     arrangeOpen: true,
+    allDay: {},
   },
   matrix: { importantPriorities: [2, 3], urgentDays: 2 },
   matrixColors: [null, null, null, null],
@@ -109,6 +111,7 @@ export const DEFAULT_SETTINGS: Settings = {
   manualOrder: {},
   templates: [],
   taskDefaults: { reminderMin: null, listId: null, priority: 0 },
+  autoPlan: (({ horizonDays: _, ...rest }) => ({ on: false, ...rest }))(AUTO_PLAN_DEFAULTS),
 };
 
 /** A view's options before the user changes any. Today and Upcoming hide finished tasks; lists show them in a Completed group. */
@@ -208,6 +211,40 @@ function parseCalendar(raw: unknown): Settings["calendar"] {
     showFocus: flag(r.showFocus, d.showFocus),
     density: oneOf(DENSITIES, r.density) ? r.density : d.density,
     arrangeOpen: flag(r.arrangeOpen, d.arrangeOpen),
+    allDay: isRecord(r.allDay)
+      ? Object.fromEntries(Object.entries(r.allDay).filter((e): e is [string, (typeof ALL_DAY)[number]] => oneOf(ALL_DAY, e[1])).slice(0, 200))
+      : d.allDay,
+  };
+}
+
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** Whole minutes in [lo, hi], else undefined. */
+const minutesIn = (v: unknown, lo: number, hi: number) => (typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi ? v : undefined);
+
+/** Per weekday, Sunday first: up to 8 `HH:mm` ranges a day; an empty day is a day off. Anything malformed keeps the default week. */
+function parseWorkingHours(raw: unknown): HourRange[][] {
+  if (!Array.isArray(raw) || raw.length !== 7) return DEFAULT_SETTINGS.autoPlan.workingHours;
+  return raw.map((day) =>
+    (Array.isArray(day) ? day : [])
+      .filter((x): x is HourRange => isRecord(x) && typeof x.start === "string" && typeof x.end === "string" && HHMM.test(x.start) && HHMM.test(x.end) && x.start !== x.end)
+      .slice(0, 8)
+      .map((x) => ({ start: x.start, end: x.end })),
+  );
+}
+
+function parseAutoPlan(raw: unknown): Settings["autoPlan"] {
+  const r = isRecord(raw) ? raw : {};
+  const d = DEFAULT_SETTINGS.autoPlan;
+  const minChunkMin = minutesIn(r.minChunkMin, 5, 480) ?? d.minChunkMin;
+  return {
+    on: r.on === true,
+    workingHours: parseWorkingHours(r.workingHours),
+    bufferMin: minutesIn(r.bufferMin, 0, 120) ?? d.bufferMin,
+    minChunkMin,
+    // A maximum below the minimum would forbid every split.
+    maxChunkMin: r.maxChunkMin === null ? null : (minutesIn(r.maxChunkMin, minChunkMin, 1440) ?? d.maxChunkMin),
+    dailyCapMin: r.dailyCapMin === null ? null : (minutesIn(r.dailyCapMin, 15, 1440) ?? d.dailyCapMin),
+    planLate: typeof r.planLate === "boolean" ? r.planLate : d.planLate,
   };
 }
 
@@ -384,6 +421,7 @@ export function parseSettings(raw: unknown): Settings {
     manualOrder: parseManualOrder(r.manualOrder),
     templates: parseTemplates(r.templates),
     taskDefaults: parseTaskDefaults(r.taskDefaults),
+    autoPlan: parseAutoPlan(r.autoPlan),
   };
 }
 
@@ -391,7 +429,7 @@ export function parseSettings(raw: unknown): Settings {
 export const USER_SETTING_KEYS = [
   "theme", "accent", "taskOpen", "defaultView", "weekStart", "timeFormat", "dateFormat", "contrast", "smartParse", "showCompleted", "viewOptions",
   "savedFilters", "calendar", "matrix", "matrixColors", "pomodoro", "streakReminder", "sounds", "onboarded", "gettingStarted",
-  "dayEndHour", "manualOrder", "templates", "taskDefaults",
+  "dayEndHour", "manualOrder", "templates", "taskDefaults", "autoPlan",
 ] as const satisfies readonly (keyof Settings)[];
 
 /** Settings that stay on this device: hardware, window and OS integration, and the local background image. */

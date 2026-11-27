@@ -21,6 +21,7 @@ export const SYNC_TABLES = {
   tags: ["id"],
   tasks: ["id"],
   task_activity: ["id"],
+  plan_blocks: ["id"],
   calendar_subscriptions: ["id"],
   calendar_events: ["id"],
   habit_groups: ["id"],
@@ -84,7 +85,7 @@ export function planApply(remote: RemoteRow[], pending: Map<string, Set<string>>
   const deletes: ApplyOp[] = [];
   const upserts: Extract<ApplyOp, { kind: "upsert" }>[] = [];
   const settings: Record<string, unknown> = {};
-  // Tasks this batch removes or leaves alone: their activity rows would be orphans (the server doesn't cascade).
+  // Tasks this batch removes or leaves alone: their activity rows and plan blocks would be orphans (the server doesn't cascade).
   const goneTasks = new Set<string>();
   for (const r of latest.values()) {
     const mine = pending.get(rowKey(r.tbl, r.id)) ?? new Set<string>();
@@ -109,7 +110,7 @@ export function planApply(remote: RemoteRow[], pending: Map<string, Set<string>>
     const row = Object.fromEntries(Object.entries({ ...fields, ...keyFromId(r.tbl, r.id) }).filter(([c]) => cols.has(c)));
     upserts.push({ kind: "upsert", tbl: r.tbl, id: r.id, row });
   }
-  const kept = upserts.filter((o) => !(o.tbl === "task_activity" && typeof o.row.task_id === "string" && goneTasks.has(o.row.task_id)));
+  const kept = upserts.filter((o) => !((o.tbl === "task_activity" || o.tbl === "plan_blocks") && typeof o.row.task_id === "string" && goneTasks.has(o.row.task_id)));
   return [...deletes, ...orderUpserts(kept), ...(Object.keys(settings).length ? [{ kind: "settings" as const, fields: settings }] : [])];
 }
 

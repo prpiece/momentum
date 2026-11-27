@@ -1,5 +1,4 @@
 import { isLocalDate } from "./dates";
-import { isRecord } from "./settings";
 import type { LocalDate, Task, Waiting } from "./types";
 
 /*
@@ -9,10 +8,12 @@ import type { LocalDate, Task, Waiting } from "./types";
 
 /** Boundary parse (DB rows, backups, the agent API). Anything malformed is no wait. */
 export function parseWaiting(v: unknown): Waiting | null {
-  if (!isRecord(v)) return null;
-  if (v.kind === "person" && typeof v.who === "string" && v.who.trim() && isLocalDate(v.followUp))
-    return { kind: "person", who: v.who.trim().slice(0, 100), followUp: v.followUp };
-  if (v.kind === "task" && typeof v.taskId === "string" && v.taskId) return { kind: "task", taskId: v.taskId };
+  // Not settings.ts `isRecord`: settings imports the planner, which imports this file, and the cycle would break its defaults.
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
+  const r = v as Record<string, unknown>;
+  if (r.kind === "person" && typeof r.who === "string" && r.who.trim() && isLocalDate(r.followUp))
+    return { kind: "person", who: r.who.trim().slice(0, 100), followUp: r.followUp };
+  if (r.kind === "task" && typeof r.taskId === "string" && r.taskId) return { kind: "task", taskId: r.taskId };
   return null;
 }
 

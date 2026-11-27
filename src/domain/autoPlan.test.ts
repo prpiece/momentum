@@ -220,8 +220,14 @@ describe("planInputs", () => {
     const holiday = event("holiday", { kind: "day", date: MON });
     expect(show(plan([task("a", none)], [holiday]))).toEqual(["a 1/1 2026-12-01T09:00-10:00"]);
     expect(show(plan([task("a", none)], [{ ...holiday, countdown: "until" }]))).toEqual(["a 1/1 2026-11-30T09:00-10:00"]);
-    const free = planInputs({ tasks: [], events: [holiday], now: at("2026-11-30T08:00"), zone: NY, horizonDays: 3, allDayBusy: () => false });
+    const free = planInputs({ tasks: [], events: [holiday], now: at("2026-11-30T08:00"), zone: NY, horizonDays: 3, allDay: { local: "free" } });
     expect(free.busy).toEqual([]);
+    const sub = { ...holiday, subscriptionId: "s1", source: "ics" as const };
+    expect(planInputs({ tasks: [], events: [sub], now: at("2026-11-30T08:00"), zone: NY, horizonDays: 3, allDay: { local: "free" } }).busy).toHaveLength(1);
+    const countdown = { ...holiday, countdown: "until" as const };
+    expect(planInputs({ tasks: [], events: [countdown], now: at("2026-11-30T08:00"), zone: NY, horizonDays: 3, allDay: { local: "busy" } }).busy).toHaveLength(1);
+    const birthdays = { ...holiday, link: { provider: "google" as const, calendarId: "addressbook#contacts@group.v.calendar.google.com", externalId: "x", etag: null, syncedAt: null } };
+    expect(planInputs({ tasks: [], events: [birthdays], now: at("2026-11-30T08:00"), zone: NY, horizonDays: 3 }).busy).toEqual([]);
   });
 
   it("a timed event is busy", () => {

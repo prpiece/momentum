@@ -746,7 +746,10 @@ fn tools() -> Value {
           "inputSchema": { "type": "object", "properties": { "habit": { "type": "string" }, "date": { "type": "string", "description": "YYYY-MM-DD, not in the future." }, "delta": { "type": "integer" }, "value": { "type": "integer", "minimum": 0 } }, "required": ["habit"] } },
         { "name": "list_events", "description": "Calendar events (not tasks) between two days, default the next 7 days.",
           "inputSchema": { "type": "object", "properties": { "from": { "type": "string" }, "to": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 200 } } } },
-        { "name": "focus_status", "description": "The focus timer: idle, running or paused, and on which task.", "inputSchema": { "type": "object", "properties": {} } }
+        { "name": "focus_status", "description": "The focus timer: idle, running or paused, and on which task.", "inputSchema": { "type": "object", "properties": {} } },
+        { "name": "list_plan_blocks", "description": "Auto-plan blocks between two days (default the next 7 days): where the planner put each task, as local date and times plus UTC instants. A split task has several blocks (chunk of chunks).",
+          "inputSchema": { "type": "object", "properties": { "from": { "type": "string" }, "to": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 200 } } } },
+        { "name": "list_doesnt_fit", "description": "Tasks the last auto-plan couldn't place, with the reason and the minutes missing, plus the plan's warnings (days over the cap, late blocks, overlaps).", "inputSchema": { "type": "object", "properties": {} } }
     ])
 }
 
@@ -757,7 +760,7 @@ fn tools_listed() -> Value {
     for t in list.as_array_mut().into_iter().flatten() {
         let name = t["name"].as_str().unwrap_or("").to_string();
         t["inputSchema"]["additionalProperties"] = json!(false);
-        let read_only = matches!(name.as_str(), "list_tasks" | "search_tasks" | "get_task" | "list_trash" | "list_habits" | "list_lists" | "list_tags" | "list_events" | "focus_status");
+        let read_only = matches!(name.as_str(), "list_tasks" | "search_tasks" | "get_task" | "list_trash" | "list_habits" | "list_lists" | "list_tags" | "list_events" | "focus_status" | "list_plan_blocks" | "list_doesnt_fit");
         t["annotations"] = json!({ "readOnlyHint": read_only, "destructiveHint": name == "delete_task", "openWorldHint": false });
     }
     list
@@ -781,6 +784,8 @@ fn tool_op(name: &str) -> Option<&'static str> {
         "check_in_habit" => "checkin",
         "list_events" => "events",
         "focus_status" => "focus",
+        "list_plan_blocks" => "plan",
+        "list_doesnt_fit" => "doesntFit",
         _ => return None,
     })
 }
@@ -1042,7 +1047,7 @@ mod tests {
         assert_eq!(args, json!({ "id": "ab12", "checklist": [] }));
         let (_, args) = to_op(&parsed(&["update", "ab12", "--pin"])).ok().unwrap();
         assert_eq!(args, json!({ "id": "ab12", "pinned": true }));
-        assert!(["check_in_habit", "list_events", "focus_status"].iter().all(|n| tool_op(n).is_some()));
+        assert!(["check_in_habit", "list_events", "focus_status", "list_plan_blocks", "list_doesnt_fit"].iter().all(|n| tool_op(n).is_some()));
     }
 
     #[test]

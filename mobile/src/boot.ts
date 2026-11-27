@@ -15,6 +15,7 @@ import { setDateOrder } from "@core/domain/dates";
 import { hydrate } from "@core/stores/data";
 import { hydrateFocus } from "@core/stores/focus";
 import { hydrateHabits } from "@core/stores/habits";
+import { hydratePlan } from "@core/stores/plan";
 import { useSettings } from "@core/stores/settings";
 import { router } from "expo-router";
 import { setScopeAsker } from "@core/stores/ask";
@@ -106,7 +107,7 @@ startFocusPublishing();
 const applyDateOrder = (f: string) => setDateOrder(f === "dmy" || f === "mdy" || f === "iso" ? f : "system", Intl.DateTimeFormat().resolvedOptions().locale);
 useSettings.subscribe((st, prev) => st.settings.dateFormat !== prev.settings.dateFormat && applyDateOrder(st.settings.dateFormat));
 
-export const ready = Promise.all([useSettings.getState().hydrate(), hydrate(), hydrateHabits(), hydrateFocus()]).then(() => {
+export const ready = Promise.all([useSettings.getState().hydrate(), hydrate(), hydrateHabits(), hydrateFocus(), hydratePlan()]).then(() => {
   applyDateOrder(useSettings.getState().settings.dateFormat);
   startWidgets();
   startSocial(); // follows the signed-in account that startSync restores

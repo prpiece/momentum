@@ -8,6 +8,7 @@ import type { Row } from "./rows";
 import { parseIcs } from "../domain/ics";
 import { saveEvents, saveSubscription, saveWorkspace } from "./repo";
 import { hydrateSubscriptions } from "../stores/subscriptions";
+import { hydratePlan } from "../stores/plan";
 import { supabase } from "../lib/sync/supabase";
 import { useSync } from "../lib/sync/engine";
 import { toast } from "../stores/ui";
@@ -208,7 +209,7 @@ export async function restoreBackup(d: Restored, path: string): Promise<string> 
     await hydrate(); // show what the database holds now
     throw new Error(`The restore failed partway (${err instanceof Error ? err.message : String(err)}). Your previous data is in ${snapshot}`);
   }
-  await Promise.all([hydrate(), hydrateSubscriptions(), hydrateHabits(), hydrateFocus(), useSettings.getState().hydrate()]);
+  await Promise.all([hydrate(), hydrateSubscriptions(), hydrateHabits(), hydrateFocus(), hydratePlan(), useSettings.getState().hydrate()]);
   return snapshot;
 }
 
