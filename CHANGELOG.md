@@ -67,7 +67,7 @@ step-by-step tour. Screenshot lines are left out of the GitHub notes.
 - **Calendar subscriptions.** Paste any calendar address (Google's private address, Outlook, iCloud, Proton, Fastmail) to see its events next to your tasks.
 - **Import from Todoist and TickTick.** Bring in lists, sections, subtasks, priorities, dates and tags from their export files, with a preview first and one undo.
 - **Friends.** Add friends by @handle or invite link. Send each other tasks, focus together, and pick check-in buddies for a habit who can nudge you once a day.
-- **Shared lists and folders.** Invite friends or anyone with a link as an editor or viewer. Your reminders, tags and pins stay your own, and tasks can be assigned.
+- **Shared lists and folders.** Invite friends or anyone with a link as an editor or viewer. Your reminders, tags and pins stay your own.
 - **Connections.** Add and check tasks from Discord, Slack and Telegram, or send them in through your own webhook, and get a morning digest of your day.
 - **Smaller things.** Choose when your day ends (for night owls), snooze a task to a chosen time from any list, see past focus sessions on the calendar, use tables in notes, give habits weekly totals, and subtasks start with their parent's tags.
 - **No more rewards.** Badges, confetti, the all-done-day count, the app-wide streak and the share image are gone: points built for screenshots got in the way of a calm planner. Progress now shows plain numbers (what you finished, how long you focused, and the activity heatmap), and each habit still keeps its own streak.
