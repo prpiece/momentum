@@ -4,6 +4,7 @@ import { MAX_SUBTASK_DEPTH } from "../domain/types";
 import { addList, addTask, replaceAll, setEditGuard, updateList, useData } from "../stores/data";
 import { replaceHabits, setCheckin } from "../stores/habits";
 import { usePlan } from "../stores/plan";
+import { normaliseScopes, type AgentGrant, type AgentScope } from "../domain/agentPermissions";
 import { answerAgentRequest, runAgentRequest as run } from "./agentApi";
 import { fetchAttachment, readAttachment } from "./appFiles";
 
@@ -443,5 +444,41 @@ describe("auto-plan reads (D369)", () => {
     expect(fit.items).toEqual([{ taskId: r.id, title: "Gym", occurrence: "2026-12-02", missingMin: 45, reason: { kind: "noTimeBeforeDeadline", deadline: "2026-12-02" } }]);
     expect(fit.warnings).toHaveLength(1);
     expect(() => run("doesntFit", { x: 1 })).toThrow(/Unknown field/);
+  });
+});
+
+describe("scopes on every call (D370)", () => {
+  const grant = (scopes: AgentScope[], confirmDelete = true): AgentGrant => ({ id: "g", name: "Test", kind: "local", scopes: normaliseScopes(scopes), confirmDelete });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("denies outside the grant, before looking the task up", () => {
+    const t = addTask({ title: "Keep" });
+    expect(() => run("delete", { id: t.id }, grant(["write"]))).toThrow(/can't delete tasks.*Settings → Connections/);
+    expect(() => run("delete", { id: "no-such" }, grant(["read"]))).toThrow(/can't delete tasks/);
+    expect(() => run("events", {}, grant(["delete"]))).toThrow(/can't see your calendar/);
+    expect(() => run("list", {}, grant(["add"]))).toThrow(/can't read your tasks/);
+    expect(live()).toHaveLength(1);
+  });
+  it("lists only the allowed ops", () => {
+    expect(run("tools", {}, grant(["add"]))).toEqual({ ops: ["add"] });
+    expect((run("tools", {}) as { ops: string[] }).ops).toContain("delete");
+  });
+  it("approvals off: a delete that would ask runs as today (D287) and is noted", () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const t = addTask({ title: "Old" });
+    run("delete", { id: t.id }, grant(["delete"]), false);
+    expect(live()).toHaveLength(0);
+    expect(info).toHaveBeenCalledWith("[agent] would ask before: Delete “Old”");
+  });
+  it("approvals on: the delete waits and nothing changes", () => {
+    const t = addTask({ title: "Old" });
+    expect(() => run("delete", { id: t.id }, grant(["delete"]), true)).toThrow(/Waiting for approval in Momentum: Delete “Old”/);
+    expect(live()).toHaveLength(1);
+    // With the confirmation off a single delete runs; six tasks still ask.
+    run("delete", { id: t.id }, grant(["delete"], false), true);
+    const p = addTask({ title: "Trip" });
+    for (let i = 0; i < 5; i++) addTask({ title: `Kid ${i}`, parentId: p.id });
+    expect(() => run("delete", { id: p.id, withSubtasks: true }, grant(["delete"], false), true)).toThrow(/Delete “Trip” and its 5 subtasks/);
+    expect(live()).toHaveLength(6);
   });
 });

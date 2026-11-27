@@ -4,6 +4,7 @@
  * UI (never SQL) and answers with `agent_reply`. Main window only: it is the one writer (D33).
  */
 import { AgentError, agentTask, applyPlanned, parseRequest, type AgentRequest, type AgentTask, type TaskPatch } from "../domain/agentOps";
+import { decide, gate, THIS_COMPUTER_CLI, toolOps, type AgentGrant, type Impact } from "../domain/agentPermissions";
 import { addDaysLocal, atLocalTime, daysBetween, durationMinutes, hhmm, scheduleDate, timed, todayLocal, toLocalDate } from "../domain/dates";
 import { attachmentRefs, imageType, isAttachmentName } from "../domain/attachments";
 import { currentBlocks, doesntFit, splitKey } from "../domain/autoPlan";
@@ -453,10 +454,25 @@ function targetLists(r: AgentRequest): string[] {
   }
 }
 
+/** What a change would touch, for the approval rules (D370). Only called once the grant has the scope. */
+function impactOf(r: AgentRequest): Impact | undefined {
+  if (r.op !== "delete" && r.op !== "update" && r.op !== "complete") return undefined;
+  const t = find(r.id).task;
+  return { touches: 1 + (r.op === "delete" && r.withSubtasks ? liveDescendants(t.id).length : 0), title: t.title, series: !!t.recurrence };
+}
+
+/** The grant a request runs under. ponytail: one local token, so one grant; per-agent tokens pass their grant id (D370). */
+const grantOf = (): AgentGrant => THIS_COMPUTER_CLI;
+
 /** Runs one request. Throws `AgentError` for anything the caller got wrong. `get` answers with a promise (it reads note images). */
-export function runAgentRequest(op: unknown, args: unknown): unknown {
+export function runAgentRequest(op: unknown, args: unknown, grant: AgentGrant = grantOf(), approvalsLive?: boolean): unknown {
   if (!useData.getState().ready) throw new AgentError("Momentum is still loading; try again in a moment.");
   const r = parseRequest(op, args);
+  // Scopes first, so a refused agent learns nothing about the task; then what it would touch.
+  const scoped = decide(grant, r);
+  const g = gate(scoped.kind === "deny" ? scoped : decide(grant, r, impactOf(r)), approvalsLive);
+  if (!g.run) throw new AgentError(g.message);
+  if (g.wouldAsk) console.info(`[agent] would ask before: ${g.wouldAsk}`); // approvals off: runs as today (D287)
   // The store silently drops writes to view-only lists, so refuse them here instead of reporting a success that changed nothing.
   if (targetLists(r).some((id) => id && !mayEdit(id))) throw new AgentError("This list is shared with you as view-only.");
   switch (r.op) {
@@ -478,6 +494,7 @@ export function runAgentRequest(op: unknown, args: unknown): unknown {
     case "focus": return focus();
     case "plan": return planBlocks(r);
     case "doesntFit": return notFitting();
+    case "tools": return { ops: toolOps(grant.scopes) };
   }
 }
 

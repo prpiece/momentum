@@ -766,6 +766,22 @@ fn tools_listed() -> Value {
     list
 }
 
+/// The ops the app lets this token use (D370), or None when it can't say (closed, or older than the `tools` op),
+/// and then every tool is listed. The list only helps the agent: the app decides every call.
+fn allowed_ops() -> Option<Vec<String>> {
+    let v = try_call("tools", &json!({})).ok()?;
+    Some(v["ops"].as_array()?.iter().filter_map(|o| o.as_str().map(String::from)).collect())
+}
+
+/// The tool list, narrowed to the allowed ops when the app named them.
+fn tools_for(allowed: Option<&[String]>) -> Value {
+    let mut list = tools_listed();
+    if let (Some(allowed), Some(all)) = (allowed, list.as_array_mut()) {
+        all.retain(|t| tool_op(t["name"].as_str().unwrap_or("")).is_some_and(|op| allowed.iter().any(|a| a == op)));
+    }
+    list
+}
+
 fn tool_op(name: &str) -> Option<&'static str> {
     Some(match name {
         "list_tasks" => "list",
@@ -809,7 +825,7 @@ fn mcp_reply(msg: &Value) -> Option<Value> {
             "instructions": "Momentum is the user's local planner. Use these tools to read and change their tasks and habits; changes appear in the app at once."
         })),
         "ping" => ok(json!({})),
-        "tools/list" => ok(json!({ "tools": tools_listed() })),
+        "tools/list" => ok(json!({ "tools": tools_for(allowed_ops().as_deref()) })),
         "tools/call" => {
             let name = msg["params"]["name"].as_str().unwrap_or("");
             let Some(op) = tool_op(name) else { return fail(-32602, &format!("unknown tool {name}")) };
@@ -1084,6 +1100,15 @@ mod tests {
         assert!(matches!(parse_args(vec!["list".into(), "--bogus".into(), "x".into()]), Err(Fail::Usage(_))));
         assert!(to_op(&parsed(&["update", "ab12"])).is_err());
         assert!(to_op(&parsed(&["done"])).is_err());
+    }
+
+    #[test]
+    fn the_tool_list_follows_the_grant() {
+        let names = |allowed: Option<&[String]>| -> Vec<String> { tools_for(allowed).as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect() };
+        assert_eq!(names(None).len(), tools().as_array().unwrap().len(), "an app that can't say lists everything");
+        let read: Vec<String> = ["list", "get", "plan"].map(String::from).to_vec();
+        assert_eq!(names(Some(&read)), ["list_tasks", "get_task", "list_plan_blocks"]);
+        assert!(names(Some(&[])).is_empty());
     }
 
     #[test]
