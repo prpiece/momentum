@@ -1,7 +1,8 @@
 import { ALL_DAY, AUTO_PLAN_DEFAULTS, type HourRange } from "./autoPlan";
 import { isHex, parseAccent, parseQuadrantColor } from "./color";
 import { FEATURES, type GettingStarted } from "./features";
-import { DAY_END_MAX } from "./dates";
+import { DAY_END_MAX, isLocalDate } from "./dates";
+import { LEARN_DEFAULTS, LEARN_MODES } from "./learnDurations";
 import { parseTemplates } from "./templates";
 import {
   ENERGIES,
@@ -111,6 +112,7 @@ export const DEFAULT_SETTINGS: Settings = {
   manualOrder: {},
   templates: [],
   taskDefaults: { reminderMin: null, listId: null, priority: 0 },
+  learn: LEARN_DEFAULTS,
   autoPlan: (({ horizonDays: _, ...rest }) => ({ on: false, ...rest }))(AUTO_PLAN_DEFAULTS),
 };
 
@@ -246,6 +248,12 @@ function parseAutoPlan(raw: unknown): Settings["autoPlan"] {
     dailyCapMin: r.dailyCapMin === null ? null : (minutesIn(r.dailyCapMin, 15, 1440) ?? d.dailyCapMin),
     planLate: typeof r.planLate === "boolean" ? r.planLate : d.planLate,
   };
+}
+
+function parseLearn(raw: unknown): Settings["learn"] {
+  const r = isRecord(raw) ? raw : {};
+  const resetAt = isRecord(r.resetAt) ? Object.fromEntries(Object.entries(r.resetAt).filter((e): e is [string, string] => isLocalDate(e[1]))) : {};
+  return { mode: oneOf(LEARN_MODES, r.mode) ? r.mode : LEARN_DEFAULTS.mode, useGlobal: r.useGlobal === true, resetAt };
 }
 
 function parseMatrix(raw: unknown): Settings["matrix"] {
@@ -422,6 +430,7 @@ export function parseSettings(raw: unknown): Settings {
     templates: parseTemplates(r.templates),
     taskDefaults: parseTaskDefaults(r.taskDefaults),
     autoPlan: parseAutoPlan(r.autoPlan),
+    learn: parseLearn(r.learn),
   };
 }
 
@@ -429,7 +438,7 @@ export function parseSettings(raw: unknown): Settings {
 export const USER_SETTING_KEYS = [
   "theme", "accent", "taskOpen", "defaultView", "weekStart", "timeFormat", "dateFormat", "contrast", "smartParse", "showCompleted", "viewOptions",
   "savedFilters", "calendar", "matrix", "matrixColors", "pomodoro", "streakReminder", "sounds", "onboarded", "gettingStarted",
-  "dayEndHour", "manualOrder", "templates", "taskDefaults", "autoPlan",
+  "dayEndHour", "manualOrder", "templates", "taskDefaults", "autoPlan", "learn",
 ] as const satisfies readonly (keyof Settings)[];
 
 /** Settings that stay on this device: hardware, window and OS integration, and the local background image. */

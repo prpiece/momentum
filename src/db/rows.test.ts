@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { activityToRow, eventToRow, parseActivity, parseEvent, parsePlanBlock, parseTask, planBlockToRow, taskToRow } from "./rows";
+import { parseSession, sessionRow } from "./miscRows";
 import type { CalendarEvent, Task } from "../domain/types";
 
 const base: Task = {
@@ -16,7 +17,7 @@ const base: Task = {
   deadline: null,
   durationMin: null,
   waiting: null,
-  assigneeId: null,
+  assigneeId: null, actualMin: null,
   recurrenceParentId: null,
   tags: ["a"],
   checklist: [{ id: "c", title: "Outline", done: true }],
@@ -30,6 +31,14 @@ const base: Task = {
 };
 
 describe("task rows", () => {
+  it("round-trips a hand-entered actual and a confirmed session (D373)", () => {
+    expect(parseTask(taskToRow({ ...base, actualMin: 95 }))?.actualMin).toBe(95);
+    expect(parseTask({ ...taskToRow(base), actual_min: -3 })?.actualMin).toBeNull();
+    const s = { id: "s", taskId: "t1", mode: "stopwatch" as const, startAt: "2026-10-25T14:00:00.000Z", endAt: "2026-10-25T15:00:00.000Z", seconds: 3600, confirmed: true };
+    expect(parseSession(sessionRow(s))).toEqual(s);
+    expect(parseSession({ ...sessionRow(s), confirmed: 0 })?.confirmed).toBe(false);
+  });
+
   it("round-trips through the row shape (SQLite stores booleans as 0/1)", () => {
     expect(parseTask(taskToRow(base))).toEqual(base);
     const day: Task = { ...base, schedule: { kind: "day", date: "2026-10-25" }, recurrence: null };

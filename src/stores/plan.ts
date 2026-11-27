@@ -8,6 +8,8 @@ import * as repo from "../db/repo";
 import { AUTO_PLAN_DEFAULTS, asPlanBlocks, autoPlan, currentBlocks, planInputs, splitKey, toRecords, type Plan, type PlanBlockRecord, type PlanWarning, type Unplaced } from "../domain/autoPlan";
 import type { Task } from "../domain/types";
 import { useData } from "./data";
+import { plannerMinutes } from "../domain/learnDurations";
+import { useFocus } from "./focus";
 import { useSettings } from "./settings";
 
 type State = { blocks: Record<string, PlanBlockRecord>; unplaced: Unplaced[]; warnings: PlanWarning[] };
@@ -25,13 +27,13 @@ export async function hydratePlan() {
  * writes it under a new revision. Off (null) unless auto-plan is on. Runs in the device zone (planInputs).
  */
 export async function replan(now = new Date().toISOString(), zone = Intl.DateTimeFormat().resolvedOptions().timeZone): Promise<Plan | null> {
-  const { autoPlan: prefs, calendar } = useSettings.getState().settings;
+  const { autoPlan: prefs, calendar, learn } =useSettings.getState().settings;
   if (!prefs.on) return null;
   const { on: _on, ...rest } = prefs;
   const settings = { ...rest, horizonDays: AUTO_PLAN_DEFAULTS.horizonDays };
   const { tasks, events } = useData.getState();
   const previous = currentBlocks(Object.values(usePlan.getState().blocks));
-  const sources = planInputs({ tasks: Object.values(tasks), events: Object.values(events), now, zone, horizonDays: settings.horizonDays, allDay: calendar.allDay });
+  const sources = planInputs({ tasks: Object.values(tasks), events: Object.values(events), now, zone, horizonDays: settings.horizonDays, allDay: calendar.allDay, minutes: plannerMinutes(Object.values(tasks), Object.values(useFocus.getState().sessions), learn) });
   const plan = autoPlan({ now, zone, settings, ...sources, previous: asPlanBlocks(previous), groupCaps: {} });
   // Above every revision seen, and time-ordered, so two devices' replans rarely tie.
   const revision = Math.max(Date.parse(now), ...previous.map((b) => b.revision + 1));

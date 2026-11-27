@@ -4,7 +4,7 @@ import type { Task } from "./types";
 
 const base: Task = {
   id: "r", title: "Trip", description: "", listId: "inbox", parentId: null, sectionId: null, status: "open", priority: 2,
-  schedule: { kind: "day", date: "2026-11-20" }, deadline: null, durationMin: null, waiting: null, assigneeId: null, recurrence: null, recurrenceParentId: null,
+  schedule: { kind: "day", date: "2026-11-20" }, deadline: null, durationMin: null, waiting: null, assigneeId: null, actualMin: null, recurrence: null, recurrenceParentId: null,
   tags: ["t1"], checklist: [{ id: "c", title: "Passport", done: true }], reminders: [], sortOrder: 0, pinned: false,
   createdAt: "", updatedAt: "", completedAt: null, deletedAt: null,
 };

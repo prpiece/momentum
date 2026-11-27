@@ -37,6 +37,6 @@ export function parseLegacyCountdown(r: Row): CalendarEvent | null {
 
 export const parseSession = (r: Row): FocusSession | null =>
   typeof r.id === "string" && (r.mode === "pomodoro" || r.mode === "stopwatch") && isInstant(r.start_at) && isInstant(r.end_at) && typeof r.seconds === "number"
-    ? { id: r.id, taskId: typeof r.task_id === "string" ? r.task_id : null, mode: r.mode, startAt: r.start_at, endAt: r.end_at, seconds: r.seconds }
+    ? { id: r.id, taskId: typeof r.task_id === "string" ? r.task_id : null, mode: r.mode, startAt: r.start_at, endAt: r.end_at, seconds: r.seconds, confirmed: r.confirmed === 1 || r.confirmed === true }
     : null;
-export const sessionRow = (s: FocusSession): Row => ({ id: s.id, task_id: s.taskId, mode: s.mode, start_at: s.startAt, end_at: s.endAt, seconds: s.seconds });
+export const sessionRow = (s: FocusSession): Row => ({ id: s.id, task_id: s.taskId, mode: s.mode, start_at: s.startAt, end_at: s.endAt, seconds: s.seconds, confirmed: s.confirmed ? 1 : 0 });

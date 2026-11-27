@@ -121,6 +121,12 @@ fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/0016_change_log.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 17,
+            description: "learn durations: hand-entered actual time, confirmed long sessions",
+            sql: include_str!("../migrations/0017_learn_durations.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

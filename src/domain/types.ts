@@ -2,6 +2,7 @@ import type { AllDay, AutoPlanSettings } from "./autoPlan";
 import type { AccentId, QuadrantColor } from "./color";
 import type { GettingStarted } from "./features";
 import type { ChangeLog } from "./changeHistory";
+import type { LearnSettings } from "./learnDurations";
 
 /** Local calendar date, `YYYY-MM-DD`. Never converted to an instant. */
 export type LocalDate = string;
@@ -84,6 +85,8 @@ export type Task = {
   waiting: Waiting | null;
   /** The account responsible for this task in a shared list (D366); null when nobody is. */
   assigneeId: string | null;
+  /** Minutes the user entered by hand as the real time taken (learn-durations, D373); overrides timer time. null: none. */
+  actualMin: number | null;
   recurrence: Recurrence | null;
   /** Set on an occurrence detached from a series (edited or completed individually). */
   recurrenceParentId: string | null;
@@ -373,6 +376,8 @@ export type Settings = {
   taskDefaults: TaskDefaults;
   /** Auto-plan (D368, D369): off by default; the planner's settings except the horizon. */
   autoPlan: AutoPlanPrefs;
+  /** Learned estimates (D373): how far Durations are off, per list, and how far to use that. */
+  learn: LearnSettings;
 };
 
 export type AutoPlanPrefs = { on: boolean } & Omit<AutoPlanSettings, "horizonDays">;

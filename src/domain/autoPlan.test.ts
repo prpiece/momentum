@@ -170,7 +170,7 @@ describe("autoPlan", () => {
 function task(id: string, schedule: Schedule, p: Partial<Task> = {}): Task {
   return {
     id, title: id, description: "", listId: "inbox", parentId: null, sectionId: null, status: "open", priority: 0, schedule,
-    recurrence: null, deadline: null, durationMin: 60, waiting: null, assigneeId: null, recurrenceParentId: null, tags: [],
+    recurrence: null, deadline: null, durationMin: 60, waiting: null, assigneeId: null, actualMin: null, recurrenceParentId: null, tags: [],
     checklist: [], reminders: [], sortOrder: 0, pinned: false, createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z", completedAt: null, deletedAt: null, ...p,
   };
@@ -186,6 +186,14 @@ const src = (tasks: Task[], events: CalendarEvent[] = []) => planInputs({ tasks,
 const plan = (tasks: Task[], events: CalendarEvent[] = []) => run({ ...src(tasks, events), settings: { horizonDays: 3 } });
 
 describe("planInputs", () => {
+  it("reserves the minutes the caller supplies (learned durations), else the task's own Duration (D373)", () => {
+    const t = [task("a", none, { durationMin: 60 }), task("b", none, { durationMin: null })];
+    const plain = src(t).items.map((i) => i.minutes);
+    const adjusted = planInputs({ tasks: t, events: [], now: at("2026-11-30T08:00"), zone: NY, horizonDays: 3, minutes: (x) => (x.durationMin ? x.durationMin * 1.5 : null) });
+    expect(plain).toEqual([60, null]);
+    expect(adjusted.items.map((i) => i.minutes)).toEqual([90, null]);
+  });
+
   it("takes open tasks and skips done, trashed, Someday and waiting on a person", () => {
     const { items, busy: b } = src([
       task("open", none, { deadline: "2026-12-02", priority: 2, sortOrder: 4 }),
