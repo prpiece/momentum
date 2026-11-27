@@ -60,6 +60,24 @@ _Avoid_: Focus mode (that is the timer), zen mode, single-task view
 Another calendar's published address, whose events the app shows read-only next to your own and refreshes regularly.
 _Avoid_: Calendar sync, linked calendar, feed
 
+## Auto-plan
+
+**Auto-plan**:
+The app placing open tasks that have a duration into free working hours, in order of deadline, priority and Waiting for; the same inputs always give the same plan (PLAN D368).
+_Avoid_: Auto-schedule, schedule (in UI copy)
+
+**Plan block**:
+One placed stretch of time for a task in the auto-plan; a split task has several, shown as 1/3, 2/3, 3/3.
+_Avoid_: Time block, slot, event
+
+**Working hours**:
+The local times on each weekday the auto-plan may use; a range that crosses midnight belongs to the day it starts.
+_Avoid_: Business hours, availability
+
+**Doesn't fit**:
+The list of tasks the auto-plan couldn't place in full, each with the minutes missing and one reason.
+_Avoid_: Overflow, unscheduled, conflicts
+
 ## Prioritising
 
 **Quadrant**:
