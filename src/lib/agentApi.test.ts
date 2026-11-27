@@ -327,6 +327,8 @@ describe("agent:request nonce", () => {
     expect(live()).toHaveLength(0);
     const out = await answerAgentRequest({ ...req, nonce: "secret" }, "secret");
     expect(JSON.parse(out ?? "{}").ok).toBe(true);
+    // Tasks are labelled with who wrote them, as on the hosted server (D372). No log in tests: created now, so "outside".
+    expect(JSON.parse(out ?? "{}").data.task.origin).toMatch(/^(you|outside)$/);
     expect(live()).toHaveLength(1);
   });
 });

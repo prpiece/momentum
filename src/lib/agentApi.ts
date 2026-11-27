@@ -4,7 +4,9 @@
  * UI (never SQL) and answers with `agent_reply`. Main window only: it is the one writer (D33).
  */
 import { AgentError, agentTask, applyPlanned, parseRequest, reasonOf, type AgentRequest, type AgentTask, type TaskPatch } from "../domain/agentOps";
-import type { ChangeSource } from "../domain/changeHistory";
+import { originLabel, type ChangeSource } from "../domain/changeHistory";
+import { taskIdsIn, withOrigins } from "../domain/agentTools";
+import { createdEntries } from "../db/repo";
 import { withUndoSource } from "../stores/undo";
 import { decide, gate, THIS_COMPUTER_CLI, toolOps, type AgentGrant, type Impact } from "../domain/agentPermissions";
 import { addDaysLocal, atLocalTime, daysBetween, durationMinutes, hhmm, scheduleDate, timed, todayLocal, toLocalDate } from "../domain/dates";
@@ -506,6 +508,14 @@ function dispatch(r: AgentRequest, grant: AgentGrant): unknown {
   }
 }
 
+/** Each task in a result says whether the user wrote it or someone else did, as the hosted server says (D372). */
+async function labelOrigins(data: unknown): Promise<unknown> {
+  const entries = await createdEntries(taskIdsIn(data));
+  const { tasks } = useData.getState();
+  const me = useSync.getState().account;
+  return withOrigins(data, (id) => originLabel(entries.filter((e) => e.taskId === id), tasks[id]?.createdAt ?? "", me));
+}
+
 type Request = { id: string; op: unknown; args: unknown; nonce?: unknown };
 let unlisten: (() => void) | null = null;
 
@@ -519,7 +529,7 @@ export async function answerAgentRequest(p: Request, nonce: string | null): Prom
   try {
     // Handles come from the share's people, which only the server knows: refresh them before a request that names one.
     if (typeof p.args === "object" && p.args !== null && "assignee" in p.args) await loadMembers().catch(() => undefined);
-    const data = await runAgentRequest(p.op, p.args);
+    const data = await labelOrigins(await runAgentRequest(p.op, p.args));
     reply = { ok: true, data, revision };
   } catch (err) {
     if (!(err instanceof AgentError)) console.error("Agent request failed", err);

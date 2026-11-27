@@ -85,6 +85,13 @@ export async function loadActivity(taskId: string): Promise<Activity[]> {
   return parseAll(rows, parseActivity);
 }
 
+/** The created entries of these tasks: who made each (an agent result's `origin`, D372). */
+export async function createdEntries(taskIds: string[]): Promise<Activity[]> {
+  if (!taskIds.length) return [];
+  const marks = taskIds.map((_, i) => `$${i + 1}`).join(", ");
+  return parseAll(await selectAfterWrites<Row>(`SELECT * FROM task_activity WHERE kind = 'created' AND task_id IN (${marks})`, taskIds), parseActivity);
+}
+
 /** One entry, with every entry of its task and of the batches that task was in: what undo planning reads. */
 export async function loadUndoContext(entryId: string): Promise<{ entry: Activity | null; entries: Activity[] }> {
   const [entry] = parseAll(await selectAfterWrites<Row>("SELECT * FROM task_activity WHERE id = $1", [entryId]), parseActivity);

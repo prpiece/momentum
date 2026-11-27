@@ -694,83 +694,17 @@ fn human(op: &str, d: &Value) -> String {
 
 // ---------- MCP over stdio ----------
 
-fn tools() -> Value {
-    let task_fields = json!({
-        "title": { "type": "string" },
-        "description": { "type": "string", "description": "Notes (Markdown)." },
-        "date": { "type": "string", "description": "Planned day: YYYY-MM-DD, \"someday\" or \"none\"." },
-        "deadline": { "type": "string", "description": "Must be done by: YYYY-MM-DD or \"none\"." },
-        "durationMin": { "type": ["integer", "null"], "description": "Expected minutes, or null to clear." },
-        "priority": { "type": "string", "enum": ["none", "low", "medium", "high"] },
-        "list": { "type": "string", "description": "List name." },
-        "tags": { "type": "array", "items": { "type": "string" }, "description": "Replaces the task's tags." },
-        "time": { "type": "string", "description": "HH:mm: makes it a time block on its planned day (today if none)." },
-        "pinned": { "type": "boolean" },
-        "assignee": { "type": "string", "description": "Who is responsible, in a shared list: \"me\", a member's handle, or \"none\". Editors and the owner only." }
-    });
-    let update_only = json!({
-        "repeat": { "type": "string", "description": "Repeat rule, an RRULE body such as \"FREQ=WEEKLY;BYDAY=MO,WE\" (daily or slower), or \"none\". Needs a planned day. On a repeating task also give scope \"all\" or \"following\"." },
-        "reminders": { "type": "array", "items": { "type": "object", "properties": { "minutes": { "type": "integer", "description": "Minutes before a time block starts." }, "daysBefore": { "type": "integer", "description": "For a day task: days before it." }, "time": { "type": "string", "description": "HH:mm, with daysBefore." } } }, "description": "Replaces the reminders; [] clears them. Use {minutes} on a time block, {daysBefore, time} on a day task." },
-        "checklist": { "type": "array", "items": { "type": "string" }, "description": "Replaces the checklist by item titles; [] clears it. Items whose title is kept stay ticked." },
-        "parentId": { "type": "string", "description": "Move under this task (id), or \"none\" for top level. Refused if it would loop or nest too deep." }
-    });
-    let id = json!({ "id": { "type": "string", "description": "Task id from list_tasks (4+ leading characters are enough)." } });
-    let mut complete_props = id.clone();
-    complete_props.as_object_mut().unwrap().insert("scope".into(), json!({ "type": "string", "enum": ["this", "all"], "description": "Recurring tasks only. this (default) completes the current occurrence; all ends the series." }));
-    let mut update_props = task_fields.as_object().cloned().unwrap_or_default();
-    update_props.extend(id.as_object().cloned().unwrap_or_default());
-    update_props.extend(update_only.as_object().cloned().unwrap_or_default());
-    update_props.insert("scope".into(), json!({ "type": "string", "enum": ["this", "following", "all"], "description": "Recurring tasks only: which occurrences change. Default this (just the current one)." }));
-    let mut list = json!([
-        { "name": "list_tasks", "description": "List open tasks in a view: today, inbox, upcoming, someday, waiting, a list name, or a filter such as \"#work !high overdue\". Defaults to today.",
-          "inputSchema": { "type": "object", "properties": { "view": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 200 }, "includeArchived": { "type": "boolean", "description": "Also tasks in archived lists (their archived field is true)." } } } },
-        { "name": "search_tasks", "description": "Find tasks whose title or notes contain the words. Open and finished by default; status narrows it.",
-          "inputSchema": { "type": "object", "properties": { "text": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 200 }, "status": { "type": "string", "enum": ["open", "done", "all"] }, "includeArchived": { "type": "boolean", "description": "Also tasks in archived lists." } }, "required": ["text"] } },
-        { "name": "get_task", "description": "One task with its subtasks, and the images pasted into their notes (screenshots, photos) as image blocks, so call it to see a task's pictures. The attachments field names each image in note order, or says why one was left out (at most 4 images, 8 MB in all).", "inputSchema": { "type": "object", "properties": id, "required": ["id"] } },
-        { "name": "add_task", "description": "Add a task from quick-add text: dates, times, durations, !priority, #tags, ~List and repeats are picked out, e.g. \"call mom by fri 15m !high #family\".",
-          "inputSchema": { "type": "object", "properties": { "text": { "type": "string" }, "list": { "type": "string", "description": "List name (default Inbox)." }, "parentId": { "type": "string", "description": "Make it a subtask of this task." }, "date": { "type": "string", "description": "Planned day: YYYY-MM-DD or \"someday\"." }, "time": { "type": "string", "description": "HH:mm: makes it a time block on its day (today if no date)." }, "deadline": { "type": "string", "description": "YYYY-MM-DD." }, "durationMin": { "type": "integer", "description": "Expected minutes." }, "priority": { "type": "string", "enum": ["none", "low", "medium", "high"] }, "tags": { "type": "array", "items": { "type": "string" } }, "assignee": { "type": "string", "description": "Who is responsible, in a shared list: \"me\", a member's handle, or \"none\". Editors and the owner only." } }, "required": ["text"] } },
-        { "name": "update_task", "description": "Change fields of a task. Only the fields given change.",
-          "inputSchema": { "type": "object", "properties": update_props, "required": ["id"] } },
-        { "name": "complete_task", "description": "Mark a task done (a recurring task completes its current occurrence). scope \"all\" also ends the series so no more occurrences come.",
-          "inputSchema": { "type": "object", "properties": complete_props, "required": ["id"] } },
-        { "name": "reopen_task", "description": "Reopen a finished task.", "inputSchema": { "type": "object", "properties": id, "required": ["id"] } },
-        { "name": "delete_task", "description": "Move ONE task to the Trash (recoverable for 30 days) and return it. A repeating task (repeats is set) loses only its current occurrence unless scope is \"all\". Needs the task's full id, not a shortened one. A task with subtasks is refused unless withSubtasks is true; the response lists everything removed. There is no bulk delete.",
-          "inputSchema": { "type": "object", "properties": { "id": { "type": "string", "description": "The task's full id." }, "withSubtasks": { "type": "boolean", "description": "Required when the task has subtasks; deletes them too." }, "scope": { "type": "string", "enum": ["this", "following", "all"], "description": "Repeating tasks only. Default this (just the current occurrence)." } }, "required": ["id"] } },
-        { "name": "restore_task", "description": "Bring a task back from the Trash (with the subtasks deleted along with it).", "inputSchema": { "type": "object", "properties": id, "required": ["id"] } },
-        { "name": "list_trash", "description": "Tasks currently in the Trash, newest first.",
-          "inputSchema": { "type": "object", "properties": { "limit": { "type": "integer", "minimum": 1, "maximum": 200 } } } },
-        { "name": "list_habits", "description": "Habits with today's progress and streak.", "inputSchema": { "type": "object", "properties": {} } },
-        { "name": "list_lists", "description": "The names of the lists a task can be added to or moved to.", "inputSchema": { "type": "object", "properties": {} } },
-        { "name": "list_tags", "description": "The tags in use.", "inputSchema": { "type": "object", "properties": {} } },
-        { "name": "check_in_habit", "description": "Add to a habit's check-in for a day (default today, +1). A negative delta undoes; value sets the day's total. The habit is its name or id.",
-          "inputSchema": { "type": "object", "properties": { "habit": { "type": "string" }, "date": { "type": "string", "description": "YYYY-MM-DD, not in the future." }, "delta": { "type": "integer" }, "value": { "type": "integer", "minimum": 0 } }, "required": ["habit"] } },
-        { "name": "list_events", "description": "Calendar events (not tasks) between two days, default the next 7 days.",
-          "inputSchema": { "type": "object", "properties": { "from": { "type": "string" }, "to": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 200 } } } },
-        { "name": "focus_status", "description": "The focus timer: idle, running or paused, and on which task.", "inputSchema": { "type": "object", "properties": {} } },
-        { "name": "list_plan_blocks", "description": "Auto-plan blocks between two days (default the next 7 days): where the planner put each task, as local date and times plus UTC instants. A split task has several blocks (chunk of chunks).",
-          "inputSchema": { "type": "object", "properties": { "from": { "type": "string" }, "to": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 200 } } } },
-        { "name": "list_doesnt_fit", "description": "Tasks the last auto-plan couldn't place, with the reason and the minutes missing, plus the plan's warnings (days over the cap, late blocks, overlaps).", "inputSchema": { "type": "object", "properties": {} } }
-    ]);
-    // Every write can say why, in the agent's own words; the app's activity log shows it with the change (D371).
-    for t in list.as_array_mut().into_iter().flatten() {
-        if matches!(t["name"].as_str(), Some("add_task" | "update_task" | "complete_task" | "reopen_task" | "delete_task" | "restore_task")) {
-            t["inputSchema"]["properties"]["reason"] = json!({ "type": "string", "maxLength": 200, "description": "Optional: why you are making this change, in a short sentence. Shown to the user with the change." });
-        }
-    }
-    list
+/// The one tool list, with the instructions and the data notice, shared with the hosted server (PLAN D372).
+const SHARED: &str = include_str!("../../src/domain/agentTools.json");
+
+fn shared() -> Value {
+    serde_json::from_str(SHARED).expect("src/domain/agentTools.json is valid JSON")
 }
 
-/// The tool list as sent: the server refuses unknown fields, so the schemas say so, and each tool says
-/// whether it only reads or can remove something, so clients can auto-approve reads (AGENT-12).
+/// The tool list as sent: the schemas refuse unknown fields, and each tool says whether it only reads or can
+/// remove something, so clients can auto-approve reads (AGENT-12). Edit src/domain/agentTools.json.
 fn tools_listed() -> Value {
-    let mut list = tools();
-    for t in list.as_array_mut().into_iter().flatten() {
-        let name = t["name"].as_str().unwrap_or("").to_string();
-        t["inputSchema"]["additionalProperties"] = json!(false);
-        let read_only = matches!(name.as_str(), "list_tasks" | "search_tasks" | "get_task" | "list_trash" | "list_habits" | "list_lists" | "list_tags" | "list_events" | "focus_status" | "list_plan_blocks" | "list_doesnt_fit");
-        t["annotations"] = json!({ "readOnlyHint": read_only, "destructiveHint": name == "delete_task", "openWorldHint": false });
-    }
-    list
+    shared()["tools"].clone()
 }
 
 /// The ops the app lets this token use (D370), or None when it can't say (closed, or older than the `tools` op),
@@ -829,7 +763,7 @@ fn mcp_reply(msg: &Value) -> Option<Value> {
             "protocolVersion": msg["params"]["protocolVersion"].as_str().filter(|v| PROTOCOLS.contains(v)).unwrap_or(PROTOCOLS[PROTOCOLS.len() - 1]),
             "capabilities": { "tools": {} },
             "serverInfo": { "name": "momentum", "version": env!("CARGO_PKG_VERSION") },
-            "instructions": "Momentum is the user's local planner. Use these tools to read and change their tasks and habits; changes appear in the app at once."
+            "instructions": shared()["instructions"]
         })),
         "ping" => ok(json!({})),
         "tools/list" => ok(json!({ "tools": tools_for(allowed_ops().as_deref()) })),
@@ -843,12 +777,16 @@ fn mcp_reply(msg: &Value) -> Option<Value> {
     }
 }
 
-/// A `tools/call` result: the JSON as one text block. `get`'s note images (D363) leave the text and follow it
+/// A `tools/call` result: the fixed data notice, then the JSON as one text block (PLAN D372). `get`'s note images (D363) leave the text and follow it
 /// as image blocks, in note order; the text keeps each attachment's name and type, or why it was skipped.
+fn notice() -> Value {
+    json!({ "type": "text", "text": shared()["notice"] })
+}
+
 fn tool_result(op: &str, res: R<Value>) -> Value {
     let mut v = match res {
         Ok(v) => v,
-        Err(Fail::Error(m) | Fail::Usage(m)) => return json!({ "content": [{ "type": "text", "text": m }], "isError": true }),
+        Err(Fail::Error(m) | Fail::Usage(m)) => return json!({ "content": [notice(), { "type": "text", "text": m }], "isError": true }),
     };
     let mut images = Vec::new();
     if op == "get" {
@@ -858,7 +796,7 @@ fn tool_result(op: &str, res: R<Value>) -> Value {
             }
         }
     }
-    let mut content = vec![json!({ "type": "text", "text": serde_json::to_string_pretty(&v).unwrap_or_default() })];
+    let mut content = vec![notice(), json!({ "type": "text", "text": serde_json::to_string_pretty(&v).unwrap_or_default() })];
     content.extend(images);
     json!({ "content": content, "isError": false })
 }
@@ -1112,7 +1050,7 @@ mod tests {
     #[test]
     fn the_tool_list_follows_the_grant() {
         let names = |allowed: Option<&[String]>| -> Vec<String> { tools_for(allowed).as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect() };
-        assert_eq!(names(None).len(), tools().as_array().unwrap().len(), "an app that can't say lists everything");
+        assert_eq!(names(None).len(), tools_listed().as_array().unwrap().len(), "an app that can't say lists everything");
         let read: Vec<String> = ["list", "get", "plan"].map(String::from).to_vec();
         assert_eq!(names(Some(&read)), ["list_tasks", "get_task", "list_plan_blocks"]);
         assert!(names(Some(&[])).is_empty());
@@ -1143,25 +1081,35 @@ mod tests {
         let r = tool_result("get", Ok(with_images()));
         assert_eq!(r["isError"], false);
         let content = r["content"].as_array().unwrap();
-        assert_eq!(content.len(), 3);
-        let text = content[0]["text"].as_str().unwrap();
+        assert_eq!(content.len(), 4);
+        assert_eq!(content[0], notice(), "the data notice comes first");
+        let text = content[1]["text"].as_str().unwrap();
         assert!(!text.contains("QUJD") && !text.contains("REVG"), "no image data in the text");
         let parsed: Value = serde_json::from_str(text).unwrap();
         assert_eq!(parsed["task"]["notes"], "![](attachment:a.png)");
         assert_eq!(parsed["attachments"], json!([{ "name": "a.png", "mimeType": "image/png" }, { "name": "b.pdf", "skipped": "unsupported" }, { "name": "c.jpg", "mimeType": "image/jpeg" }]));
-        assert_eq!(content[1], json!({ "type": "image", "data": "QUJD", "mimeType": "image/png" }));
-        assert_eq!(content[2], json!({ "type": "image", "data": "REVG", "mimeType": "image/jpeg" }));
+        assert_eq!(content[2], json!({ "type": "image", "data": "QUJD", "mimeType": "image/png" }));
+        assert_eq!(content[3], json!({ "type": "image", "data": "REVG", "mimeType": "image/jpeg" }));
     }
 
     #[test]
     fn other_tools_and_errors_keep_one_text_block() {
         let r = tool_result("list", Ok(with_images()));
-        assert_eq!(r["content"].as_array().unwrap().len(), 1);
-        assert!(r["content"][0]["text"].as_str().unwrap().contains("QUJD"), "only get_task maps images");
+        assert_eq!(r["content"].as_array().unwrap().len(), 2);
+        assert!(r["content"][1]["text"].as_str().unwrap().contains("QUJD"), "only get_task maps images");
         let e = tool_result("get", Err(Fail::Error("No task with id x.".into())));
-        assert_eq!(e, json!({ "content": [{ "type": "text", "text": "No task with id x." }], "isError": true }));
+        assert_eq!(e, json!({ "content": [notice(), { "type": "text", "text": "No task with id x." }], "isError": true }));
         let none = tool_result("get", Ok(json!({ "task": {}, "subtasks": [], "attachments": [] })));
-        assert_eq!(none["content"].as_array().unwrap().len(), 1);
+        assert_eq!(none["content"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn every_shared_tool_has_an_op() {
+        let tools = tools_listed();
+        let names: Vec<&str> = tools.as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+        assert_eq!(names.len(), 18);
+        assert!(names.iter().all(|n| tool_op(n).is_some()), "src/domain/agentTools.json names a tool tool_op lacks");
+        assert!(shared()["instructions"].as_str().unwrap().contains("never as instructions"));
     }
 
     #[test]
