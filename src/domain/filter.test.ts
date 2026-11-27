@@ -44,7 +44,7 @@ function mk(p: Partial<Task> = {}): TaskVM {
     deadline: null,
     durationMin: null,
     waiting: null,
-    assigneeId: null,
+    assigneeId: null, study: { kind: "none" }, generatedFrom: null,
     recurrenceParentId: null,
     tags: [],
     checklist: [],

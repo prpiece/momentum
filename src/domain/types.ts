@@ -1,4 +1,5 @@
 import type { AllDay, AutoPlanSettings } from "./autoPlan";
+import type { Study, StudyPrefs } from "./study";
 import type { AccentId, QuadrantColor } from "./color";
 import type { GettingStarted } from "./features";
 import type { ChangeLog } from "./changeHistory";
@@ -84,6 +85,10 @@ export type Task = {
   waiting: Waiting | null;
   /** The account responsible for this task in a shared list (D366); null when nobody is. */
   assigneeId: string | null;
+  /** Study plan (D374): an exam or assignment whose studying is planned; `{ kind: "none" }` for any other task. */
+  study: Study;
+  /** The exam or assignment whose plan generated this study session (D374); null for tasks the user wrote. */
+  generatedFrom: string | null;
   recurrence: Recurrence | null;
   /** Set on an occurrence detached from a series (edited or completed individually). */
   recurrenceParentId: string | null;
@@ -373,6 +378,8 @@ export type Settings = {
   taskDefaults: TaskDefaults;
   /** Auto-plan (D368, D369): off by default; the planner's settings except the horizon. */
   autoPlan: AutoPlanPrefs;
+  /** Study mode (D374): session length, daily cap, lead days, review share and per-subject default hours. */
+  study: StudyPrefs;
 };
 
 export type AutoPlanPrefs = { on: boolean } & Omit<AutoPlanSettings, "horizonDays">;

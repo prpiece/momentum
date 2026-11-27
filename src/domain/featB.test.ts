@@ -11,7 +11,7 @@ const TODAY = "2026-10-28"; // a Wednesday
 let n = 0;
 function mk(p: Partial<Task> = {}): Task {
   n++;
-  return { id: `t${n}`, title: `Task ${n}`, description: "", listId: "inbox", parentId: null, sectionId: null, status: "open", priority: 0, schedule: { kind: "none" }, recurrence: null, deadline: null, durationMin: null, waiting: null, assigneeId: null, recurrenceParentId: null, tags: [], checklist: [], reminders: [], sortOrder: n, pinned: false, createdAt: "2026-10-01T12:00:00.000Z", updatedAt: "2026-10-01T12:00:00.000Z", completedAt: null, deletedAt: null, ...p };
+  return { id: `t${n}`, title: `Task ${n}`, description: "", listId: "inbox", parentId: null, sectionId: null, status: "open", priority: 0, schedule: { kind: "none" }, recurrence: null, deadline: null, durationMin: null, waiting: null, assigneeId: null, study: { kind: "none" }, generatedFrom: null, recurrenceParentId: null, tags: [], checklist: [], reminders: [], sortOrder: n, pinned: false, createdAt: "2026-10-01T12:00:00.000Z", updatedAt: "2026-10-01T12:00:00.000Z", completedAt: null, deletedAt: null, ...p };
 }
 const day = (date: string) => ({ kind: "day", date }) as const;
 const vms = (ts: Task[]) => ts.map((t) => toVM(t)!) as TaskVM[];

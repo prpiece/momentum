@@ -10,7 +10,7 @@ let n = 0;
 const vm = (p: Partial<Task>): TaskVM =>
   toVM({
     id: `t${++n}`, title: `T${n}`, description: "", listId: "inbox", parentId: null, sectionId: null, status: "open", priority: 0,
-    schedule: { kind: "day", date: TODAY }, deadline: null, durationMin: null, waiting: null, assigneeId: null, recurrence: null, recurrenceParentId: null,
+    schedule: { kind: "day", date: TODAY }, deadline: null, durationMin: null, waiting: null, assigneeId: null, study: { kind: "none" }, generatedFrom: null, recurrence: null, recurrenceParentId: null,
     tags: [], checklist: [], reminders: [], sortOrder: n, pinned: false, createdAt: "2026-10-01T00:00:00.000Z", updatedAt: "2026-10-01T00:00:00.000Z",
     completedAt: null, deletedAt: null, ...p,
   }) as TaskVM;

@@ -16,7 +16,7 @@ const base: Task = {
   deadline: null,
   durationMin: null,
   waiting: null,
-  assigneeId: null,
+  assigneeId: null, study: { kind: "none" }, generatedFrom: null,
   recurrenceParentId: null,
   tags: ["a"],
   checklist: [{ id: "c", title: "Outline", done: true }],
@@ -50,6 +50,15 @@ describe("task rows", () => {
     expect(parseTask({ ...taskToRow(base), assignee_id: 7 })?.assigneeId).toBeNull();
     expect(parseTask({ ...taskToRow(base), assignee_id: "" })?.assigneeId).toBeNull();
     expect(parseTask({ ...taskToRow(base) })?.assigneeId).toBeNull();
+  });
+
+  it("round-trips the study plan and the exam a session came from, and reads bad values as none (D374)", () => {
+    const t: Task = { ...base, study: { kind: "plan", mode: "assignment", targetMin: 300, weight: 3, leadDays: 2, paused: true }, generatedFrom: "exam1" };
+    expect(taskToRow(t)).toMatchObject({ study: JSON.stringify(t.study), generated_from: "exam1" });
+    expect(parseTask(taskToRow(t))).toEqual(t);
+    expect(taskToRow(base)).toMatchObject({ study: null, generated_from: null });
+    expect(parseTask({ ...taskToRow(base), study: "{not json", generated_from: 7 })).toMatchObject({ study: { kind: "none" }, generatedFrom: null });
+    expect(parseTask({ ...taskToRow(base) })).toMatchObject({ study: { kind: "none" }, generatedFrom: null });
   });
 
   it("drops bad planning fields: a wait on itself, odd durations, a someday series", () => {

@@ -54,7 +54,7 @@ export function sampleWorkspace(today = todayLocal()): Workspace {
     schedule: { kind: "none" },
     deadline: null,
     durationMin: null,
-    waiting: null, assigneeId: null,
+    waiting: null, assigneeId: null, study: { kind: "none" }, generatedFrom: null,
     recurrence: null,
     recurrenceParentId: null,
     tags: [],

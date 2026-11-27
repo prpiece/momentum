@@ -170,7 +170,7 @@ describe("autoPlan", () => {
 function task(id: string, schedule: Schedule, p: Partial<Task> = {}): Task {
   return {
     id, title: id, description: "", listId: "inbox", parentId: null, sectionId: null, status: "open", priority: 0, schedule,
-    recurrence: null, deadline: null, durationMin: 60, waiting: null, assigneeId: null, recurrenceParentId: null, tags: [],
+    recurrence: null, deadline: null, durationMin: 60, waiting: null, assigneeId: null, study: { kind: "none" }, generatedFrom: null, recurrenceParentId: null, tags: [],
     checklist: [], reminders: [], sortOrder: 0, pinned: false, createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z", completedAt: null, deletedAt: null, ...p,
   };

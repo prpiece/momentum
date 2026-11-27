@@ -2,9 +2,10 @@ import { type Chrono, GB, casual } from "chrono-node/en";
 import { add as addDur, addDays, addMinutes, endOfMonth, startOfDay } from "date-fns";
 import { addDaysLocal, dateOrder, formatMinutes, relativeDayLabel, toLocalDate } from "./dates";
 import { bestName, nameKey } from "./fuzzy";
+import { STUDY_MODES, type Study, type StudyMode } from "./study";
 import type { LocalDate, Priority, Recurrence, Reminder, Schedule, Task, Waiting } from "./types";
 
-export type ChipKind = "date" | "priority" | "tag" | "list" | "repeat" | "deadline" | "duration" | "someday" | "waiting";
+export type ChipKind = "date" | "priority" | "tag" | "list" | "repeat" | "deadline" | "duration" | "someday" | "waiting" | "study";
 /** `value` is the normalised token (the tag name), for chips whose text is spoken words. */
 export type Chip = { kind: ChipKind; text: string; start: number; end: number; value?: string };
 
@@ -22,6 +23,8 @@ export type ParsedTask = {
   durationMin: number | null;
   /** `waiting @sam fri`: a person and the follow-up date. */
   waiting: Extract<Waiting, { kind: "person" }> | null;
+  /** `$exam` / `$assignment` (D374): the task gets a study plan. A duration token then means the hours to study, not the task's own length. */
+  study: StudyMode | null;
   chips: Chip[];
 };
 
@@ -240,8 +243,14 @@ function dateAt(text: string, from: number, now: Date): { date: LocalDate; end: 
 }
 
 /** Planning tokens (D267): deadline, duration, someday, waiting. Run before the other passes so `~2h` isn't a list. */
-function planningMatches(text: string, now: Date): Match[] {
+function planningMatches(text: string, now: Date, study: boolean): Match[] {
   const out: Match[] = [];
+  if (study)
+    for (const m of text.matchAll(new RegExp(String.raw`(^|\s)\$(${STUDY_MODES.join("|")})(?=\s|$|[,.;)\]])`, "gi"))) {
+      const mode = STUDY_MODES.find((x) => x === m[2].toLowerCase());
+      const start = (m.index ?? 0) + m[1].length;
+      if (mode) out.push({ kind: "study", value: mode, start, end: (m.index ?? 0) + m[0].length, apply: (p) => void (p.study = mode) });
+    }
   for (const m of text.matchAll(/(^|\s)by(?=\s)/gi)) {
     const start = (m.index ?? 0) + m[1].length;
     const d = dateAt(text, start + 2, now);
@@ -319,7 +328,7 @@ export type InputOrigin = "typed" | "spoken";
  * their keyword forms, matched against `listNames` for lists), repeat phrases ("every Mon and Wed",
  * "daily", "every 2 weeks") and any date/time chrono understands.
  */
-export function parseQuickAdd(input: string, now: Date, enabled = true, listNames: readonly string[] = [], origin: InputOrigin = "typed"): ParsedTask {
+export function parseQuickAdd(input: string, now: Date, enabled = true, listNames: readonly string[] = [], origin: InputOrigin = "typed", study = true): ParsedTask {
   const result: ParsedTask = {
     title: input.trim(),
     schedule: { kind: "none" },
@@ -330,12 +339,13 @@ export function parseQuickAdd(input: string, now: Date, enabled = true, listName
     deadline: null,
     durationMin: null,
     waiting: null,
+    study: null,
     chips: [],
   };
   if (!enabled) return result;
 
   const matches: Match[] = [];
-  for (const m of [...planningMatches(input, now), ...tokenMatches(input, listNames), ...endMatches(input, now), ...(origin === "spoken" ? keywordMatches(input, listNames) : []), ...repeatMatches(input, now)]) {
+  for (const m of [...planningMatches(input, now, study), ...tokenMatches(input, listNames), ...endMatches(input, now), ...(origin === "spoken" ? keywordMatches(input, listNames) : []), ...repeatMatches(input, now)]) {
     if (!matches.some((x) => overlaps(x, m))) matches.push(m);
   }
 
@@ -376,14 +386,14 @@ export function parseQuickAdd(input: string, now: Date, enabled = true, listName
   // repeats ("high priority, high priority", "#a #A") are still blanked out of the title.
   const seen = new Set<string>();
   for (const m of matches) {
-    const key = m.kind === "tag" ? `tag:${m.value?.toLowerCase()}` : m.kind === "priority" || m.kind === "list" || m.kind === "deadline" || m.kind === "duration" || m.kind === "waiting" ? m.kind : null;
+    const key = m.kind === "tag" ? `tag:${m.value?.toLowerCase()}` : m.kind === "priority" || m.kind === "list" || m.kind === "deadline" || m.kind === "duration" || m.kind === "waiting" || m.kind === "study" ? m.kind : null;
     if (key && seen.has(key)) continue;
     if (key) seen.add(key);
     m.apply(result);
     result.chips.push({ kind: m.kind, text: input.slice(m.start, m.end), start: m.start, end: m.end, ...(m.value ? { value: m.value } : {}) });
   }
   // A duration token sets the end of a timed task that has no `until` (`5pm 30m`).
-  if (result.schedule.kind === "timed" && !explicitEnd && result.durationMin)
+  if (result.schedule.kind === "timed" && !explicitEnd && result.durationMin && !result.study)
     result.schedule = { ...result.schedule, end: addMinutes(new Date(result.schedule.start), result.durationMin).toISOString() };
   // A repeat with no explicit date starts today; rrule then picks the first matching day.
   if (result.rule && result.schedule.kind === "none") result.schedule = { kind: "day", date: toLocalDate(now) };
@@ -416,6 +426,17 @@ export function withoutToken(text: string, chips: readonly Chip[], kind: "priori
 }
 
 /**
+ * Deadline, duration and study plan from a parsed entry. With a study token the date typed is the exam or due
+ * date (the Deadline, unless a `by` date was given) and the duration is the hours to study, not the task's own.
+ */
+function studyFields(p: ParsedTask, schedule: Schedule): { deadline?: LocalDate; durationMin?: number; study?: Study } {
+  if (!p.study) return { ...(p.deadline ? { deadline: p.deadline } : {}), ...(p.durationMin ? { durationMin: p.durationMin } : {}) };
+  const day = schedule.kind === "day" ? schedule.date : schedule.kind === "timed" ? toLocalDate(new Date(schedule.start)) : null;
+  const deadline = p.deadline ?? day;
+  return { ...(deadline ? { deadline } : {}), study: { kind: "plan", mode: p.study, targetMin: p.durationMin, weight: 2, leadDays: null, paused: false } };
+}
+
+/**
  * What a parsed entry sets on the new task once a view's context (column, quadrant, calendar slot, list)
  * has had its say (D220): the context supplies defaults, any token the user typed wins, tags merge.
  */
@@ -430,6 +451,7 @@ export function withDefaults(
   deadline?: LocalDate;
   durationMin?: number;
   waiting?: Waiting;
+  study?: Study;
 } {
   // A repeat's implied "today" is not a date the user typed, so it never beats the context's date.
   const typedDate = p.chips.some((c) => c.kind === "date" || c.kind === "someday");
@@ -440,8 +462,7 @@ export function withDefaults(
     ...(priority !== undefined ? { priority } : {}),
     tags: [...new Set([...(d.tags ?? []), ...p.tags])],
     recurrence: p.rule ? { rule: p.rule, exdates: [], tz: null } : null,
-    ...(p.deadline ? { deadline: p.deadline } : {}),
-    ...(p.durationMin ? { durationMin: p.durationMin } : {}),
+    ...studyFields(p, schedule),
     ...(p.waiting ? { waiting: p.waiting } : {}),
   };
 }
@@ -463,8 +484,7 @@ export function tokenPatch(
     ...(p.priority !== null ? { priority: p.priority } : {}),
     ...(p.tags.length ? { tags: [...new Set([...task.tags, ...resolve.tagIds(p.tags)])] } : {}),
     ...(listId ? { listId } : {}),
-    ...(p.deadline ? { deadline: p.deadline } : {}),
-    ...(p.durationMin ? { durationMin: p.durationMin } : {}),
+    ...studyFields(p, p.schedule),
     ...(p.waiting ? { waiting: p.waiting } : {}),
   };
 }
@@ -479,6 +499,7 @@ export function planningChipLabel(kind: ChipKind, p: ParsedTask, today: LocalDat
   if (kind === "deadline" && p.deadline) return `by ${relativeDayLabel(p.deadline, today)}`;
   if (kind === "duration" && p.durationMin) return formatMinutes(p.durationMin);
   if (kind === "someday") return "Someday";
+  if (kind === "study" && p.study) return p.study === "exam" ? "Exam" : "Assignment";
   if (kind === "waiting" && p.waiting) return `Waiting for ${p.waiting.who} · ${relativeDayLabel(p.waiting.followUp, today)}`;
   return null;
 }

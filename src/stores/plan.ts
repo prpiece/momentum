@@ -6,6 +6,7 @@
 import { create } from "zustand";
 import * as repo from "../db/repo";
 import { AUTO_PLAN_DEFAULTS, asPlanBlocks, autoPlan, currentBlocks, planInputs, splitKey, toRecords, type Plan, type PlanBlockRecord, type PlanWarning, type Unplaced } from "../domain/autoPlan";
+import { STUDY_GROUP } from "../domain/study";
 import type { Task } from "../domain/types";
 import { useData } from "./data";
 import { useSettings } from "./settings";
@@ -32,7 +33,7 @@ export async function replan(now = new Date().toISOString(), zone = Intl.DateTim
   const { tasks, events } = useData.getState();
   const previous = currentBlocks(Object.values(usePlan.getState().blocks));
   const sources = planInputs({ tasks: Object.values(tasks), events: Object.values(events), now, zone, horizonDays: settings.horizonDays, allDay: calendar.allDay });
-  const plan = autoPlan({ now, zone, settings, ...sources, previous: asPlanBlocks(previous), groupCaps: {} });
+  const plan = autoPlan({ now, zone, settings, ...sources, previous: asPlanBlocks(previous), groupCaps: { [STUDY_GROUP]: useSettings.getState().settings.study.dailyCapMin } });
   // Above every revision seen, and time-ordered, so two devices' replans rarely tie.
   const revision = Math.max(Date.parse(now), ...previous.map((b) => b.revision + 1));
   const records = toRecords(plan.blocks, (id) => !!tasks[id], revision);

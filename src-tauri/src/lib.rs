@@ -121,6 +121,12 @@ fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/0016_change_log.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 18,
+            description: "study mode: study plans and generated sessions",
+            sql: include_str!("../migrations/0018_study_mode.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
