@@ -52,9 +52,10 @@ function SignIn({ c }: { c: Colors }) {
     const { message, synced } = await verifyCode(email, token, () =>
       ask("Add this phone's data to your account?", "The data here belongs to another account. Add it to the account you're signing in to, or remove it from this phone (a backup is kept).", "Add it", "Remove it"),
     );
-    setBusy(false);
     toast(message);
-    void synced?.then(toast);
+    // The form stays until the first sync sets the account, so it stays busy too: a second tap would reuse a spent code.
+    if (synced) toast(await synced);
+    setBusy(false);
   };
   // The sixth digit signs in; no separate tap.
   const typeCode = (t: string) => {
@@ -88,7 +89,7 @@ function SignIn({ c }: { c: Colors }) {
         <>
           <Text style={[styles.small, { color: c.fg2 }]}>We sent a 6-digit code to {email.trim()}.</Text>
           <Field c={c} value={code} onChangeText={typeCode} placeholder="123456" keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" onSubmitEditing={() => canVerify && void verify(code)} />
-          <Button c={c} label={busy ? "Signing in…" : "Sign in"} onPress={() => verify(code)}disabled={!canVerify} busy={busy} />
+          <Button c={c} label={busy ? "Signing in…" : "Sign in"} onPress={() => verify(code)} disabled={!canVerify} busy={busy} />
           <Button c={c} label="Use another email" onPress={() => setSent(false)} secondary />
         </>
       )}

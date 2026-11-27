@@ -40,9 +40,10 @@ function SignIn() {
         "Add it",
       ),
     );
-    setBusy(false);
     toast(message);
-    void synced?.then(toast);
+    // The form stays until the first sync sets the account, so it stays busy too: a second tap would reuse a spent code.
+    if (synced) toast(await synced);
+    setBusy(false);
   };
 
   return (
