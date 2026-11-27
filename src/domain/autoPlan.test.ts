@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { AUTO_PLAN_DEFAULTS, autoPlan, planInputs, type AutoPlanSettings, type Busy, type Plan, type PlanInput, type PlanItem, type PlanWarning, type Unplaced } from "./autoPlan";
 import { fromWall, wallIn } from "./dates";
 import type { CalendarEvent, Schedule, Task } from "./types";

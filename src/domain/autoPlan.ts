@@ -1,4 +1,4 @@
-﻿import { addDaysLocal, fromWall, wallIn } from "./dates";
+import { addDaysLocal, fromWall, wallIn } from "./dates";
 import { occurrencesBetween } from "./recurrence";
 import { blockerOpen } from "./waiting";
 import type { CalendarEvent, Instant, LocalDate, Priority, Task } from "./types";
