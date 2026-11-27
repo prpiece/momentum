@@ -9,6 +9,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { handle, REPLY_DEADLINE_MS, type Env, type Opts } from "../functions/inbound/app";
 import { fromWall, parseClock, parseCommand, runChat, sendError, SERVER_PROBLEM, toWall } from "../functions/inbound/bot";
 import { bundle, OUT } from "../../scripts/bundle-inbound.mjs";
+import { parseActivity, type Row } from "../../src/db/rows";
 import { admin, replica, rpc, SECRET, send, uid, URL, user, type User } from "./helpers";
 
 const subtle = webcrypto.subtle;
@@ -339,6 +340,22 @@ describe("every command from every connection (D288)", () => {
     expect(t?.due_date).toBeTruthy();
     expect(await chat("update 1 hello")).toContain("Nothing to change");
     expect(await chat("update 1 ~Nowhere")).toContain("No list");
+  });
+
+  it("D371: a command writes its change-log entry, with the connection as source and each field's before and after", async () => {
+    await chat("add Rake leaves");
+    await chat("/search rake");
+    await chat("update 1 !high");
+    const id = String((await byTitle("Rake leaves"))?.id);
+    const { data } = await admin().from("sync_rows").select("data").eq("owner_id", u.id).eq("tbl", "task_activity").eq("data->>task_id", id);
+    const entries = (data ?? []).map((r) => parseActivity(r.data as Row)).sort((a, b) => String(a?.at).localeCompare(String(b?.at)));
+    expect(entries.map((e) => e?.kind)).toEqual(["created", "priority"]);
+    const [made, edit] = entries;
+    expect(made?.log?.source).toMatchObject({ kind: "connection", platform: "telegram" });
+    expect(made?.actorId).toBe(u.id);
+    expect(edit?.detail).toBe("High");
+    expect(edit?.log?.changes).toEqual([{ field: "priority", before: 0, after: 3 }]);
+    expect(edit?.log?.batchId).not.toBe(made?.log?.batchId); // one command, one batch
   });
 
   it("view shows one task's details and its full id", async () => {

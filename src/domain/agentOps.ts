@@ -5,6 +5,7 @@
  */
 import { durationMinutes, hhmm, isLocalDate, moveToDate, scheduleDate } from "./dates";
 import { describeRule, isValidRule } from "./recurrence";
+import { cleanReason } from "./changeHistory";
 import { PRIORITY_LABEL, type LocalDate, type Priority, type Reminder, type Schedule, type Tag, type Task, type TaskList } from "./types";
 
 export class AgentError extends Error {}
@@ -273,9 +274,21 @@ function patchFields(args: Args): TaskPatch {
   return p;
 }
 
+/** Ops that change tasks: they take an optional `reason` for the change log (D371), shown as the agent's own words. */
+const REASON_OPS: ReadonlySet<unknown> = new Set(["add", "update", "delete", "restore", "complete", "reopen"]);
+
+/** The agent's short reason for a write, or null. */
+export function reasonOf(op: unknown, raw: unknown): string | null {
+  if (!REASON_OPS.has(op) || typeof raw !== "object" || raw === null || !("reason" in raw)) return null;
+  if (raw.reason !== null && raw.reason !== undefined && typeof raw.reason !== "string") throw new AgentError("reason must be text.");
+  return cleanReason(raw.reason);
+}
+
 export function parseRequest(op: unknown, raw: unknown): AgentRequest {
   if (raw !== undefined && raw !== null && (typeof raw !== "object" || Array.isArray(raw))) throw new AgentError("args must be an object.");
-  const args = (raw ?? {}) as Args;
+  const all = (raw ?? {}) as Args;
+  const { reason: _reason, ...rest } = all;
+  const args = REASON_OPS.has(op) ? rest : all;
   switch (op) {
     case "list":
       only(args, ["view", "limit", "includeArchived"]);

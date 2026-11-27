@@ -6,7 +6,7 @@ import { failedWrites, isTauri, select, write } from "./client";
 import { BACKUP_FORMAT, BACKUP_TABLES, LATEST_SCHEMA, validateBackup, type BackupFile, type Restored } from "./backupFormat";
 import type { Row } from "./rows";
 import { parseIcs } from "../domain/ics";
-import { saveEvents, saveSubscription, saveWorkspace } from "./repo";
+import { logEntries, saveEvents, saveSubscription, saveWorkspace } from "./repo";
 import { hydrateSubscriptions } from "../stores/subscriptions";
 import { hydratePlan } from "../stores/plan";
 import { supabase } from "../lib/sync/supabase";
@@ -199,7 +199,7 @@ export async function restoreBackup(d: Restored, path: string): Promise<string> 
       await write(...[...BACKUP_TABLES, "reminder_log"].reverse().map((t): [string] => [`DELETE FROM ${t}`]));
       await Promise.all(d.subscriptions.map(saveSubscription));
       await saveWorkspace({ tasks: d.tasks, events: d.events, lists: d.lists, folders: d.folders, sections: d.sections, tags: d.tags });
-      await write(...d.activity.map((a): [string, unknown[]] => ["INSERT INTO task_activity (task_id, at, kind, detail) VALUES ($1, $2, $3, $4)", [a.taskId, a.at, a.kind, a.detail]]));
+      await logEntries(d.activity);
       await saveHabitData({ habits: d.habits, groups: d.groups, checkins: d.checkins });
       await saveSessions(d.sessions);
       // Saved at once: a debounced update() would fire after the hydrate below and write the defaults back over them (H9).

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { pushEntry, undoThrough, type UndoEntry, type UndoSource } from "../domain/popout";
-import { undoable, undoableStructure } from "./data";
+import { undoable, undoableStructure, withChangeSource, type ChangeContext } from "./data";
 import { toast } from "./toast";
 
 type Entry = UndoEntry & { revert: () => void };
@@ -12,12 +12,15 @@ export const setUndoHistory = (open: boolean) => useUndo.setState({ open });
 let nextId = 1;
 let source: UndoSource = "you";
 
-/** Label the changes made inside `fn` as coming from sync or an agent instead of the user. */
-export function withUndoSource<T>(s: UndoSource, fn: () => T): T {
+/**
+ * Label the changes made inside `fn` as coming from someone other than the user: the change log records the source,
+ * batch and reason (D371), and the undo history shows it as an agent's or sync's.
+ */
+export function withUndoSource<T>(ctx: ChangeContext, fn: () => T): T {
   const prev = source;
-  source = s;
+  source = ctx.source.kind === "you" ? "you" : ctx.source.kind === "agent" ? "agent" : "sync";
   try {
-    return fn();
+    return withChangeSource(ctx, fn);
   } finally {
     source = prev;
   }

@@ -6,16 +6,17 @@
 import type { PlanBlockRecord } from "../domain/autoPlan";
 import { isInstant, isLocalDate, isZone } from "../domain/dates";
 import { isValidRule } from "../domain/recurrence";
+import { cleanReason, parseChanges, parseSource } from "../domain/changeHistory";
 import { isRecord, oneOf } from "../domain/settings";
 import { parseWaiting } from "../domain/waiting";
 import {
   CAL_PROVIDERS,
   COUNTDOWN_MODES,
   LIST_LAYOUTS,
+  ACTIVITY_KINDS,
   PRIORITIES,
   TASK_STATUSES,
   type Activity,
-  type ActivityKind,
   type CalendarEvent,
   type ChecklistItem,
   type Folder,
@@ -198,21 +199,38 @@ export const parseTag = (r: Row): Tag | null =>
   typeof r.id === "string" && typeof r.name === "string" ? { id: r.id, name: r.name, color: optStr(r.color) } : null;
 export const tagToRow = (t: Tag): Row => ({ id: t.id, name: t.name, color: t.color });
 
-const ACTIVITY_KINDS: readonly ActivityKind[] = [
-  "created",
-  "completed",
-  "reopened",
-  "wont_do",
-  "moved",
-  "scheduled",
-  "priority",
-  "renamed",
-  "restored", // written by the server when an edit made after a delete brings the task back (D365)
-];
-export const parseActivity = (r: Row): Activity | null =>
-  (typeof r.id === "string" || typeof r.id === "number") && typeof r.task_id === "string" && isInstant(r.at) && oneOf(ACTIVITY_KINDS, r.kind)
-    ? { id: String(r.id), taskId: r.task_id, at: r.at, kind: r.kind, detail: str(r.detail) }
-    : null;
+/**
+ * A change-log entry (D371). The new fields are checked one by one: an entry written by an older app, or one whose
+ * source or changes don't parse, keeps its one-line text and has no `log` (read-only, no Undo).
+ */
+export function parseActivity(r: Row): Activity | null {
+  if (!((typeof r.id === "string" || typeof r.id === "number") && typeof r.task_id === "string" && isInstant(r.at) && oneOf(ACTIVITY_KINDS, r.kind))) return null;
+  const source = parseSource(r.source);
+  const changes = parseChanges(r.changes);
+  const batchId = optStr(r.batch_id);
+  return {
+    id: String(r.id),
+    taskId: r.task_id,
+    at: r.at,
+    kind: r.kind,
+    detail: str(r.detail),
+    actorId: optStr(r.actor_id),
+    log: source && changes && batchId ? { source, batchId, changes, reason: cleanReason(r.reason), undoneAt: isInstant(r.undone_at) ? r.undone_at : null } : null,
+  };
+}
+/** `actor_id` is the server's to set, so it isn't written. */
+export const activityToRow = (a: Activity): Row => ({
+  id: a.id,
+  task_id: a.taskId,
+  at: a.at,
+  kind: a.kind,
+  detail: a.detail,
+  source: a.log ? JSON.stringify(a.log.source) : null,
+  batch_id: a.log?.batchId ?? null,
+  changes: a.log ? JSON.stringify(a.log.changes) : null,
+  reason: a.log?.reason ?? null,
+  undone_at: a.log?.undoneAt ?? null,
+});
 
 export function parseEvent(r: Row): CalendarEvent | null {
   if (typeof r.id !== "string") return null;

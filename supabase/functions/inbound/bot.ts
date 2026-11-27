@@ -66,8 +66,10 @@ async function records(db: SupabaseClient, account: string, tbl: string, withDel
   }
 }
 
-async function write(db: SupabaseClient, account: string, tbl: string, id: string, fields: Record<string, unknown>) {
-  const { error } = await db.rpc("server_write", { p_account: account, p_tbl: tbl, p_id: id, p_fields: fields });
+/** With `change`, a task write also logs its change-log entry, diffed from the stored row in the same transaction (D371). */
+async function write(db: SupabaseClient, account: string, tbl: string, id: string, fields: Record<string, unknown>, change?: Change) {
+  const log = change ? { p_source: change.source, p_batch: change.batch } : {};
+  const { error } = await db.rpc("server_write", { p_account: account, p_tbl: tbl, p_id: id, p_fields: fields, ...log });
   if (error) throw error;
 }
 
@@ -143,7 +145,9 @@ export function parseCommand(text: string, plain = false): Parsed | null {
 type Item = { id: string; key: string | null };
 /** Where a connection's last numbered listing lives, for an hour. */
 type Listings = { load(): Promise<Item[] | null>; save(items: Item[]): Promise<void> };
-type Ctx = { db: SupabaseClient; link: Link; tz: string; dayEndHour: number; grant: Grant; via: "chat" | "webhook"; listings: Listings };
+/** Who the change log names for this command's task writes, and its batch (D371). */
+type Change = { source: core.ChangeSource; batch: string };
+type Ctx = { db: SupabaseClient; link: Link; tz: string; dayEndHour: number; grant: Grant; via: "chat" | "webhook"; listings: Listings; change: Change };
 
 /** The row's scopes, checked at this boundary (D370). A row from before the scopes column falls back to its permission. */
 const grantOf = (link: Link): Grant => ({ scopes: core.grantScopes(link.scopes, link.permission), confirmDelete: link.confirm_delete !== false });
@@ -233,12 +237,7 @@ async function target(c: Ctx, item: Item): Promise<{ task: Task; series: Task | 
 }
 
 async function save(c: Ctx, ...tasks: Task[]) {
-  for (const t of tasks) await write(c.db, c.link.account_id, "tasks", t.id, core.taskToRow(t));
-}
-
-async function log(c: Ctx, taskId: string, kind: string, detail = "") {
-  const id = crypto.randomUUID().replace(/-/g, "");
-  await write(c.db, c.link.account_id, "task_activity", id, { id, task_id: taskId, at: iso(), kind, detail, deleted_at: null });
+  for (const t of tasks) await write(c.db, c.link.account_id, "tasks", t.id, core.taskToRow(t), c.change);
 }
 
 function descendants(all: Task[], id: string, depth = 0): Task[] {
@@ -391,7 +390,6 @@ async function change(c: Ctx, cmd: "done" | "reopen" | "snooze" | "move" | "dead
     const refused = refusal(core.decide(c.grant, { op: "complete" }, { touches: 1 + kids.length, title: task.title }));
     if (refused) return refused;
     await save(c, ...extra, { ...task, status: "done", completedAt: at, updatedAt: at }, ...kids);
-    await log(c, task.id, "completed");
     // The listing's number now means the completed occurrence, so `reopen N` undoes it.
     if (series && p.items && p.index !== null) {
       p.items[p.index] = { id: task.id, key: null };
@@ -402,7 +400,6 @@ async function change(c: Ctx, cmd: "done" | "reopen" | "snooze" | "move" | "dead
   if (cmd === "reopen") {
     if (task.status !== "done") return `"${task.title}" is already open.`;
     await save(c, { ...task, status: "open", completedAt: null, updatedAt: at });
-    await log(c, task.id, "reopened");
     return `Reopened "${task.title}".`;
   }
   const lists = await listsOf(c);
@@ -411,7 +408,6 @@ async function change(c: Ctx, cmd: "done" | "reopen" | "snooze" | "move" | "dead
     if (!p.rest || !list) return p.rest ? `No list called "${p.rest}".` : "Move it where? e.g. move 2 Work";
     const kids = descendants(all, task.id).map((k) => ({ ...k, listId: list.id, sectionId: null, updatedAt: at }));
     await save(c, ...extra, { ...task, listId: list.id, sectionId: null, updatedAt: at }, ...kids);
-    await log(c, task.id, "moved", list.name);
     return `Moved "${task.title}" to ${list.name}.`;
   }
   const when = core.parseQuickAdd(p.rest, toWall(new Date(), c.tz), true, lists.map((l) => l.name));
@@ -435,7 +431,6 @@ async function change(c: Ctx, cmd: "done" | "reopen" | "snooze" | "move" | "dead
     const kids = list ? descendants(all, task.id).map((k) => ({ ...k, listId: list.id, sectionId: null, updatedAt: at })) : [];
     if (list) next = { ...next, listId: list.id, sectionId: null };
     await save(c, ...extra, next, ...kids);
-    await log(c, task.id, "edited", changes.join(", "));
     return `Updated "${task.title}": ${changes.join(", ")}.`;
   }
   if (when.schedule.kind === "none") return cmd === "snooze" ? "Snooze to when? e.g. snooze 2 tomorrow 9am" : "Which date? e.g. deadline 2 friday";
@@ -474,7 +469,7 @@ async function remove(c: Ctx, arg: string): Promise<string> {
     return `"${t.title}" has ${kids.length} subtask${kids.length === 1 ? "" : "s"}. To move them to the Trash too, send: delete ${m[1]} with subtasks`;
   }
   const at = iso();
-  for (const x of [...kids].reverse().concat(t)) await write(c.db, c.link.account_id, "tasks", x.id, { deleted_at: at, updated_at: at });
+  for (const x of [...kids].reverse().concat(t)) await write(c.db, c.link.account_id, "tasks", x.id, { deleted_at: at, updated_at: at }, c.change);
   const also = kids.length ? ` with ${kids.length} subtask${kids.length === 1 ? "" : "s"} (${kids.map((k) => `"${k.title}"`).join(", ")})` : "";
   return `Moved "${t.title}"${also} to the Trash. To undo: restore ${t.id}`;
 }
@@ -503,7 +498,7 @@ async function restore(c: Ctx, arg: string): Promise<string> {
   }
   const kids = descendants(all, t.id).filter((k) => k.deletedAt === t.deletedAt);
   const at = iso();
-  for (const x of [...parents, t, ...kids]) await write(c.db, c.link.account_id, "tasks", x.id, { deleted_at: null, updated_at: at });
+  for (const x of [...parents, t, ...kids]) await write(c.db, c.link.account_id, "tasks", x.id, { deleted_at: null, updated_at: at }, c.change);
   return `Restored "${t.title}"${parents.length ? ` and its parent "${parents.at(-1)!.title}"` : ""}.`;
 }
 
@@ -629,7 +624,10 @@ async function context(db: SupabaseClient, link: Link, via: Ctx["via"]): Promise
   const { data } = await db.from("profiles").select("time_zone").eq("id", link.account_id).maybeSingle();
   const [s] = await records(db, link.account_id, "settings");
   const listings = via === "chat" ? chatListings(db, link.id) : hookListings(db, link.account_id);
-  return { db, link, tz: validZone(data?.time_zone), dayEndHour: typeof s?.dayEndHour === "number" ? s.dayEndHour : 0, grant: grantOf(link), via, listings };
+  // One command is one batch in the change log, labelled with the connection (D371).
+  const source: core.ChangeSource = via === "webhook" ? { kind: "connection", linkId: "webhook", platform: "webhook" } : { kind: "connection", linkId: link.id, platform: link.source };
+  const change = { source, batch: crypto.randomUUID().replace(/-/g, "") };
+  return { db, link, tz: validZone(data?.time_zone), dayEndHour: typeof s?.dayEndHour === "number" ? s.dayEndHour : 0, grant: grantOf(link), via, listings, change };
 }
 
 /** Runs one command for a linked chat or the webhook, within the connection's scopes, read on every command (D370). */

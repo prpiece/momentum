@@ -1,6 +1,7 @@
 import type { AllDay, AutoPlanSettings } from "./autoPlan";
 import type { AccentId, QuadrantColor } from "./color";
 import type { GettingStarted } from "./features";
+import type { ChangeLog } from "./changeHistory";
 
 /** Local calendar date, `YYYY-MM-DD`. Never converted to an instant. */
 export type LocalDate = string;
@@ -152,8 +153,17 @@ export type Folder = { id: string; name: string; parentId: string | null; sortOr
 export type Section = { id: string; listId: string; name: string; sortOrder: number };
 export type Tag = { id: string; name: string; color: string | null };
 
-export type ActivityKind = "created" | "completed" | "reopened" | "wont_do" | "moved" | "scheduled" | "priority" | "renamed" | "restored";
-export type Activity = { id: string; taskId: string; at: Instant; kind: ActivityKind; detail: string };
+export const ACTIVITY_KINDS = [
+  "created", "completed", "reopened", "wont_do", "moved", "scheduled", "priority", "renamed",
+  "restored", // also written by the server when an edit made after a delete brings the task back (D365)
+  "deleted", "notes", "tags", "section", "edited", // D371
+] as const;
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+/**
+ * One entry of a task's change log (D371). `log` is null on entries from older apps: their one-line `detail` still
+ * shows, without Undo. `actorId` is the account the server stamped on the entry (the friend, on a share).
+ */
+export type Activity = { id: string; taskId: string; at: Instant; kind: ActivityKind; detail: string; actorId: string | null; log: ChangeLog | null };
 
 // ---------- Calendar ----------
 

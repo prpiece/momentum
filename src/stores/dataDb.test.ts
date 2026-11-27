@@ -2,8 +2,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { beforeEach, describe, expect, it } from "vitest";
 import { numberedParams, setDriver } from "../db/client";
-import { taskToRow } from "../db/rows";
-import { addList, addSection, addTask, deleteTasks, hydrate, purgeTasks, removeList, removeSection, replaceAll, updateTask, useData } from "./data";
+import { parseActivity, taskToRow, type Row } from "../db/rows";
+import { undoChange } from "./changeUndo";
+import { addList, addSection, addTask, deleteTasks, hydrate, purgeTasks, removeList, removeSection, replaceAll, updateTask, useData, withChangeSource } from "./data";
 
 // Real schema, real write chain: what the store does when the database says no, or reads while an edit is in flight.
 const DIR = "src-tauri/migrations";
@@ -160,5 +161,45 @@ describe("write failures and hydrate", () => {
     await hydrate(true);
     expect(Object.keys(useData.getState().tasks)).toEqual(["c"]);
     expect(useData.getState().tasks.c.parentId).toBeNull();
+  });
+});
+
+describe("change log (D371)", () => {
+  const entries = (taskId: string) =>
+    (db.prepare("SELECT * FROM task_activity WHERE task_id = ? ORDER BY rowid").all(taskId) as Row[]).map(parseActivity);
+
+  it("an agent's edit writes one entry with its source and fields; Undo restores the task and logs it as yours", async () => {
+    const t = addTask({ title: "Call mom" });
+    await settle();
+    const agent = { kind: "agent", grantId: "cli", name: "This computer's CLI", via: "local" } as const;
+    withChangeSource({ source: agent, batchId: "b1", reason: "typo" }, () => updateTask(t.id, { title: "Call dad" }));
+    await settle();
+    const [created, edit] = entries(t.id);
+    expect(created?.kind).toBe("created");
+    expect(created?.log?.source).toEqual({ kind: "you" });
+    expect(edit?.kind).toBe("renamed");
+    expect(edit?.log).toEqual({ source: agent, batchId: "b1", reason: "typo", undoneAt: null, changes: [{ field: "title", before: "Call mom", after: "Call dad" }] });
+    expect(entries(t.id)).toHaveLength(2);
+    if (!edit) throw new Error("no entry");
+
+    expect(await undoChange(edit.id)).toEqual({ kind: "ok", fields: { title: "Call mom" } });
+    await settle();
+    expect(useData.getState().tasks[t.id].title).toBe("Call mom");
+    const after = entries(t.id);
+    expect(after).toHaveLength(3);
+    expect(after[1]?.log?.undoneAt).not.toBeNull();
+    expect(after[2]?.log).toMatchObject({ source: { kind: "you" }, reason: `undo of ${edit.id}`, changes: [{ field: "title", before: "Call dad", after: "Call mom" }] });
+    expect(await undoChange(edit.id)).toEqual({ kind: "noop" }); // a double click does nothing
+  });
+
+  it("undoing a delete brings the task back with the subtasks deleted with it", async () => {
+    const p = addTask({ title: "parent" });
+    const c = addTask({ title: "child", parentId: p.id });
+    deleteTasks([p.id]);
+    await settle();
+    const del = entries(p.id).find((e) => e?.kind === "deleted");
+    if (!del) throw new Error("no delete entry");
+    expect(await undoChange(del.id)).toEqual({ kind: "restore", taskIds: [p.id, c.id] });
+    expect(useData.getState().tasks[c.id].deletedAt).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AgentError, agentTask, applyPlanned, parseRequest } from "./agentOps";
+import { AgentError, agentTask, applyPlanned, parseRequest, reasonOf } from "./agentOps";
 import { timed } from "./dates";
 import type { Task } from "./types";
 
@@ -106,5 +106,17 @@ describe("contradictory date and time", () => {
     expect(() => parseRequest("update", { id: "abcd", date: "someday", time: "09:00" })).toThrow(/time needs a day/);
     expect(() => parseRequest("update", { id: "abcd", date: "2026-11-02", time: "09:00" })).not.toThrow();
     expect(() => parseRequest("update", { id: "abcd", time: "09:00" })).not.toThrow();
+  });
+});
+
+describe("reason (D371)", () => {
+  it("writes take an optional short reason; reads refuse it", () => {
+    expect(parseRequest("update", { id: "abcd", title: "x", reason: "typo" })).toMatchObject({ op: "update", patch: { title: "x" } });
+    expect(reasonOf("delete", { id: "abcd", reason: "  done\nalready " })).toBe("done already");
+    expect(reasonOf("update", { id: "abcd" })).toBeNull();
+    expect(reasonOf("list", { reason: "x" })).toBeNull();
+    expect(() => parseRequest("list", { reason: "x" })).toThrow(AgentError);
+    expect(() => reasonOf("add", { text: "x", reason: 3 })).toThrow(AgentError);
+    expect(reasonOf("add", { text: "x", reason: "y".repeat(500) })).toHaveLength(200);
   });
 });

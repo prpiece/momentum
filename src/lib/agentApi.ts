@@ -3,7 +3,9 @@
  * authenticated request as an `agent:request` event; this runs it through the same store actions as the
  * UI (never SQL) and answers with `agent_reply`. Main window only: it is the one writer (D33).
  */
-import { AgentError, agentTask, applyPlanned, parseRequest, type AgentRequest, type AgentTask, type TaskPatch } from "../domain/agentOps";
+import { AgentError, agentTask, applyPlanned, parseRequest, reasonOf, type AgentRequest, type AgentTask, type TaskPatch } from "../domain/agentOps";
+import type { ChangeSource } from "../domain/changeHistory";
+import { withUndoSource } from "../stores/undo";
 import { decide, gate, THIS_COMPUTER_CLI, toolOps, type AgentGrant, type Impact } from "../domain/agentPermissions";
 import { addDaysLocal, atLocalTime, daysBetween, durationMinutes, hhmm, scheduleDate, timed, todayLocal, toLocalDate } from "../domain/dates";
 import { attachmentRefs, imageType, isAttachmentName } from "../domain/attachments";
@@ -475,6 +477,12 @@ export function runAgentRequest(op: unknown, args: unknown, grant: AgentGrant = 
   if (g.wouldAsk) console.info(`[agent] would ask before: ${g.wouldAsk}`); // approvals off: runs as today (D287)
   // The store silently drops writes to view-only lists, so refuse them here instead of reporting a success that changed nothing.
   if (targetLists(r).some((id) => id && !mayEdit(id))) throw new AgentError("This list is shared with you as view-only.");
+  // Every task this call changes is logged as this agent's, in one batch, with its reason (D371).
+  const source: ChangeSource = { kind: "agent", grantId: grant.id, name: grant.name, via: grant.kind === "local" ? "local" : "remote" };
+  return withUndoSource({ source, batchId: uid(), reason: reasonOf(op, args) }, () => dispatch(r, grant));
+}
+
+function dispatch(r: AgentRequest, grant: AgentGrant): unknown {
   switch (r.op) {
     case "list": return list(r.view, r.limit, r.includeArchived);
     case "search": return search(r.text, r.limit, r.status, r.includeArchived);

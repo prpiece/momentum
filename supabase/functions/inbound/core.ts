@@ -13,3 +13,4 @@ export { INBOX_ID } from "../../../src/domain/types";
 export { CHAT_COMMAND_SCOPE, decide, denyMessage, gate, grantScopes, missingScope } from "../../../src/domain/agentPermissions";
 export type { AgentScope, Decision } from "../../../src/domain/agentPermissions";
 export type { Task, TaskList, Schedule, LocalDate } from "../../../src/domain/types";
+export type { ChangeSource } from "../../../src/domain/changeHistory";

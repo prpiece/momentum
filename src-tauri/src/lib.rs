@@ -115,6 +115,12 @@ fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/0015_plan_blocks.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 16,
+            description: "task activity becomes the change log",
+            sql: include_str!("../migrations/0016_change_log.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

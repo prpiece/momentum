@@ -659,6 +659,11 @@ const ACTIVITY_TEXT: Record<Activity["kind"], string> = {
   priority: "Priority set to",
   renamed: "Renamed to",
   restored: "Restored:",
+  deleted: "Moved to the Trash",
+  notes: "Notes edited",
+  tags: "Tags changed",
+  section: "Section changed",
+  edited: "Edited",
 };
 
 function ActivityLog({ task }: { task: Task }) {
