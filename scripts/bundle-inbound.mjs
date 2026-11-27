@@ -1,11 +1,11 @@
 // Bundles the shared domain code for the Edge Functions (Deno can't load the app's extensionless
-// imports): `inbound` (D304) and `calendar` (D345). Run after changing src/domain or src/db/rows.ts;
+// imports): `inbound` (D304), `calendar` (D345) and `mcp` (D372). Run after changing src/domain or src/db/rows.ts;
 // inbound.test.ts and calendarBundle.test.ts check the bundles are current and only contain pure code.
 import { rolldown } from "rolldown";
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-export const FUNCTIONS = ["inbound", "calendar"];
+export const FUNCTIONS = ["inbound", "calendar", "mcp"];
 export const outOf = (fn) => `supabase/functions/${fn}/core.bundle.js`;
 export const OUT = outOf("inbound");
 

@@ -162,6 +162,24 @@ export function groupEntries(entries: readonly Activity[], gapMs = GROUP_GAP_MS)
 /** Who made a task: its created entry's source. Tasks from before the log (no such entry) count as the user's. */
 export const originOf = (entries: readonly Activity[]): ChangeSource => entries.find((e) => e.kind === "created" && e.log)?.log?.source ?? { kind: "you" };
 
+/** Sources whose text someone other than the user wrote (spec remote-mcp): a friend, a chat or webhook, a Sent task. */
+const OUTSIDE: ReadonlySet<ChangeSource["kind"]> = new Set(["friend", "connection", "inbound"]);
+/** When every write path started recording a created entry's source (D371). */
+export const LOG_SINCE = "2026-11-27T00:00:00.000Z";
+
+/**
+ * Whether an agent should read a task as the user's ("you") or someone else's ("outside"), from its created entries.
+ * Made by another account (a shared list's member) or from an outside source: outside. No created entry: the user's
+ * if the task predates the log or its entry may have been pruned (KEEP_DAYS), otherwise outside.
+ * ponytail: the KEEP_ENTRIES cap can prune a recent entry too, and that task then reads outside (the safe side).
+ */
+export function originLabel(entries: readonly Activity[], createdAt: Instant, me: string | null, now = new Date()): "you" | "outside" {
+  const made = entries.find((e) => e.kind === "created");
+  if (!made) return createdAt >= LOG_SINCE && Date.parse(createdAt) > now.getTime() - KEEP_DAYS * 86_400_000 ? "outside" : "you";
+  if (made.actorId && me && made.actorId !== me) return "outside";
+  return OUTSIDE.has(originOf([made]).kind) ? "outside" : "you";
+}
+
 /** Ids to drop: older than `days`, then the oldest past `max`. */
 export function expiredEntries(entries: readonly { id: string; at: Instant }[], now: Date, days = KEEP_DAYS, max = KEEP_ENTRIES): string[] {
   const cutoff = new Date(now.getTime() - days * 86_400_000).toISOString();

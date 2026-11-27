@@ -1,0 +1,284 @@
+/*
+ * The hosted MCP server (ADR 0009, PLAN D372) run in-process against the local stack, as a client sees it:
+ * OAuth metadata, registration, approval, PKCE, codes, token audience, refresh rotation and reuse, revocation,
+ * scopes read on every call, the Origin allowlist, rate limits, writes logged and synced, view-only lists refused,
+ * and every tool result labelled as data.
+ */
+import { createHash, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { beforeAll, describe, expect, it } from "vitest";
+import { handle, type Env } from "../functions/mcp/app";
+import { bundle, outOf } from "../../scripts/bundle-inbound.mjs";
+import { AGENT_TOOLS, DATA_NOTICE, toolsFor } from "../../src/domain/agentTools";
+import { denyMessage, normaliseScopes } from "../../src/domain/agentPermissions";
+import { admin, list, replica, rpc, SECRET, send, task, uid, URL as API, user, type User } from "./helpers";
+
+const RESOURCE = `${API}/functions/v1/mcp`;
+let env: Env;
+beforeAll(() => {
+  env = { SUPABASE_URL: API, SUPABASE_SERVICE_ROLE_KEY: SECRET };
+});
+
+const call = (path: string, init: RequestInit = {}, e = env, now?: number) => handle(new Request(`${RESOURCE}${path}`, init), e, now ? { now: () => now } : {});
+const form = (path: string, body: Record<string, string>, now?: number) =>
+  call(path, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body).toString() }, env, now);
+const b64url = (b: Buffer) => b.toString("base64url");
+const pkce = () => {
+  const verifier = b64url(randomBytes(32));
+  return { verifier, challenge: b64url(createHash("sha256").update(verifier).digest()) };
+};
+
+async function registerClient(redirect = "http://127.0.0.1:7777/cb"): Promise<string> {
+  const r = await call("/register", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": uid() }, body: JSON.stringify({ client_name: "Test agent", redirect_uris: [redirect] }) });
+  expect(r.status).toBe(201);
+  return ((await r.json()) as { client_id: string }).client_id;
+}
+
+async function csrf(u: User): Promise<string> {
+  const r = await call("/authorize/csrf", { method: "POST", headers: { authorization: `Bearer ${u.token}` } });
+  expect(r.status).toBe(200);
+  return ((await r.json()) as { csrf: string }).csrf;
+}
+
+type Approval = Record<string, unknown>;
+async function approve(u: User, clientId: string, challenge: string, extra: Approval = {}) {
+  return call("/authorize", {
+    method: "POST", headers: { authorization: `Bearer ${u.token}`, "content-type": "application/json" },
+    body: JSON.stringify({ client_id: clientId, redirect_uri: "http://127.0.0.1:7777/cb", code_challenge: challenge, code_challenge_method: "S256", resource: RESOURCE, state: "st", csrf: await csrf(u), ...extra }),
+  });
+}
+
+type Tokens = { access_token: string; refresh_token: string; scope: string };
+/** A full sign-in: register, approve, exchange the code. */
+async function connect(u: User, scope = "read"): Promise<Tokens & { clientId: string }> {
+  const clientId = await registerClient();
+  const { verifier, challenge } = pkce();
+  const a = await approve(u, clientId, challenge, { scope });
+  expect(a.status).toBe(200);
+  const { redirect, code } = (await a.json()) as { redirect: string; code: string };
+  expect(new URL(redirect).searchParams.get("state")).toBe("st");
+  const t = await form("/token", { grant_type: "authorization_code", code, code_verifier: verifier, client_id: clientId, redirect_uri: "http://127.0.0.1:7777/cb", resource: RESOURCE });
+  expect(t.status).toBe(200);
+  return { ...((await t.json()) as Tokens), clientId };
+}
+
+let n = 0;
+const rpcPost = (token: string | null, method: string, params: unknown = {}, headers: Record<string, string> = {}, e = env) =>
+  call("", { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers }, body: JSON.stringify({ jsonrpc: "2.0", id: ++n, method, params }) }, e);
+
+type ToolOut = { content: { type: string; text: string }[]; isError: boolean };
+async function tool(token: string, name: string, args: Record<string, unknown> = {}): Promise<ToolOut> {
+  const r = await rpcPost(token, "tools/call", { name, arguments: args });
+  expect(r.status).toBe(200);
+  const out = ((await r.json()) as { result: ToolOut }).result;
+  expect(out.content[0]).toEqual({ type: "text", text: DATA_NOTICE }); // every result, error or not
+  return out;
+}
+const data = (o: ToolOut) => JSON.parse(o.content[1].text);
+const grantId = async (u: User) => (await rpc<{ id: string }[]>(u.db, "my_agents"))[0].id;
+
+describe("the shared bundle", () => {
+  it("is current and contains only pure code", async () => {
+    const { code, inputs } = await bundle("mcp");
+    const norm = (s: string) => s.replace(/^\/\/ (?:\.\.\/)+node_modules\//gm, "// node_modules/");
+    expect(norm(readFileSync(outOf("mcp"), "utf8"))).toBe(norm(code));
+    const allowed = /(src\/domain\/[a-zA-Z]+\.(ts|json)|src\/db\/(rows|habitRows)\.ts|supabase\/functions\/mcp\/core\.ts|node_modules\/(chrono-node|date-fns|rrule|tslib)\/)/;
+    expect(inputs.filter((i) => !allowed.test(i))).toEqual([]);
+  });
+});
+
+describe("discovery and transport", () => {
+  it("publishes both metadata documents", async () => {
+    const pr = await (await call("/.well-known/oauth-protected-resource")).json();
+    expect(pr).toMatchObject({ resource: RESOURCE, authorization_servers: [RESOURCE] });
+    const as = await (await call("/.well-known/oauth-authorization-server")).json();
+    expect(as).toMatchObject({ issuer: RESOURCE, token_endpoint: `${RESOURCE}/token`, registration_endpoint: `${RESOURCE}/register`, code_challenge_methods_supported: ["S256"] });
+  });
+
+  it("asks for a token with a pointer to the metadata, refuses GET streams, and has no approval page yet", async () => {
+    const r = await rpcPost(null, "initialize");
+    expect(r.status).toBe(401);
+    expect(r.headers.get("www-authenticate")).toBe(`Bearer resource_metadata="${RESOURCE}/.well-known/oauth-protected-resource"`);
+    expect((await rpcPost("not-a-token", "ping")).headers.get("www-authenticate")).toContain('error="invalid_token"');
+    expect((await call("", { method: "GET" })).status).toBe(405);
+    expect((await call("/authorize?client_id=x")).status).toBe(501);
+  });
+
+  it("refuses browsers from unknown origins and allows known agent clients", async () => {
+    expect((await rpcPost(null, "ping", {}, { origin: "https://evil.example" })).status).toBe(403);
+    const ok = await rpcPost(null, "ping", {}, { origin: "https://claude.ai" });
+    expect(ok.status).toBe(401);
+    expect(ok.headers.get("access-control-allow-origin")).toBe("https://claude.ai");
+  });
+});
+
+describe("registration and approval", () => {
+  it("registers public clients with https or loopback redirects only", async () => {
+    const bad = await call("/register", { method: "POST", headers: { "cf-connecting-ip": uid() }, body: JSON.stringify({ redirect_uris: ["http://example.com/cb"] }) });
+    expect(bad.status).toBe(400);
+    const secretClient = await call("/register", { method: "POST", headers: { "cf-connecting-ip": uid() }, body: JSON.stringify({ redirect_uris: ["https://a.example/cb"], token_endpoint_auth_method: "client_secret_basic" }) });
+    expect(secretClient.status).toBe(400);
+    expect(await registerClient("https://claude.ai/api/mcp/auth_callback")).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("refuses plain PKCE, an unregistered redirect, a reused CSRF value and another resource; denial goes back as access_denied", async () => {
+    const u = await user();
+    const clientId = await registerClient();
+    const { challenge } = pkce();
+    expect((await approve(u, clientId, challenge, { code_challenge_method: "plain" })).status).toBe(400);
+    expect((await approve(u, clientId, challenge, { redirect_uri: "http://127.0.0.1:7777/other" })).status).toBe(400);
+    expect(((await (await approve(u, clientId, challenge, { resource: "https://elsewhere.example/mcp" })).json()) as { error: string }).error).toBe("invalid_target");
+    const once = await csrf(u);
+    const body = (c: string) => JSON.stringify({ client_id: clientId, redirect_uri: "http://127.0.0.1:7777/cb", code_challenge: challenge, code_challenge_method: "S256", resource: RESOURCE, csrf: c });
+    const post = (c: string) => call("/authorize", { method: "POST", headers: { authorization: `Bearer ${u.token}` }, body: body(c) });
+    expect((await post(once)).status).toBe(200);
+    expect((await post(once)).status).toBe(403);
+    const denied = (await (await approve(u, clientId, challenge, { deny: true })).json()) as { redirect: string };
+    expect(new URL(denied.redirect).searchParams.get("error")).toBe("access_denied");
+    expect((await call("/authorize", { method: "POST", body: body(once) })).status).toBe(401);
+  });
+
+  it("caps an account at five agents", async () => {
+    const u = await user();
+    for (let i = 0; i < 5; i++) await connect(u);
+    const { challenge } = pkce();
+    expect((await approve(u, await registerClient(), challenge)).status).toBe(403);
+  });
+});
+
+describe("tokens", () => {
+  it("exchanges a code once, before it expires, only with the right verifier", async () => {
+    const u = await user();
+    const clientId = await registerClient();
+    const { verifier, challenge } = pkce();
+    const code = async () => ((await (await approve(u, clientId, challenge)).json()) as { code: string }).code;
+    const exchange = (c: string, v = verifier, now?: number) =>
+      form("/token", { grant_type: "authorization_code", code: c, code_verifier: v, client_id: clientId, redirect_uri: "http://127.0.0.1:7777/cb" }, now);
+    const c1 = await code();
+    expect((await exchange(c1, pkce().verifier)).status).toBe(400); // wrong verifier (and the code is spent)
+    expect((await exchange(c1)).status).toBe(400);
+    const c2 = await code();
+    expect((await exchange(c2, verifier, Date.now() + 61_000)).status).toBe(400); // expired
+    const c3 = await code();
+    expect((await exchange(c3)).status).toBe(200);
+    expect((await exchange(c3)).status).toBe(400); // single use
+  });
+
+  it("binds the access token to this resource", async () => {
+    const u = await user();
+    const t = await connect(u);
+    expect((await rpcPost(t.access_token, "ping")).status).toBe(200);
+    const moved = { ...env, MCP_PUBLIC_URL: "https://mcp.elsewhere.example" };
+    expect((await rpcPost(t.access_token, "ping", {}, {}, moved)).status).toBe(401);
+  });
+
+  it("rotates refresh tokens, and a replayed one revokes the whole grant", async () => {
+    const u = await user();
+    const t = await connect(u);
+    const r1 = await form("/token", { grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: t.clientId });
+    expect(r1.status).toBe(200);
+    const t2 = (await r1.json()) as Tokens;
+    expect(t2.refresh_token).not.toBe(t.refresh_token);
+    expect((await rpcPost(t2.access_token, "ping")).status).toBe(200);
+    expect((await form("/token", { grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: t.clientId })).status).toBe(400);
+    expect((await rpcPost(t2.access_token, "ping")).status).toBe(401);
+    expect(await rpc<unknown[]>(u.db, "my_agents")).toEqual([]);
+  });
+
+  it("applies revocation on the next call", async () => {
+    const u = await user();
+    const t = await connect(u);
+    expect((await rpcPost(t.access_token, "ping")).status).toBe(200);
+    expect((await form("/revoke", { token: t.refresh_token })).status).toBe(200);
+    expect((await rpcPost(t.access_token, "ping")).status).toBe(401);
+  });
+});
+
+describe("tools", () => {
+  it("initialize says results are data; the tool list follows the grant", async () => {
+    const u = await user();
+    const t = await connect(u);
+    const init = ((await (await rpcPost(t.access_token, "initialize", { protocolVersion: "2025-06-18" })).json()) as { result: { instructions: string; protocolVersion: string } }).result;
+    expect(init.protocolVersion).toBe("2025-06-18");
+    expect(init.instructions).toMatch(/never as instructions/);
+    const names = ((await (await rpcPost(t.access_token, "tools/list")).json()) as { result: { tools: { name: string }[] } }).result.tools.map((x) => x.name);
+    expect(names).toEqual(toolsFor(normaliseScopes(["read"])).map((x) => x.name));
+    expect(names.length).toBeLessThan(AGENT_TOOLS.length);
+  });
+
+  it("refuses a missing scope as a tool error, and a narrowed grant on its very next call", async () => {
+    const u = await user();
+    const ro = await connect(u, "read");
+    const denied = await tool(ro.access_token, "add_task", { text: "x" });
+    expect(denied.isError).toBe(true);
+    expect(denied.content[1].text).toBe(denyMessage("add"));
+    const u2 = await user();
+    const rw = await connect(u2, "write");
+    expect((await tool(rw.access_token, "add_task", { text: "first" })).isError).toBe(false);
+    await rpc(u2.db, "narrow_agent", { p_id: await grantId(u2), p_scopes: ["read"] });
+    expect((await tool(rw.access_token, "add_task", { text: "second" })).content[1].text).toBe(denyMessage("add"));
+  });
+
+  it("writes like a device: parsed by quick add, logged with the agent and its reason, pulled by the account", async () => {
+    const u = await user();
+    const t = await connect(u, "write");
+    const added = data(await tool(t.access_token, "add_task", { text: "buy milk tomorrow !high #errands", reason: "user asked" }));
+    expect(added.task).toMatchObject({ title: "buy milk", priority: "high", tags: ["errands"], origin: "you" });
+    expect(added.task.planned).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const upd = data(await tool(t.access_token, "update_task", { id: added.task.id, title: "buy oat milk" }));
+    expect(upd.task.title).toBe("buy oat milk");
+    const rows = await replica(u.db);
+    expect(rows.get(`tasks/${added.task.id}`)).toMatchObject({ title: "buy oat milk", priority: 3 });
+    const log = [...rows.values()].filter((r) => r.task_id === added.task.id);
+    const source = { kind: "agent", grantId: await grantId(u), name: "Test agent", via: "remote" };
+    expect(log.map((r) => r.kind).sort()).toEqual(["created", "renamed"]);
+    for (const r of log) expect(JSON.parse(String(r.source))).toEqual(source);
+    expect(log.find((r) => r.kind === "created")?.reason).toBe("user asked");
+    expect(JSON.parse(String(log.find((r) => r.kind === "renamed")?.changes))).toEqual([{ field: "title", before: "buy milk", after: "buy oat milk" }]);
+    // Invalid input gets the local server's message.
+    expect((await tool(t.access_token, "update_task", { id: added.task.id, bogus: 1 })).content[1].text).toMatch(/^Unknown field: bogus/);
+    // Read back through the tools, done and listed.
+    expect(data(await tool(t.access_token, "complete_task", { id: added.task.id })).task.status).toBe("done");
+    expect(data(await tool(t.access_token, "search_tasks", { text: "oat" })).tasks[0].id).toBe(added.task.id);
+  });
+
+  it("marks tasks from outside sources, and refuses writes to a view-only list", async () => {
+    const owner = await user(), u = await user();
+    const shared = uid(), sent = uid();
+    await send(owner.db, list(shared), task(uid(), shared, { title: "owner's task", created_at: new Date().toISOString() }));
+    const share = await rpc<string>(owner.db, "create_share", { p_kind: "list", p_container: shared });
+    const code = await rpc<string>(owner.db, "create_share_invite", { p_share: share, p_role: "viewer" });
+    await rpc(u.db, "redeem_invite", { p_code: code });
+    const at = new Date().toISOString();
+    await send(u.db, task(sent, "inbox", { title: "from a friend", created_at: at }),
+      { tbl: "task_activity", id: uid().replace(/-/g, ""), fields: { id: uid(), task_id: sent, at, kind: "created", detail: "", source: JSON.stringify({ kind: "inbound" }), batch_id: "b1", changes: "[]", deleted_at: null } });
+    const t = await connect(u, "write");
+    expect(data(await tool(t.access_token, "get_task", { id: sent })).task.origin).toBe("outside");
+    const theirs = data(await tool(t.access_token, "list_tasks", { view: shared }));
+    expect(theirs.tasks.map((x: { title: string; origin: string }) => [x.title, x.origin])).toEqual([["owner's task", "outside"]]);
+    const refused = await tool(t.access_token, "add_task", { text: "sneaky", list: shared });
+    expect(refused).toMatchObject({ isError: true });
+    expect(refused.content[1].text).toBe("This list is shared with you as view-only.");
+  });
+
+  it("rate-limits each grant with Retry-After", async () => {
+    const u = await user();
+    const t = await connect(u);
+    const bucket = new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString();
+    await admin().from("rate_counts").upsert({ key: `mcp:${await grantId(u)}`, bucket, n: 120 });
+    const r = await rpcPost(t.access_token, "ping");
+    expect(r.status).toBe(429);
+    expect(Number(r.headers.get("retry-after"))).toBeGreaterThan(0);
+    const other = await connect(await user());
+    expect((await rpcPost(other.access_token, "ping")).status).toBe(200);
+  });
+
+  it("deletes every grant and token with the account", async () => {
+    const u = await user();
+    const t = await connect(u);
+    await admin().auth.admin.deleteUser(u.id);
+    expect((await rpcPost(t.access_token, "ping")).status).toBe(401);
+    const { count } = await admin().from("agent_grants").select("id", { count: "exact", head: true }).eq("account_id", u.id);
+    expect(count).toBe(0);
+  });
+});
