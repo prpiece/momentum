@@ -9,6 +9,7 @@ import { ToolbarActions } from "../../components/ui/Toolbar";
 import { MenuItem, MenuLabel, MenuSeparator, Popover, useMenu } from "../../components/ui/Popover";
 import { formatMinutes, todayLocal } from "../../domain/dates";
 import type { GroupBy, ListLayout, SortBy } from "../../domain/types";
+import { useSync } from "../../lib/sync/engine";
 import { isEmptyFilter, matchesFilter, parseFilter } from "../../domain/filter";
 import { doneWindowDays, hiddenAsOld, plannedMinutes, toVM } from "../../domain/taskViews";
 import { updateList, useData } from "../../stores/data";
@@ -83,7 +84,7 @@ export function TaskView({ spec }: { spec: TaskViewSpec }) {
 
   const source = spec.list ? derived.vms : derived.active;
   const vms = useMemo(
-    () => source.filter((v) => (showDone || v.task.status === "open") && !hiddenAsOld(v.task, today, hideAfter) && spec.filter(v, today) && (isEmptyFilter(adhoc) || matchesFilter(v, adhoc, { today, lists, tags }))),
+    () => source.filter((v) => (showDone || v.task.status === "open") && !hiddenAsOld(v.task, today, hideAfter) && spec.filter(v, today) && (isEmptyFilter(adhoc) || matchesFilter(v, adhoc, { today, lists, tags, me: useSync.getState().account }))),
     [source, spec, today, adhoc, lists, tags, showDone, hideAfter],
   );
   const openCount = vms.filter((v) => v.task.status === "open").length;

@@ -248,7 +248,7 @@ export function addTask(input: NewTask, position: "top" | "bottom" = "top"): Tas
     schedule: { kind: "none" },
     deadline: null,
     durationMin: null,
-    waiting: null,
+    waiting: null, assigneeId: null,
     recurrence: null,
     recurrenceParentId: null,
     // A subtask starts with its parent's tags (D267); later edits don't flow down.

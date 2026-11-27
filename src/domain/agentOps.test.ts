@@ -5,7 +5,7 @@ import type { Task } from "./types";
 
 const base: Task = {
   id: "t1", title: "Call mom", description: "about Sunday", listId: "inbox", parentId: null, sectionId: null, status: "open", priority: 3,
-  schedule: { kind: "day", date: "2026-10-30" }, deadline: "2026-11-02", durationMin: 15, waiting: null, recurrence: null, recurrenceParentId: null,
+  schedule: { kind: "day", date: "2026-10-30" }, deadline: "2026-11-02", durationMin: 15, waiting: null, assigneeId: null, recurrence: null, recurrenceParentId: null,
   tags: ["g1", "gone"], checklist: [], reminders: [], sortOrder: 1, pinned: false, createdAt: "2026-10-25T10:00:00.000Z", updatedAt: "2026-10-25T10:00:00.000Z", completedAt: null, deletedAt: null,
 };
 
@@ -15,7 +15,7 @@ describe("agentTask", () => {
     const tags = { g1: { id: "g1", name: "family", color: null } };
     expect(agentTask(base, base.schedule, { lists, tags, subtasks: 2 })).toEqual({
       id: "t1", title: "Call mom", notes: "about Sunday", list: "Inbox", status: "open", priority: "high", planned: "2026-10-30", start: null,
-      deadline: "2026-11-02", durationMin: 15, tags: ["family"], subtasks: 2, parentId: null, repeats: null, isOccurrence: false, seriesId: null, archived: false,
+      deadline: "2026-11-02", durationMin: 15, tags: ["family"], subtasks: 2, parentId: null, repeats: null, isOccurrence: false, seriesId: null, assignee: null, archived: false,
     });
     expect(agentTask({ ...base, recurrence: { rule: "FREQ=WEEKLY", exdates: [], tz: null } }, base.schedule, { lists, tags, subtasks: 0 }).repeats).toBe("Every week");
   });

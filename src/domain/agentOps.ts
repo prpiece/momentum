@@ -32,11 +32,13 @@ export type AgentTask = {
   isOccurrence: boolean;
   /** The id of the series this belongs to: its own id for the series, the parent series for a detached occurrence. */
   seriesId: string | null;
+  /** Handle of the member responsible for it (shared lists only); null when nobody is, or the handle isn't known. */
+  assignee: string | null;
   /** The task's list is archived: it is left out of list_tasks and search_tasks unless includeArchived is set. */
   archived: boolean;
 };
 
-export function agentTask(t: Task, schedule: Schedule, ctx: { lists: Record<string, TaskList>; tags: Record<string, Tag>; subtasks: number }): AgentTask {
+export function agentTask(t: Task, schedule: Schedule, ctx: { lists: Record<string, TaskList>; tags: Record<string, Tag>; subtasks: number; assignee?: string | null }): AgentTask {
   return {
     id: t.id,
     title: t.title,
@@ -54,6 +56,7 @@ export function agentTask(t: Task, schedule: Schedule, ctx: { lists: Record<stri
     repeats: t.recurrence ? describeRule(t.recurrence.rule) : null,
     isOccurrence: !!t.recurrence || !!t.recurrenceParentId,
     seriesId: t.recurrence ? t.id : t.recurrenceParentId,
+    assignee: ctx.assignee ?? null,
     archived: ctx.lists[t.listId]?.archived ?? false,
   };
 }
@@ -79,6 +82,8 @@ export type TaskPatch = {
   reminders?: Reminder[];
   /** Replaces the checklist by item titles; an item whose title is kept stays ticked. */
   checklist?: string[];
+  /** `me` or a member's handle (checked against the list's share by the caller); null clears it. */
+  assignee?: string | null;
   /** Move under this task (id or prefix), or null for top level. Update only. */
   parentId?: string | null;
 };
@@ -193,7 +198,7 @@ function remindersOf(v: unknown): Reminder[] {
 
 /** Validates an update's fields. Anything outside the allow-list is refused rather than ignored. */
 export function parsePatch(args: Args): TaskPatch {
-  only(args, ["id", "scope", "title", "description", "priority", "list", "date", "time", "deadline", "durationMin", "tags", "pinned", "repeat", "reminders", "checklist", "parentId"]);
+  only(args, ["id", "scope", "title", "description", "priority", "list", "date", "time", "deadline", "durationMin", "tags", "pinned", "repeat", "reminders", "checklist", "parentId", "assignee"]);
   const p = patchFields(args);
   if ("parentId" in args) {
     const v = args.parentId;
@@ -225,6 +230,12 @@ function patchFields(args: Args): TaskPatch {
     const v = args.checklist;
     if (!Array.isArray(v) || v.length > MAX_CHECKLIST || v.some((x) => typeof x !== "string" || !oneLine(x).trim())) throw new AgentError(`checklist must be a list of at most ${MAX_CHECKLIST} non-empty item titles.`);
     p.checklist = v.map((x: string) => capped(oneLine(x).trim(), MAX_TITLE, "checklist item"));
+  }
+  if ("assignee" in args) {
+    const v = args.assignee;
+    if (v === null || v === "" || (typeof v === "string" && /^(none|unassigned)$/i.test(v.trim()))) p.assignee = null;
+    else if (typeof v === "string" && v.trim().length <= 64) p.assignee = v.trim();
+    else throw new AgentError('assignee must be "me", a member\'s handle, or "none".');
   }
   if ("title" in args) p.title = capped(oneLine(str(args, "title", true)).trim(), MAX_TITLE, "title");
   if ("description" in args) p.description = capped(str(args, "description") ?? "", MAX_NOTES, "description");
@@ -281,7 +292,7 @@ export function parseRequest(op: unknown, raw: unknown): AgentRequest {
       return { op, id: idOf(args), scope: scope === "this" ? "this" : "all" };
     }
     case "add": {
-      only(args, ["text", "list", "parentId", "date", "time", "deadline", "durationMin", "priority", "tags"]);
+      only(args, ["text", "list", "parentId", "date", "time", "deadline", "durationMin", "priority", "tags", "assignee"]);
       const list = str(args, "list")?.trim() || null;
       const parentId = str(args, "parentId")?.trim().toLowerCase() || null;
       if (list && parentId) throw new AgentError("Give list or parentId, not both: a subtask is in its parent's list.");

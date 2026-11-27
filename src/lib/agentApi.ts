@@ -8,6 +8,7 @@ import { addDaysLocal, atLocalTime, daysBetween, durationMinutes, hhmm, schedule
 import { attachmentRefs, imageType, isAttachmentName } from "../domain/attachments";
 import { calendarItems } from "../domain/calendar";
 import { elapsedMs } from "../domain/focus";
+import { assignable, findAssignee, handleOf } from "../domain/assignee";
 import { matchesFilter, nameKey, parseFilter } from "../domain/filter";
 import { currentStreak, goalLabel, isBuild, isDone, isDueToday, isWeeklyTotal, periodValue, targetOf } from "../domain/habits";
 import { effective, nextOccurrence } from "../domain/recurrence";
@@ -19,15 +20,17 @@ import { useFocus } from "../stores/focus";
 import { setCheckin, useHabits, valuesOf } from "../stores/habits";
 import { createFromText, listByName } from "../stores/quickAddSubmit";
 import { useSettings } from "../stores/settings";
+import { loadMembers, peopleOf } from "../stores/members";
 import { toast } from "../stores/toast";
 import { fetchAttachment, readAttachment } from "./appFiles";
+import { useSync } from "./sync/engine";
 
 const today = () => todayLocal();
 
 function view() {
   const { tasks, lists, tags } = useData.getState();
   const d = derive(tasks, lists);
-  const shape = (vm: TaskVM): AgentTask => agentTask(vm.task, vm.schedule, { lists, tags, subtasks: d.childrenOf(vm.task.id).length });
+  const shape = (vm: TaskVM): AgentTask => agentTask(vm.task, vm.schedule, { lists, tags, subtasks: d.childrenOf(vm.task.id).length, assignee: handleOf(vm.task.assigneeId, peopleOf(vm.task.listId)) });
   return { d, lists, shape };
 }
 
@@ -68,7 +71,7 @@ function list(view_: string, limit: number, includeArchived: boolean) {
     else {
       // Anything else is a filter in quick-add grammar: `#tag !high ~list overdue`.
       const f = parseFilter(view_, new Date(), Object.values(lists).map((l) => l.name), useSettings.getState().settings.weekStart);
-      const ctx = { today: today(), lists, tags: useData.getState().tags };
+      const ctx = { today: today(), lists, tags: useData.getState().tags, me: useSync.getState().account };
       vms = pool.filter((v) => matchesFilter(v, f, ctx) && (f.status !== null || v.task.status === "open"));
     }
   }
@@ -114,6 +117,15 @@ function add(r: Extract<AgentRequest, { op: "add" }>) {
   return { task: shape(vm), ...(notes.length ? { note: notes.join(" ") } : {}) };
 }
 
+/** The account an agent named, checked against the people of the share that covers `listId`. */
+function assigneeFor(who: string, listId: string): string {
+  const people = peopleOf(listId);
+  if (!people.length) throw new AgentError("Only tasks in a shared list can be assigned.");
+  const id = findAssignee(who, useSync.getState().account, people);
+  if (!id) throw new AgentError(`“${who}” can't be assigned here: only an editor or the owner of this share can, and "me" works only if you are one. Members: ${assignable(people).map((x) => x.handle).join(", ")}.`);
+  return id;
+}
+
 /** The store patch for an agent's field changes to `vm`. A series is edited through its current occurrence, not its anchor (AGENT-02). */
 function patchOf(vm: TaskVM, p: TaskPatch): Partial<Task> {
   const { lists } = view();
@@ -129,6 +141,7 @@ function patchOf(vm: TaskVM, p: TaskPatch): Partial<Task> {
     patch.listId = l.id;
   }
   if (p.tags !== undefined) patch.tags = ensureTags(p.tags);
+  if (p.assignee !== undefined) patch.assigneeId = p.assignee === null ? null : assigneeFor(p.assignee, patch.listId ?? vm.task.listId);
   const current = vm.task.recurrence ? vm.schedule : vm.task.schedule;
   let schedule = current;
   if (p.planned !== undefined) schedule = applyPlanned(schedule, p.planned);
@@ -446,6 +459,8 @@ export async function answerAgentRequest(p: Request, nonce: string | null): Prom
   if (!nonce || p.nonce !== nonce) return null;
   let reply: { ok: true; data: unknown; revision: number } | { ok: false; error: string };
   try {
+    // Handles come from the share's people, which only the server knows: refresh them before a request that names one.
+    if (typeof p.args === "object" && p.args !== null && "assignee" in p.args) await loadMembers().catch(() => undefined);
     const data = await runAgentRequest(p.op, p.args);
     reply = { ok: true, data, revision };
   } catch (err) {

@@ -16,6 +16,7 @@ const base: Task = {
   deadline: null,
   durationMin: null,
   waiting: null,
+  assigneeId: null,
   recurrenceParentId: null,
   tags: ["a"],
   checklist: [{ id: "c", title: "Outline", done: true }],
@@ -40,6 +41,15 @@ describe("task rows", () => {
     expect(parseTask(taskToRow(t))).toEqual(t);
     const w: Task = { ...base, waiting: { kind: "task", taskId: "t2" } };
     expect(parseTask(taskToRow(w))).toEqual(w);
+  });
+
+  it("round-trips the assignee, and reads anything but an account id as nobody", () => {
+    const t: Task = { ...base, assigneeId: "3f0c8a52-0000-4000-8000-000000000001" };
+    expect(taskToRow(t).assignee_id).toBe(t.assigneeId);
+    expect(parseTask(taskToRow(t))).toEqual(t);
+    expect(parseTask({ ...taskToRow(base), assignee_id: 7 })?.assigneeId).toBeNull();
+    expect(parseTask({ ...taskToRow(base), assignee_id: "" })?.assigneeId).toBeNull();
+    expect(parseTask({ ...taskToRow(base) })?.assigneeId).toBeNull();
   });
 
   it("drops bad planning fields: a wait on itself, odd durations, a someday series", () => {

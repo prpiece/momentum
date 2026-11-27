@@ -19,7 +19,7 @@ function vm(priority: Priority, schedule: Schedule = { kind: "none" }): TaskVM {
     recurrence: null,
     deadline: null,
     durationMin: null,
-    waiting: null,
+    waiting: null, assigneeId: null,
     recurrenceParentId: null,
     tags: [],
     checklist: [],

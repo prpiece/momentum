@@ -1,4 +1,5 @@
 import { addDays, endOfWeek, startOfWeek } from "date-fns";
+import { matchesAssignee, type AssigneeFilter } from "./assignee";
 import { toLocalDate } from "./dates";
 import { nameKey } from "./fuzzy";
 import { parseQuickAdd, type Chip } from "./quickAdd";
@@ -25,6 +26,8 @@ export type TaskFilter = {
   deadline: LocalDate | null;
   durationMin: number | null;
   waiting: string | null;
+  /** `@me` (assigned to me) or `@unassigned`, in filters and search only (assign-tasks spec). */
+  assignee: AssigneeFilter | null;
   /** null = any status. */
   status: TaskStatus | null;
   chips: Chip[];
@@ -35,18 +38,22 @@ const KEYWORDS: Record<string, (f: TaskFilter) => void> = {
   nodate: (f) => void (f.date = { kind: "none" }),
   done: (f) => void (f.status = "done"),
   wontdo: (f) => void (f.status = "wont_do"),
+  "@me": (f) => void (f.assignee = "me"),
+  "@unassigned": (f) => void (f.assignee = "none"),
 };
 
 export { nameKey };
 
 export function parseFilter(query: string, now: Date, listNames: readonly string[] = [], weekStart: WeekStart = 1): TaskFilter {
-  const f: TaskFilter = { text: "", tags: [], anyTags: [], priority: null, listName: null, notTags: [], notLists: [], notPriorities: [], date: null, someday: false, deadline: null, durationMin: null, waiting: null, status: null, chips: [] };
+  const f: TaskFilter = { text: "", tags: [], anyTags: [], priority: null, listName: null, notTags: [], notLists: [], notPriorities: [], date: null, someday: false, deadline: null, durationMin: null, waiting: null, assignee: null, status: null, chips: [] };
   // Keywords are blanked (not removed) so quick-add chip offsets still index into `query`.
   let rest = query;
   for (const m of query.matchAll(/\S+/g)) {
     const key = m[0].toLowerCase();
     const apply = Object.prototype.hasOwnProperty.call(KEYWORDS, key) ? KEYWORDS[key] : undefined;
     if (!apply) continue;
+    // After "waiting" an @name is a person, not a filter.
+    if (key.startsWith("@") && /(?:^|\s)waiting\s+(?:(?:for|on)\s+)?$/i.test(query.slice(0, m.index))) continue;
     apply(f);
     const start = m.index ?? 0;
     f.chips.push({ kind: "date", text: m[0], start, end: start + m[0].length });
@@ -107,9 +114,10 @@ export function parseFilter(query: string, now: Date, listNames: readonly string
 
 export const isEmptyFilter = (f: TaskFilter) =>
   !f.text && !f.tags.length && !f.anyTags.length && f.priority === null && f.listName === null && f.date === null && f.status === null &&
-  !f.notTags.length && !f.notLists.length && !f.notPriorities.length && !f.someday && f.deadline === null && f.durationMin === null && f.waiting === null;
+  !f.notTags.length && !f.notLists.length && !f.notPriorities.length && !f.someday && f.deadline === null && f.durationMin === null && f.waiting === null && f.assignee === null;
 
-type Ctx = { today: LocalDate; lists: Record<string, TaskList>; tags: Record<string, Tag> };
+/** `me` is your account id, for `@me`; null when signed out. */
+type Ctx = { today: LocalDate; lists: Record<string, TaskList>; tags: Record<string, Tag>; me?: string | null };
 
 export function matchesFilter(vm: TaskVM, f: TaskFilter, ctx: Ctx): boolean {
   const t = vm.task;
@@ -129,6 +137,7 @@ export function matchesFilter(vm: TaskVM, f: TaskFilter, ctx: Ctx): boolean {
   if (f.deadline !== null && !(t.deadline !== null && t.deadline <= f.deadline)) return false;
   if (f.durationMin !== null && t.durationMin !== f.durationMin) return false;
   if (f.waiting !== null && !(t.waiting?.kind === "person" && nameKey(t.waiting.who) === nameKey(f.waiting))) return false;
+  if (f.assignee !== null && !matchesAssignee(t, f.assignee, ctx.me ?? null)) return false;
   if (f.date) {
     if (f.date.kind === "none" && vm.schedule.kind !== "none") return false;
     const day = dayOf(vm);
