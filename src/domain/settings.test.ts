@@ -10,6 +10,13 @@ describe("parseSettings", () => {
     expect(parseSettings([])).toEqual(DEFAULT_SETTINGS);
   });
 
+  it("parses the learned-durations setting, defaulting to Suggest (D373)", () => {
+    expect(DEFAULT_SETTINGS.learn).toEqual({ mode: "suggest", useGlobal: false, resetAt: {} });
+    expect(parseSettings({ learn: { mode: "plan", useGlobal: true, resetAt: { a: "2026-11-01", b: "soon", c: 5 } } }).learn).toEqual({ mode: "plan", useGlobal: true, resetAt: { a: "2026-11-01" } });
+    expect(parseSettings({ learn: { mode: "always", useGlobal: "yes" } }).learn).toEqual(DEFAULT_SETTINGS.learn);
+    expect(parseSettings({ learn: 3 }).learn).toEqual(DEFAULT_SETTINGS.learn);
+  });
+
   it("keeps valid fields and replaces invalid ones individually", () => {
     const s = parseSettings({ theme: "dark", accent: "#2F6FED", density: "huge", weekStart: 3, sidebarSide: "right" });
     expect(s.theme).toBe("dark");
@@ -43,6 +50,7 @@ describe("parseSettings", () => {
       onboarded: true, gettingStarted: { dismissed: true, done: ["habits", "tokens"], seenVersion: "1.0.0" }, quickAddShortcut: "CommandOrControl+N", miniShortcut: "Alt+F9", voiceShortcut: "Alt+Space", voiceMic: "USB Mic", pomodoro: { focusMin: 50, shortMin: 10, longMin: 30, longEvery: 3, cycles: { kind: "finite", count: 6 } },
       dayEndHour: 3, oneThing: { on: true, energy: "low" }, templates: [], taskDefaults: { reminderMin: 10, listId: "x", priority: 2 }, manualOrder: { today: ["a", "b"] },
       autoPlan: { on: true, workingHours: [[], [{ start: "08:00", end: "12:00" }], [], [], [], [], []], bufferMin: 0, minChunkMin: 15, maxChunkMin: 90, dailyCapMin: 300, planLate: true },
+      learn: { mode: "plan", useGlobal: true, resetAt: { l1: "2026-11-01" } },
     };
     expect(parseSettings(JSON.parse(JSON.stringify(s)))).toEqual(s);
   });

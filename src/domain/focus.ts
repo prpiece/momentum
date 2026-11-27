@@ -23,6 +23,8 @@ export type FocusSession = {
   endAt: Instant;
   /** Time actually focused (pauses excluded). */
   seconds: number;
+  /** The user kept or trimmed a long session, so learning counts it (D373). */
+  confirmed: boolean;
 };
 
 export const phaseMs = (p: Phase, c: PomodoroConfig) => (p === "focus" ? c.focusMin : p === "short" ? c.shortMin : c.longMin) * 60_000;
@@ -83,7 +85,7 @@ function sessionOf(s: Active, now: number, c: PomodoroConfig, id: string): Focus
   const raw = elapsedMs(s, now);
   const ms = s.mode === "pomodoro" ? Math.min(raw, phaseMs("focus", c)) : raw;
   if (ms < 60_000) return null;
-  return { id, taskId: s.taskId, mode: s.mode, startAt: new Date(s.sessionStart).toISOString(), endAt: new Date(now - (raw - ms)).toISOString(), seconds: Math.round(ms / 1000) };
+  return { id, taskId: s.taskId, mode: s.mode, startAt: new Date(s.sessionStart).toISOString(), endAt: new Date(now - (raw - ms)).toISOString(), seconds: Math.round(ms / 1000), confirmed: false };
 }
 
 /** A session added by hand: `minutes` (1 to 24 h) from `startMs`. Null when the numbers don't make a session or it would end in the future. */
@@ -91,7 +93,7 @@ export function manualSession(taskId: string | null, startMs: number, minutes: n
   if (!Number.isFinite(startMs) || !Number.isFinite(minutes)) return null;
   const m = Math.round(minutes);
   if (m < 1 || m > 1440 || startMs + m * 60_000 > now) return null;
-  return { id, taskId, mode: "stopwatch", startAt: new Date(startMs).toISOString(), endAt: new Date(startMs + m * 60_000).toISOString(), seconds: m * 60 };
+  return { id, taskId, mode: "stopwatch", startAt: new Date(startMs).toISOString(), endAt: new Date(startMs + m * 60_000).toISOString(), seconds: m * 60, confirmed: false };
 }
 
 /**

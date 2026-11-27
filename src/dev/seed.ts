@@ -54,7 +54,7 @@ export function sampleWorkspace(today = todayLocal()): Workspace {
     schedule: { kind: "none" },
     deadline: null,
     durationMin: null,
-    waiting: null, assigneeId: null,
+    waiting: null, assigneeId: null, actualMin: null,
     recurrence: null,
     recurrenceParentId: null,
     tags: [],
@@ -209,7 +209,7 @@ export function sampleFocus(tasks: Task[], today = todayLocal()): FocusSession[]
       const start = atLocalTime(day, `${String(9 + k * 2).padStart(2, "0")}:00`);
       const minutes = 25 + ((i + k) % 3) * 10;
       if (start.getTime() > Date.now()) continue;
-      out.push({ id: id(), taskId: linked[(i + k) % Math.max(1, linked.length)]?.id ?? null, mode: "pomodoro", startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), seconds: minutes * 60 });
+      out.push({ id: id(), taskId: linked[(i + k) % Math.max(1, linked.length)]?.id ?? null, mode: "pomodoro", startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), seconds: minutes * 60, confirmed: false });
     }
   }
   return out;

@@ -43,7 +43,7 @@ const read = (db: DatabaseSync, id: string) => parseTask(db.prepare("SELECT * FR
 
 const task: Task = {
   id: "t1", title: "Call mom", description: "", listId: "inbox", parentId: null, sectionId: null, status: "open", priority: 2,
-  schedule: { kind: "someday" }, deadline: "2026-11-20", durationMin: 15, waiting: { kind: "person", who: "Sam", followUp: "2026-11-18" }, assigneeId: null,
+  schedule: { kind: "someday" }, deadline: "2026-11-20", durationMin: 15, waiting: { kind: "person", who: "Sam", followUp: "2026-11-18" }, assigneeId: null, actualMin: null,
   recurrence: null, recurrenceParentId: null, tags: [], checklist: [], reminders: [], sortOrder: 0, pinned: false,
   createdAt: "2026-11-14T00:00:00.000Z", updatedAt: "2026-11-14T00:00:00.000Z", completedAt: null, deletedAt: null,
 };

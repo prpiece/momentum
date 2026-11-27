@@ -16,7 +16,7 @@ const done = (local: string, p: Partial<Task> = {}): Task =>
     priority: 0,
     schedule: { kind: "none" },
     recurrence: null,
-    deadline: null, durationMin: null, waiting: null, assigneeId: null, recurrenceParentId: null,
+    deadline: null, durationMin: null, waiting: null, assigneeId: null, actualMin: null, recurrenceParentId: null,
     tags: [],
     checklist: [],
     reminders: [],

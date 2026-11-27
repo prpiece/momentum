@@ -297,6 +297,8 @@ export type PlanSources = {
   horizonDays: number;
   /** Per-calendar choice for all-day events (`Settings.calendar.allDay`, keyed by `calendarOf`). */
   allDay?: Readonly<Record<string, AllDay>>;
+  /** The minutes to reserve for a task; default its own `durationMin`. Learned durations plug in here (D373). */
+  minutes?: (t: Task) => number | null;
 };
 
 export const ALL_DAY = ["busy", "free"] as const;
@@ -353,7 +355,7 @@ export function planInputs(src: PlanSources): { items: PlanItem[]; busy: Busy[] 
       if (repeats && (day === null || day < today || day > last)) continue;
       items.push({
         key,
-        minutes: t.durationMin,
+        minutes: src.minutes ? src.minutes(t) : t.durationMin,
         notBefore: day,
         deadline: repeats ? day : t.deadline,
         priority: t.priority,
