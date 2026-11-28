@@ -6664,6 +6664,16 @@ const FEATURES = [
 		commands: []
 	},
 	{
+		id: "planning-settings",
+		title: "Set up planning",
+		howTo: "Settings → Planning turns on auto-plan and sets your working hours, which calendars' all-day events count as busy, how far to trust your own Durations, and how much to study a day. Progress shows how far off your Durations usually are.",
+		icon: "calendar",
+		group: "Progress",
+		since: "1.4.0",
+		core: false,
+		commands: []
+	},
+	{
 		id: "help",
 		title: "Find your way around",
 		howTo: "Help lists every command; the tour shows the main ideas again.",
