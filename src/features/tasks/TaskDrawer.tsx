@@ -622,8 +622,6 @@ function Reorderable({ ids, onMove, children }: { ids: string[]; onMove: (id: st
 }
 
 /** A row with a grip handle (pointer or Space + arrows); the rest of the row stays clickable and editable. */
-/** The "+ Add subtask" / "+ Add item" field: a quiet row that shows the input focus ring once focused. */
-
 function SortableItem({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, transition, isDragging, isOver, index, activeIndex } = useSortable({ id, transition: SORT_TRANSITION });
   return (

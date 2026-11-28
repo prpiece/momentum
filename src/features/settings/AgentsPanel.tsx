@@ -4,6 +4,7 @@ import { Switch } from "../../components/ui/Switch";
 import { isTauri } from "../../db/client";
 import { useSettingsDraft } from "../../stores/settingsDraft";
 import { toast } from "../../stores/ui";
+import { copyText } from "../friends/attempt";
 
 type CliInfo = { cliPath: string; link: string; onPath: boolean };
 
@@ -22,14 +23,10 @@ export function agentSnippets(cmd: string, absolute: string) {
 
 function Snippet({ name, where, text }: { name: string; where: string; text: string }) {
   const [copied, setCopied] = useState(false);
-  const copy = () => {
-    navigator.clipboard.writeText(text).then(
-      () => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      },
-      () => toast("Couldn't copy; select the text and copy it."),
-    );
+  const copy = async () => {
+    if (!(await copyText(text))) return toast("Couldn't copy; select the text and copy it.");
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
   };
   return (
     <div className="space-y-1.5">
@@ -38,7 +35,7 @@ function Snippet({ name, where, text }: { name: string; where: string; text: str
           <div className="text-[length:var(--fs-sm)] font-medium">{name}</div>
           <div className="truncate text-[length:var(--fs-xs)] text-muted">{where}</div>
         </div>
-        <button type="button" className="btn btn-secondary" onClick={copy}>
+        <button type="button" className="btn btn-secondary" onClick={() => void copy()}>
           {copied ? <Check size={15} /> : <Copy size={15} />} {copied ? "Copied" : "Copy"}
         </button>
       </div>
