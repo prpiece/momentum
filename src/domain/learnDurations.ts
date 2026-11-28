@@ -1,4 +1,4 @@
-import { taskMinutes, todayLocal } from "./dates";
+import { formatMinutes, taskMinutes, todayLocal } from "./dates";
 import type { FocusSession } from "./focus";
 import type { LocalDate, Task } from "./types";
 
@@ -115,6 +115,20 @@ export function suggestedMinutes(minutes: number, learned: Learned, mode: LearnM
   if (mode === "off") return null;
   const adj = adjustedMinutes(minutes, learned);
   return adj === minutes ? null : adj;
+}
+
+/**
+ * What task details say about a task's Duration: in "suggest" mode a figure to accept, in "plan" mode the figure the
+ * planner reserves as plain information; null when nothing is learned or the figure would not change.
+ */
+export function learnedLine(minutes: number, learned: Learned, mode: LearnMode): { kind: "suggest" | "info"; minutes: number; text: string } | null {
+  if (mode === "off" || learned.kind === "none") return null;
+  const adj = adjustedMinutes(minutes, learned);
+  if (adj === minutes) return null;
+  const usual = `You usually take ${adj > minutes ? "longer" : "less time"} on these`;
+  return mode === "suggest"
+    ? { kind: "suggest", minutes: adj, text: `${usual}: ${formatMinutes(adj)}?` }
+    : { kind: "info", minutes: adj, text: `${usual}. Planned as ${formatMinutes(adj)}.` };
 }
 
 /** What the auto-planner reserves: the adjusted time in planning mode, else the user's own Duration. */

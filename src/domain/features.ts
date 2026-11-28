@@ -212,6 +212,11 @@ export const FEATURES: Feature[] = [
   { id: "report", title: "Report a problem", howTo: "Settings → Help → Report a problem sends us a description, and a screenshot if you like. It needs an internet connection.", icon: "help", group: "Keyboard", since: "1.1.2", core: false, commands: [] },
   { id: "help", title: "Find your way around", howTo: "Help lists every command; the tour shows the main ideas again.", icon: "help", group: "Keyboard", since: "1.0.0", core: false,
     commands: [palette("help", "Help"), palette("tour", "Take the tour"), palette("shortcuts", "Keyboard shortcuts", "?"), palette("go-settings", "Go to Settings"), keys("?", "Keyboard shortcuts"), keys("Ctrl ,", "Settings"), keys("G ,", "Settings")] },
+  // ---- Task details (UI pass for D366, D368, D373, D374, D371)
+  { id: "assign-task", title: "Assign a task", howTo: "In a shared list, open a task and choose Assign to. Type @me in the filter to see your own, or @unassigned for tasks nobody has.", icon: "users", group: "Friends & sharing", since: "1.3.2", core: false,
+    commands: [token("@me", "Filter to tasks assigned to you"), token("@unassigned", "Filter to tasks nobody has")] },
+  { id: "plan-studying", title: "Plan studying", howTo: "Open an exam or assignment and choose Plan studying. It adds study sessions as subtasks and the auto-plan places them.", icon: "target", group: "Tasks", since: "1.3.2", core: false, commands: [] },
+  { id: "task-history", title: "See who changed a task", howTo: "Open a task and expand Activity. Each change shows who made it, and Undo where it can be undone.", icon: "undo", group: "Tasks", since: "1.3.2", core: false, commands: [] },
 ];
 
 /** Help search: every word must appear in the title, how-to or a command. */

@@ -10,6 +10,7 @@ import type { TreeRow } from "../../domain/taskViews";
 import { DropLine, dropSide, SORT_TRANSITION } from "../../lib/dnd";
 import { reducedMotion, withTransition } from "../../lib/motion";
 import { useData } from "../../stores/data";
+import { useAssigneeLabel } from "../../stores/members";
 import { useSettings } from "../../stores/settings";
 import { openContextMenu, openTask, setFilter, toggleCollapsed, useUi } from "../../stores/ui";
 import { toggleDone } from "./actions";
@@ -41,6 +42,7 @@ export const TaskRow = memo(function TaskRow(props: {
   // "Blocked by X" (FEAT-21): the title of the open task this one waits on.
   const blocker = useData((s) => (vm.blocked && t.waiting?.kind === "task" ? s.tasks[t.waiting.taskId]?.title : undefined));
   const blocking = useData((s) => blockingCount(t.id, s.tasks));
+  const assignee = useAssigneeLabel(t.assigneeId);
   const timeFormat = useSettings((s) => s.settings.timeFormat);
 
   const { setNodeRef, attributes, listeners, transform, transition, isDragging, isOver, index, activeIndex, active } = useSortable({
@@ -170,6 +172,11 @@ export const TaskRow = memo(function TaskRow(props: {
               #{tags[id].name}
             </button>
           ) : null,
+        )}
+        {assignee && (
+          <span className={`shrink-0 ${assignee === "You" ? "text-fg-2" : ""}`} title={`Assigned to ${assignee === "You" ? "you" : `@${assignee}`}`}>
+            {assignee === "You" ? "You" : `@${assignee}`}
+          </span>
         )}
         {props.parent && (
           <span className="inline-flex min-w-0 max-w-40 items-center gap-1" title={`Subtask of ${props.parent}`}>

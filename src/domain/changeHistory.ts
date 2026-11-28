@@ -127,7 +127,17 @@ export function sourceName(s: ChangeSource): string {
   }
 }
 
-const sourceKey = (s: ChangeSource) => {
+/**
+ * Who made an entry, for the task's history: the stored source's name, or for a friend's change (a device writes "you",
+ * the server stamps `actorId`) their handle. Null for an older app's entry, which names no source.
+ */
+export function entrySource(e: Pick<Activity, "log" | "actorId">, me: string | null, handleOf: (id: string) => string | null): string | null {
+  if (!e.log) return null;
+  if (e.log.source.kind === "you" && e.actorId && me && e.actorId !== me) return `@${handleOf(e.actorId) ?? "friend"}`;
+  return sourceName(e.log.source);
+}
+
+const sourceKey =(s: ChangeSource) => {
   switch (s.kind) {
     case "friend": return `friend:${s.accountId}`;
     case "agent": return `agent:${s.grantId}`;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   describeChange,
+  entrySource,
   diffFields,
   expiredEntries,
   groupEntries,
@@ -177,4 +178,11 @@ describe("retention, summary and origin", () => {
       return entry(at(1), [{ field: "title", before: "a", after: "b" }], { source: CLAUDE });
     }
   });
+});
+
+it("names an entry's source, a friend by handle", () => {
+  const e = entry("2026-11-28T10:00:00.000Z", [{ field: "title", before: "a", after: "b" }], { actorId: "f1" });
+  expect(entrySource(e, "me", (id) => (id === "f1" ? "sam" : null))).toBe("@sam");
+  expect(entrySource({ ...e, actorId: "me" }, "me", () => null)).toBe("You");
+  expect(entrySource({ ...e, log: null }, "me", () => null)).toBeNull();
 });
