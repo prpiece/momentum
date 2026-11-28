@@ -8,7 +8,7 @@ import { bestStreak, completionRate, currentStreak, daysSinceSlip, frequencyLabe
 import type { WeekStart } from "../../domain/types";
 import { useHabits, valuesOf } from "../../stores/habits";
 import { useSettings } from "../../stores/settings";
-import { CheckinButton } from "./CheckinButton";
+import { CheckinButton, fmt } from "./CheckinButton";
 import { MoodFace } from "./NoteButton";
 import { IconTile } from "../../components/ui/AppIcon";
 
@@ -23,7 +23,6 @@ export function cellFill(h: Habit, value: number | undefined, scheduled: boolean
   return ratio >= 1 ? h.color : `color-mix(in oklch, ${h.color} ${Math.round(25 + ratio * 40)}%, var(--raised))`;
 }
 
-const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 export function cellTitle(h: Habit, date: string, value: number | undefined) {
   const d = format(fromLocalDate(date), "EEE, MMM d");
   if (h.goal.kind === "once") return `${d}: ${value ? "done" : "not done"}`;

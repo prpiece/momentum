@@ -10,7 +10,7 @@ import { useSettings } from "../../stores/settings";
 import { openContextMenu } from "../../stores/ui";
 import { habitMenu } from "./habitMenu";
 
-const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+export const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 /**
  * One control for all goal types: tap to complete (once), tap to add one with a progress ring
