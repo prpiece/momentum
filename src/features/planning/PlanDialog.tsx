@@ -7,6 +7,7 @@ import { setStatus, updateTask, useData } from "../../stores/data";
 import { useFocus } from "../../stores/focus";
 import { go, openPlanning, openTask, useUi } from "../../stores/ui";
 import { useDerived } from "../tasks/selectors";
+import { DoesntFit } from "./DoesntFit";
 import { TriageList } from "./TriageList";
 
 const ESTIMATES = [15, 30, 60, 90];
@@ -138,6 +139,7 @@ function Plan() {
           })}
         </ul>
       )}
+      <DoesntFit />
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={() => (openPlanning(null), go("calendar"))}>Time-block in Calendar</Button>
         <Button variant="primary" onClick={() => openPlanning(null)}>Done</Button>

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { calendarItems, hashColor, type CalItem } from "../../domain/calendar";
+import { calendarItems, hashColor, planItems, type CalItem } from "../../domain/calendar";
+import { currentBlocks } from "../../domain/autoPlan";
 import { ACCENT_PRESETS } from "../../domain/color";
 import { addDaysLocal, toLocalDate } from "../../domain/dates";
 import { isBuild, isDone, isScheduled } from "../../domain/habits";
@@ -7,6 +8,7 @@ import { PRIORITY_VAR, type LocalDate, type Task } from "../../domain/types";
 import { useData } from "../../stores/data";
 import { useFocus } from "../../stores/focus";
 import { useHabits } from "../../stores/habits";
+import { usePlan } from "../../stores/plan";
 import { useSettings } from "../../stores/settings";
 import { useDerived } from "../tasks/selectors";
 
@@ -22,6 +24,8 @@ export function useCalendarItems(from: LocalDate, to: LocalDate): CalItem[] {
   const checkins = useHabits((s) => s.checkins);
   const cal = useSettings((s) => s.settings.calendar);
   const sessions = useFocus((s) => s.sessions);
+  const planOn = useSettings((s) => s.settings.autoPlan.on);
+  const blocks = usePlan((s) => s.blocks);
 
   return useMemo(() => {
     const colorOf = (t: Task): string => {
@@ -33,6 +37,10 @@ export function useCalendarItems(from: LocalDate, to: LocalDate): CalItem[] {
       return lists[t.listId]?.color ?? "var(--accent)";
     };
     const items = calendarItems({ tasks: derived.active, events: Object.values(events), colorOf, showCompleted: cal.showCompleted }, from, to);
+    if (planOn) {
+      const tasks = Object.fromEntries(derived.active.map((v) => [v.task.id, v.task]));
+      items.push(...planItems(currentBlocks(Object.values(blocks)), tasks, colorOf).filter((i) => i.endDate >= from && i.startDate <= to));
+    }
     if (cal.showHabits) {
       // One read-only all-day marker per scheduled habit day (per-week habits: days actually done).
       for (const h of Object.values(habits)) {
@@ -57,5 +65,5 @@ export function useCalendarItems(from: LocalDate, to: LocalDate): CalItem[] {
       }
     }
     return items;
-  }, [derived, events, lists, tags, habits, checkins, sessions, cal, from, to]);
+  }, [derived, planOn, blocks, events, lists, tags, habits, checkins, sessions, cal, from, to]);
 }

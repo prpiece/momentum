@@ -7,6 +7,8 @@ import { DEFAULT_SETTINGS } from "../domain/settings";
 import { addTask, deleteTasks, replaceAll, setStatus } from "./data";
 import { hydratePlan, replan, usePlan } from "./plan";
 import { useSettings } from "./settings";
+import { setToast, type ToastAction } from "./toast";
+import { requestReplan } from "./plan";
 
 // The real schema and write chain, as in dataDb.test.ts. Tests run in America/New_York.
 const DIR = "src-tauri/migrations";
@@ -86,5 +88,32 @@ describe("replan (D369)", () => {
     await settle();
     expect(usePlan.getState().blocks).toEqual({});
     expect(rows()).toEqual([]);
+  });
+
+  it("a rebuild that moves a block says what moved, and Undo puts the old plan back", async () => {
+    const early = "2026-11-30T10:00:00.000Z"; // 05:00 in New York: the 09:00 block is outside the 2-hour freeze
+    const said: { m: string; a?: ToastAction }[] = [];
+    setToast((m, a) => void said.push({ m, a }));
+    const a = addTask({ title: "Essay", durationMin: 60 });
+    await settle();
+    await replan(early, NY);
+    expect(Object.values(usePlan.getState().blocks)[0].start).toBe("2026-11-30T14:00:00.000Z");
+    addTask({ title: "Meeting", schedule: { kind: "timed", start: "2026-11-30T14:00:00.000Z", end: "2026-11-30T15:00:00.000Z" } });
+    await settle();
+    await replan(early, NY, "you re-planned");
+    expect(Object.values(usePlan.getState().blocks)[0].start).not.toBe("2026-11-30T14:00:00.000Z");
+    expect(said.map((x) => x.m)).toEqual(["Replanning moved Essay: you re-planned"]);
+    said[0].a?.run();
+    await settle();
+    expect(Object.values(usePlan.getState().blocks).map((b) => [b.taskId, b.start])).toEqual([[a.id, "2026-11-30T14:00:00.000Z"]]);
+  });
+
+  it("requests within the quiet moment make one rebuild", async () => {
+    addTask({ title: "Essay", durationMin: 60 });
+    await settle();
+    requestReplan("a task changed", 5);
+    requestReplan("a task changed", 5);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(rows()).toHaveLength(1);
   });
 });

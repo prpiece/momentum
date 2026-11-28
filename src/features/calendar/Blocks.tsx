@@ -16,12 +16,14 @@ import { PROVIDER_NAME, ProviderMark } from "./ProviderMark";
 
 export function openItem(item: CalItem) {
   if (justDragged()) return;
-  if (item.source === "task") openTask(item.id, item.key);
+  if (item.plan) openTask(item.plan.taskId, item.plan.occurrenceKey);
+  else if (item.source === "task") openTask(item.id, item.key);
   else if (item.source === "event") openEvent(item.id, item.key);
   else go(item.source === "habit" ? "habits" : "focus");
 }
 
 function itemMenu(item: CalItem): MenuEntry[] {
+  if (item.plan) return taskMenu(item.plan.taskId, item.plan.occurrenceKey);
   if (item.source === "task") return taskMenu(item.id, item.key);
   if (item.source !== "event") return [];
   return [
@@ -37,15 +39,15 @@ export const onItemMenu = (item: CalItem) => (e: React.MouseEvent) => {
 };
 
 /** The mocks event fill: a light tint of the item colour on the surface, with a stronger border of it (D198). */
-const tint = (color: string, done: boolean) => ({
-  background: `color-mix(in srgb, ${color} ${done ? 6 : 14}%, var(--surface))`,
+const tint = (color: string, done: boolean, plan = false) => ({
+  background: plan ? "var(--surface)" : `color-mix(in srgb, ${color} ${done ? 6 : 14}%, var(--surface))`,
   borderColor: `color-mix(in srgb, ${color} ${done ? 20 : 40}%, var(--surface))`,
 });
 
 function useBlockDrag(item: CalItem, scope: string) {
   return useDraggable({
     id: `block:${item.uid}:${scope}`,
-    data: { type: "block", id: item.id, key: item.key, edge: null, source: item.source === "task" ? "task" : "event" },
+    data: { type: "block", id: item.id, key: item.key, edge: null, source: item.source === "task" || item.source === "plan" ? item.source : "event" },
     disabled: item.readOnly,
   });
 }
@@ -150,19 +152,19 @@ export const TimeBlock = memo(function TimeBlock({ placed, day }: { placed: Plac
       onClick={() => openItem(item)}
       onContextMenu={onItemMenu(item)}
       onKeyDown={blockKeys(item, listeners?.onKeyDown)}
-      aria-label={`${item.title}, ${label}${item.provider ? `, ${PROVIDER_NAME[item.provider]}` : ""}`}
+      aria-label={`${item.source === "plan" ? "Plan block, " : ""}${item.title}, ${label}${item.provider ? `, ${PROVIDER_NAME[item.provider]}` : ""}`}
       className={`group absolute overflow-hidden rounded-control border px-2 py-1 text-[length:var(--fs-xs)] leading-[var(--lh-xs)] transition-opacity duration-[var(--dur)] hover:z-10 ${
         item.readOnly ? "cursor-default" : "cursor-grab"
-      } ${isDragging ? "opacity-30" : ""} ${item.done ? "opacity-60" : ""} ${preview ? "z-20 ring-2 ring-accent-text" : ""}`}
+      } ${isDragging ? "opacity-30" : ""} ${item.done ? "opacity-60" : ""} ${item.source === "plan" ? "border-dashed" : ""} ${preview ? "z-20 ring-2 ring-accent-text" : ""}`}
       style={{
         top: top * px,
         height: Math.max(height, 14),
         left: `calc(${(col / cols) * 100}% + 1px)`,
         width: `calc(${100 / cols}% - 4px)`,
-        ...tint(item.color, item.done),
+        ...tint(item.color, item.done, item.source === "plan"),
       }}
     >
-      {!item.readOnly && (
+      {!item.readOnly && item.source !== "plan" && (
         <div onPointerDown={startResize("start")} className="absolute inset-x-0 top-0 h-1.5 cursor-ns-resize" aria-hidden="true" />
       )}
       <div className="flex items-start gap-1">
@@ -172,7 +174,7 @@ export const TimeBlock = memo(function TimeBlock({ placed, day }: { placed: Plac
         <ProviderMark provider={item.provider} />
       </div>
       {height > 30 && <div className="truncate tabular-nums text-fg-2">{preview ? "…" : label}</div>}
-      {!item.readOnly && (
+      {!item.readOnly && item.source !== "plan" && (
         <div onPointerDown={startResize("end")} className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize" aria-hidden="true" />
       )}
     </div>
