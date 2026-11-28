@@ -1,4 +1,5 @@
 import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
+import { progressText, waitingNote } from "@core/domain/sync";
 import { syncNow, useSync } from "@core/lib/sync/engine";
 import { GUTTER, useColors } from "@/theme";
 import { Icon, Text } from "./kit";
@@ -14,7 +15,31 @@ export function SyncBanner() {
   const c = useColors();
   const status = useSync((s) => s.status);
   const account = useSync((s) => s.account);
+  const health = useSync((s) => s.health);
+  const progress = useSync((s) => s.progress);
   if (!account) return null;
+  if (progress)
+    return (
+      <View style={s.line} accessibilityLiveRegion="polite">
+        <Text variant="meta" style={{ color: c.muted }}>
+          {progressText(progress)}
+        </Text>
+      </View>
+    );
+  const waiting = waitingNote(health, status.kind === "offline", Date.now());
+  if (waiting)
+    return (
+      <View style={s.line} accessibilityLiveRegion="polite">
+        <Icon name={status.kind === "offline" ? "wifi-off" : "refresh-cw"} size={14} color={c.muted} />
+        <Text variant="meta" style={{ color: c.muted, flex: 1 }}>
+          {status.kind === "offline" ? "Offline · " : ""}
+          {waiting}
+        </Text>
+        <Pressable onPress={() => void syncNow()} accessibilityRole="button" style={s.retry}>
+          <Text style={{ color: c.fg, fontWeight: "600", fontSize: 14 }}>Sync now</Text>
+        </Pressable>
+      </View>
+    );
   if (status.kind === "offline")
     return (
       <View style={s.line} accessibilityLiveRegion="polite">

@@ -561,3 +561,40 @@ describe("TIME-04: profiles.time_zone follows the device", () => {
     await stopSync();
   });
 });
+
+describe("D381: signed in as soon as the code is verified", () => {
+  it("shows the account before the first pull ends, then clears the progress", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const base = sb.rpc;
+    sb.rpc = async (name, args) => (name === "sync_pull" ? (await gate, { data: [], error: null }) : base(name, args));
+    db.prepare("INSERT INTO tasks (id, title, list_id, status, priority, sort_order, created_at, updated_at) VALUES ('t1', 'x', 'inbox', 'open', 0, 0, ?, ?)").run(at, at);
+    const first = engine.enableSync("A", "fresh");
+    await vi.waitFor(() => expect(engine.useSync.getState().account).toBe("A")); // the pull is still held
+    expect(st("account")).toBeNull();
+    release();
+    await first;
+    expect(engine.useSync.getState()).toMatchObject({ account: "A", progress: null });
+    expect(count("SELECT count(*) AS n FROM sync_outbox")).toBe(0); // pushed
+    await stopSync();
+  });
+  it("starts no other sync run while the first pull is held", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const calls: string[] = [];
+    const base = sb.rpc;
+    sb.rpc = async (name, args) => (calls.push(name), name === "sync_pull" && calls.filter((c) => c === "sync_pull").length === 1 ? (await gate, { data: [], error: null }) : base(name, args));
+    const first = engine.enableSync("A", "fresh");
+    await vi.waitFor(() => expect(engine.useSync.getState().account).toBe("A"));
+    await engine.syncNow(); // a wake-up ping or the friends store, mid sign-in
+    expect(calls).toEqual(["sync_pull"]);
+    release();
+    await first;
+    await stopSync();
+  });
+  it("puts the sign-in form back when the first pull fails", async () => {
+    sb.rpc = async () => ({ data: null, error: new Error("down") });
+    await expect(engine.enableSync("A", "fresh")).rejects.toThrow("down");
+    expect(engine.useSync.getState()).toMatchObject({ account: null, status: { kind: "off" } });
+  });
+});
