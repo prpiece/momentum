@@ -486,11 +486,10 @@ pub fn run() {
                 return;
             }
             if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
                 if window.state::<CloseToTray>().0.load(Ordering::Relaxed) {
-                    api.prevent_close();
                     let _ = window.hide();
                 } else {
-                    api.prevent_close();
                     request_quit(window.app_handle());
                 }
             }

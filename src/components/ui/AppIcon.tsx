@@ -64,7 +64,7 @@ import {
 } from "lucide-react";
 
 /** The icons lists, habits and countdowns can use. Stored by key. */
-export const ICONS: Record<string, LucideIcon> = {
+const ICONS: Record<string, LucideIcon> = {
   check: CircleCheck,
   target: Target,
   star: Star,
@@ -139,7 +139,7 @@ const LEGACY: Record<string, string> = {
   trophy: "award",
 };
 
-export const iconOf = (key: string | null | undefined): LucideIcon | null => (key ? (ICONS[key] ?? ICONS[LEGACY[key] ?? ""] ?? null) : null);
+const iconOf = (key: string | null | undefined): LucideIcon | null => (key ? (ICONS[key] ?? ICONS[LEGACY[key] ?? ""] ?? null) : null);
 
 /** Renders a stored icon key (or legacy emoji); unknown values fall back to `fallback`. */
 export function AppIcon({ name, size = 16, fallback = CircleCheck, className, color }: { name: string | null | undefined; size?: number; fallback?: LucideIcon; className?: string; color?: string }) {
