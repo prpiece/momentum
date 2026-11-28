@@ -32,7 +32,7 @@ export const GLOBAL_MIN_DEVIATION = 0.15;
 export type Learned = { kind: "none" } | { kind: "learned"; factor: number; count: number; medianActual: number; medianEstimate: number };
 const NONE: Learned = { kind: "none" };
 
-type Point = { listId: string; completedAt: string; estimate: number; actual: number };
+export type Point = { taskId: string; listId: string; completedAt: string; estimate: number; actual: number };
 
 const median = (xs: number[]): number => {
   const s = [...xs].sort((a, b) => a - b);
@@ -70,13 +70,22 @@ export function dataPoints(tasks: Iterable<Task>, sessions: Iterable<FocusSessio
       if (!w || w.sec <= 0 || done - w.lastEnd > DONE_WITHIN_MS) continue;
       actual = w.sec / 60;
     }
-    out.push({ listId: t.listId, completedAt: t.completedAt, estimate, actual });
+    out.push({ taskId: t.id, listId: t.listId, completedAt: t.completedAt, estimate, actual });
   }
   return out;
 }
 
+/** The newest data points: the ones a figure is built from. */
+const latestOf = (points: Point[]): Point[] => [...points].sort((a, b) => (a.completedAt < b.completedAt ? 1 : a.completedAt > b.completedAt ? -1 : 0)).slice(0, LATEST_POINTS);
+
+/** The finished tasks behind a list's figure, newest first (what Progress lists). Empty when the list has too little history. */
+export function feedingPoints(tasks: Iterable<Task>, sessions: Iterable<FocusSession>, listId: string, resetAt: Record<string, LocalDate> = {}): Point[] {
+  const latest = latestOf(dataPoints(tasks, sessions, resetAt).filter((p) => p.listId === listId));
+  return latest.length < MIN_POINTS ? [] : latest;
+}
+
 function learn(points: Point[]): Learned {
-  const latest = [...points].sort((a, b) => (a.completedAt < b.completedAt ? 1 : a.completedAt > b.completedAt ? -1 : 0)).slice(0, LATEST_POINTS);
+  const latest = latestOf(points);
   if (latest.length < MIN_POINTS) return NONE;
   const raw = median(latest.map((p) => p.actual / p.estimate));
   return {
