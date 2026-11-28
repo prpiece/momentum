@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUTO_PLAN_DEFAULTS, autoPlan, planInputs, type AutoPlanSettings, type Busy, type Plan, type PlanInput, type PlanItem, type PlanWarning, type Unplaced } from "./autoPlan";
+import { AUTO_PLAN_DEFAULTS, autoPlan, nextBlock, planInputs, type AutoPlanSettings, type Busy, type Plan, type PlanInput, type PlanItem, type PlanWarning, type Unplaced } from "./autoPlan";
 import { fromWall, wallIn } from "./dates";
 import type { CalendarEvent, Schedule, Task } from "./types";
 
@@ -250,5 +250,26 @@ describe("planInputs", () => {
     const p = plan([daily, lunch]);
     expect(show(p)).toEqual(["d:2026-11-30 1/1 2026-11-30T10:05-10:35", "d:2026-12-01 1/1 2026-12-01T10:05-10:35", "d:2026-12-02 1/1 2026-12-02T10:05-10:35"]);
     expect(p.unplaced).toEqual([]);
+  });
+});
+
+describe("freeze window", () => {
+  const prev = [{ key: "a", chunk: 1, chunks: 1, start: at("2026-11-30T09:30"), end: at("2026-11-30T10:30") }];
+  const meeting = [busy("2026-11-30T10:00", "2026-11-30T11:00")];
+  it("keeps a block starting inside the window even when a meeting now overlaps it", () => {
+    expect(show(run({ items: [item("a", 60)], busy: meeting, previous: prev, freezeMin: 120 }))).toEqual(["a 1/1 2026-11-30T09:30-10:30"]);
+  });
+  it("moves it when no window applies", () => {
+    expect(show(run({ items: [item("a", 60)], busy: meeting, previous: prev }))).not.toEqual(["a 1/1 2026-11-30T09:30-10:30"]);
+  });
+});
+
+describe("nextBlock", () => {
+  const rec = (id: string, start: string, end: string, taskId = "t", revision = 2) => ({ id, taskId, occurrenceKey: null, chunk: 1, chunks: 2, start, end, revision });
+  it("is the task's first block that hasn't ended, in the current revision", () => {
+    const rs = [rec("a", "2026-11-30T09:00:00.000Z", "2026-11-30T10:00:00.000Z"), rec("b", "2026-12-01T09:00:00.000Z", "2026-12-01T10:00:00.000Z"), rec("old", "2026-11-30T15:00:00.000Z", "2026-11-30T16:00:00.000Z", "t", 1), rec("o", "2026-11-30T15:00:00.000Z", "2026-11-30T16:00:00.000Z", "other")];
+    expect(nextBlock(rs, "t", null, "2026-11-30T09:30:00.000Z")?.id).toBe("a");
+    expect(nextBlock(rs, "t", null, "2026-11-30T10:00:00.000Z")?.id).toBe("b");
+    expect(nextBlock(rs, "none", null, "2026-11-30T10:00:00.000Z")).toBeUndefined();
   });
 });

@@ -15,7 +15,7 @@ import { setDateOrder } from "@core/domain/dates";
 import { hydrate } from "@core/stores/data";
 import { hydrateFocus } from "@core/stores/focus";
 import { hydrateHabits } from "@core/stores/habits";
-import { hydratePlan } from "@core/stores/plan";
+import { hydratePlan, startAutoReplan } from "@core/stores/plan";
 import { useSettings } from "@core/stores/settings";
 import { router } from "expo-router";
 import { setScopeAsker } from "@core/stores/ask";
@@ -110,6 +110,7 @@ useSettings.subscribe((st, prev) => st.settings.dateFormat !== prev.settings.dat
 export const ready = Promise.all([useSettings.getState().hydrate(), hydrate(), hydrateHabits(), hydrateFocus(), hydratePlan()]).then(() => {
   applyDateOrder(useSettings.getState().settings.dateFormat);
   startWidgets();
+  startAutoReplan();
   startSocial(); // follows the signed-in account that startSync restores
   return startSync();
 });

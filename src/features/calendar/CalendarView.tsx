@@ -1,5 +1,5 @@
 import { Tip } from "../../components/ui/Tip";
-import { ChevronDown, ChevronLeft, ChevronRight, PanelRight, SlidersHorizontal, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, PanelRight, RefreshCw, SlidersHorizontal, X } from "lucide-react";
 import { useCallback, useMemo } from "react";
 import { MenuItem, MenuLabel, MenuSeparator, Popover, useMenu } from "../../components/ui/Popover";
 import { Switch } from "../../components/ui/Switch";
@@ -8,6 +8,7 @@ import { dayRange, rangeTitle, stepAnchor, viewDays } from "../../domain/calenda
 import { addDaysLocal, todayLocal } from "../../domain/dates";
 import { CAL_VIEWS, type CalView, type CalendarSettings } from "../../domain/types";
 import { useViewKeys } from "../../lib/shortcuts";
+import { replanNow } from "../../stores/plan";
 import { useSettings } from "../../stores/settings";
 import { setCalAnchor, setCalSpan, useUi } from "../../stores/ui";
 import { AgendaView } from "./AgendaView";
@@ -125,6 +126,13 @@ export function CalendarView() {
             <SlidersHorizontal size={16} strokeWidth={1.75} />
           </button>
           </Tip>
+          {settings.autoPlan.on && (
+            <Tip label="Re-plan now">
+            <button type="button" aria-label="Re-plan now" onClick={() => void replanNow()} className="btn btn-ghost icon-btn shrink-0">
+              <RefreshCw size={16} strokeWidth={1.75} />
+            </button>
+            </Tip>
+          )}
           <Tip label="Arrange tasks">
           <button type="button" aria-label="Toggle side panel" aria-pressed={cal.arrangeOpen} onClick={() => setCal({ arrangeOpen: !cal.arrangeOpen })} className={`btn btn-ghost icon-btn shrink-0 ${cal.arrangeOpen ? "is-on" : ""}`}>
             <PanelRight size={16} strokeWidth={1.75} />

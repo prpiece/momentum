@@ -10,6 +10,7 @@ import { PRIORITIES, PRIORITY_LABEL, type Priority, type WeekStart } from "../..
 import { useData } from "../../stores/data";
 import { useSettings } from "../../stores/settings";
 import { openContextMenu, openTask, setCalAnchor, setCalSpan, useUi } from "../../stores/ui";
+import { DoesntFit } from "../planning/DoesntFit";
 import { toggleDone } from "../tasks/actions";
 import { taskMenu } from "../tasks/taskMenu";
 import { useDerived } from "../tasks/selectors";
@@ -22,6 +23,9 @@ export function SidePanel({ weekStart, visible }: { weekStart: WeekStart; visibl
   return (
     <aside aria-label="Calendar panel" className="flex w-[var(--side-panel)] shrink-0 flex-col border-l border-border">
       <MiniMonth weekStart={weekStart} visible={visible} />
+      <div className="max-h-[40%] shrink-0 overflow-y-auto border-b border-border px-1 empty:hidden">
+        <DoesntFit />
+      </div>
       <ArrangeTasks />
     </aside>
   );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendarItems, dayRange, daySummary, droppedSchedule, itemsOnDay, layoutDay, minutesInDay, movedSpan, nudgedSchedule, rangeTitle, resizedEnd, resizedSchedule, snap, stepAnchor, viewDays, type CalItem } from "./calendar";
+import { calendarItems, dayRange, daySummary, droppedSchedule, itemsOnDay, layoutDay, minutesInDay, movedSpan, planItems, nudgedSchedule, rangeTitle, resizedEnd, resizedSchedule, snap, stepAnchor, viewDays, type CalItem } from "./calendar";
 import { atLocalTime, timed, wallKey } from "./dates";
 import { toVM, type TaskVM } from "./taskViews";
 import type { CalendarEvent, Schedule, Task } from "./types";
@@ -308,5 +308,14 @@ describe("keyboard nudges", () => {
     expect(nudgedSchedule({ kind: "day", date: "2026-10-26" }, "right")).toEqual({ kind: "day", date: "2026-10-27" });
     expect(nudgedSchedule({ kind: "day", date: "2026-10-26" }, "up")).toEqual({ kind: "day", date: "2026-10-19" });
     expect(nudgedSchedule({ kind: "none" }, "up")).toEqual({ kind: "none" });
+  });
+});
+
+describe("planItems (D376)", () => {
+  it("labels chunks of a split task and keeps whole tasks plain", () => {
+    const t = { id: "t", title: "Essay", priority: 2 } as never;
+    const rec = (id: string, chunk: number, chunks: number) => ({ id, taskId: "t", occurrenceKey: null, chunk, chunks, start: "2026-12-01T14:00:00.000Z", end: "2026-12-01T15:00:00.000Z", revision: 1 });
+    const items = planItems([rec("a", 2, 3), rec("b", 1, 1), { ...rec("c", 1, 1), taskId: "gone" }], { t }, () => "red");
+    expect(items.map((i) => [i.source, i.title, i.id, i.plan?.taskId])).toEqual([["plan", "Essay 2/3", "a", "t"], ["plan", "Essay", "b", "t"]]);
   });
 });

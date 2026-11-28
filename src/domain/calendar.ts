@@ -1,4 +1,5 @@
 import { addMonths, format, startOfMonth, startOfWeek } from "date-fns";
+import { planLabel, type PlanBlockRecord } from "./autoPlan";
 import { addDaysLocal, atLocalTime, daysBetween, durationMinutes, fromLocalDate, moveToDate, scheduleDate, timed, toLocalDate } from "./dates";
 import { occurrencesBetween } from "./recurrence";
 import type { TaskVM } from "./taskViews";
@@ -47,7 +48,8 @@ export type CalItem = {
   /** Unique per occurrence. */
   uid: string;
   /** `habit` items are read-only all-day markers (shown when the calendar option is on). */
-  source: "task" | "event" | "habit" | "focus";
+  source: "task" | "event" | "habit" | "focus" | "plan";
+  /** For `plan` items: the plan block's id (the task is in `plan`). */
   id: string;
   /** Occurrence key for recurring series, null otherwise. */
   key: string | null;
@@ -65,6 +67,8 @@ export type CalItem = {
   priority: Task["priority"];
   /** Events from a connected Google or Outlook calendar (D345) show a small mark. */
   provider?: CalProvider;
+  /** A plan block (D376): which task, and occurrence, it is a stretch of. */
+  plan?: { taskId: string; occurrenceKey: string | null };
 };
 
 function itemOf(
@@ -139,6 +143,24 @@ export function calendarItems(src: ItemSources, from: LocalDate, to: LocalDate):
       const item = itemOf({ ...base, key: o.key }, o.schedule, e.spanDays);
       if (item && inRange(item)) out.push(item);
     }
+  }
+  return out;
+}
+
+/** Plan blocks as calendar items: read as "Essay 1/3", draggable (a drop makes the task hand-placed). */
+export function planItems(blocks: readonly PlanBlockRecord[], tasks: Readonly<Record<string, Task>>, colorOf: (t: Task) => string): CalItem[] {
+  const out: CalItem[] = [];
+  for (const b of blocks) {
+    const t = tasks[b.taskId];
+    if (!t) continue;
+    const start = new Date(b.start);
+    const end = new Date(b.end);
+    out.push({
+      uid: `plan:${b.id}`, source: "plan", id: b.id, key: null, title: planLabel(t.title, b.chunk, b.chunks), allDay: false,
+      startDate: toLocalDate(start), endDate: toLocalDate(new Date(Math.max(start.getTime(), end.getTime() - 1))), start, end,
+      color: colorOf(t), done: false, recurring: b.occurrenceKey !== null, readOnly: false, priority: t.priority,
+      plan: { taskId: b.taskId, occurrenceKey: b.occurrenceKey },
+    });
   }
   return out;
 }

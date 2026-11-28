@@ -41,6 +41,7 @@ export const PALETTE_IDS = [
   "print",
   "undo-history",
   "pop-out",
+  "replan",
 ] as const;
 export type PaletteId = (typeof PALETTE_IDS)[number];
 
@@ -172,6 +173,9 @@ export const FEATURES: Feature[] = [
     commands: [palette("go-focus", "Go to Focus"), keys("G F", "Focus")] },
   { id: "undo-history", title: "See what just changed", howTo: "Run Undo history from the command palette to list recent changes with who made them, and undo back to any of them. The list is cleared when you quit.", icon: "undo", group: "Tasks", since: "1.3.0", core: false, commands: [palette("undo-history", "Undo history")] },
   { id: "pop-out", title: "Pop a list out into its own window", howTo: "Run Open in new window from the command palette on Today, Upcoming, Inbox or a list. The window is read-only: tick a task to complete it, click one to open it in Momentum. The pin keeps it on top of other windows, like a desktop widget.", icon: "window", group: "Views", since: "1.3.0", core: false, commands: [palette("pop-out", "Open this list in a new window")] },
+  // Auto-plan surfaces (D376)
+  { id: "plan-blocks", title: "See where auto-plan put your tasks", howTo: "With auto-plan on, plan blocks show in the calendar as dashed outlines, and Today and Upcoming show a task's planned time. Drag a plan block to a time to place the task there yourself; Undo brings it back. A task that doesn't fit before its deadline is listed under Doesn't fit in Plan my day and in the calendar's Arrange panel, with how many minutes are missing.", icon: "calendar", group: "Views", since: "1.3.2", core: false, commands: [] },
+  { id: "replan", title: "Re-plan now", howTo: "Re-plan now rebuilds the plan from the calendar's toolbar or the palette whenever you like. On its own the plan rebuilds when you open the app or change a task's Duration, Deadline, status or Planned date, at most 6 times a day, and it never moves a block starting within 2 hours. A note says what moved, with Undo.", icon: "calendar", group: "Views", since: "1.3.2", core: false, commands: [palette("replan", "Re-plan now")] },
   { id: "mini-window", title: "Keep the timer on top", howTo: "The mini window shows your next tasks, the timer and the matrix while you work elsewhere. Clicking the tray icon shows or hides it, and the tray tooltip says how many tasks are left today and which is next.", icon: "window", group: "Habits & focus", since: OLD, core: false,
     commands: [keys("Ctrl Alt M", "Show or hide the mini window (changeable in Settings)")] },
   { id: "streak-reminder", title: "Save a streak before it breaks", howTo: "At 18:00 (change it in Settings → Notifications) you get one reminder for habits with a running streak that you haven't done yet. Weekly habits are reminded on the week's last day.", icon: "target", group: "Habits & focus", since: "1.1.2", core: false, commands: [] },

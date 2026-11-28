@@ -64,7 +64,7 @@ if (popup === "mini") {
     box.append(h, p, b);
     throw e;
   }
-  void import("./stores/plan").then((p) => p.hydratePlan());
+  void import("./stores/plan").then(async (p) => (await p.hydratePlan(), p.startAutoReplan()));
   if (isTauri)
     void import("./stores/subscriptions").then(async (s) => {
       s.setFeedFetcher(async (url) => (await import("@tauri-apps/api/core")).invoke<string>("fetch_ics", { url }));
