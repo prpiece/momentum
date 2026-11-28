@@ -35,17 +35,26 @@ export type SyncIssue = { at: string; tbl: string; id: string; reason: string };
 /** Changes waiting in the outbox (and since when), and when a push last reached the server (SYNC-18). */
 export type SyncHealth = { pending: number; oldest: string | null; pushedAt: string | null };
 
-export const useSync = create<{ status: SyncStatus; account: string | null; issues: SyncIssue[]; health: SyncHealth }>(() => ({
+/** The first sync after sign-in: changes sent so far of those queued (D381). Null at any other time. */
+export type SyncProgress = { done: number; total: number };
+
+export const useSync = create<{ status: SyncStatus; account: string | null; issues: SyncIssue[]; health: SyncHealth; progress: SyncProgress | null }>(() => ({
   status: { kind: "off" },
   account: null,
   issues: [],
   health: { pending: 0, oldest: null, pushedAt: null },
+  progress: null,
 }));
 
 async function refreshHealth() {
   try {
     const [o] = await select<{ n: number; oldest: string | null }>("SELECT count(*) AS n, min(created_at) AS oldest FROM sync_outbox");
-    useSync.setState({ health: { pending: o?.n ?? 0, oldest: o?.oldest ?? null, pushedAt: await state("pushed_at") } });
+    const pending = o?.n ?? 0;
+    const p = useSync.getState().progress;
+    useSync.setState({
+      health: { pending, oldest: o?.oldest ?? null, pushedAt: await state("pushed_at") },
+      ...(p && { progress: { total: p.total, done: Math.max(0, p.total - pending) } }),
+    });
   } catch (err) {
     console.error("Couldn't read the sync queue", err);
   }
@@ -193,6 +202,7 @@ async function push(device: string): Promise<"ok" | "updateRequired"> {
         if (res.now !== null) await setState(d, "clock_offset", String(offset));
       });
       await addIssues(res.refused.map((x) => ({ at, tbl: String(x.tbl), id: String(x.id), reason: x.reason })));
+      await refreshHealth(); // the count (and the first sync's progress) moves with each batch
     }
     if (rows.length < 5000) return "ok";
   }
@@ -716,6 +726,18 @@ export async function queueLocalRows(d: Driver, skip: readonly RemoteRow[], at: 
  * `resume`: the same account again, carry on from the cursor.
  */
 export async function enableSync(account: string, mode: "fresh" | "resume"): Promise<FirstSync> {
+  // Signed in from here on (D381): the app shows the account at once, with the first sync's progress. A failure
+  // below puts it back, so the sign-in form returns for another code.
+  useSync.setState({ account, status: { kind: "syncing" }, progress: null });
+  try {
+    return await firstSync(account, mode);
+  } catch (err) {
+    useSync.setState({ account: null, status: { kind: "off" }, progress: null });
+    throw err;
+  }
+}
+
+async function firstSync(account: string, mode: "fresh" | "resume"): Promise<FirstSync> {
   let counts: FirstSync["counts"] = {};
   if (mode === "fresh") {
     await snapshotDatabase("before-sign-in");
@@ -736,6 +758,8 @@ export async function enableSync(account: string, mode: "fresh" | "resume"): Pro
       await setState(d, "account", account);
       await setState(d, "record", "1");
     });
+    const [q] = await select<{ n: number }>("SELECT count(*) AS n FROM sync_outbox");
+    useSync.setState({ progress: { done: 0, total: q?.n ?? 0 } });
   } else {
     await transact(async (d) => {
       await d.execute("DELETE FROM sync_state WHERE key = 'former_account'");
@@ -746,7 +770,11 @@ export async function enableSync(account: string, mode: "fresh" | "resume"): Pro
   useSync.setState({ account, status: { kind: "idle", at: null } });
   const device = await deviceId();
   schedule(account, device);
-  await syncNow();
+  try {
+    await syncNow();
+  } finally {
+    useSync.setState({ progress: null });
+  }
   return { counts };
 }
 
