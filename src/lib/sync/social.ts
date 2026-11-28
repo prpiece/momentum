@@ -126,7 +126,6 @@ export const removeFriend = (id: string) => call("remove_friend", { p_account: i
 export const unblockAccount = (id: string) => call("unblock_account", { p_account: id }).then(() => undefined);
 export const myBlocks = async (): Promise<Profile[]> => all(await call("my_blocks"), (r) => profile(r));
 export const blockAccount = (id: string) => call("block_account", { p_account: id }).then(() => undefined);
-export const findProfile = async (handle: string): Promise<Profile | null> => all(await call("find_profile", { p_handle: handle }), (r) => profile(r))[0] ?? null;
 export async function reportAccount(id: string, body: string, appVersion: string, platform: string) {
   const { error } = await supabase.from("reports").insert({ name: "Account report", email: "in-app@momentum.invalid", body, app_version: appVersion, platform, reported_id: id });
   if (error) fail(error.message, "send the report", error);
@@ -287,7 +286,5 @@ export async function createWebhook(): Promise<string> {
   return typeof s === "string" && /^[0-9a-f]{48}$/.test(s) ? s : fail("bad reply");
 }
 export const deleteWebhook = () => call("delete_webhook").then(() => undefined);
-/** The webhook's URL with the secret as its last path segment (older form, still accepted; SOC-21). */
-export const webhookUrl = (secret: string) => `${projectUrl}/functions/v1/inbound/webhook/${secret}`;
 /** The webhook's URL; the secret goes in the `X-Webhook-Secret` header, out of request logs (SOC-21). */
 export const webhookEndpoint = () => `${projectUrl}/functions/v1/inbound/webhook`;

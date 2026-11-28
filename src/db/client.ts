@@ -26,9 +26,6 @@ export function setDriver(opener: () => Promise<Driver>) {
   conn = undefined;
 }
 
-/** True once an app has set a driver: data persists. */
-export const hasDb = () => !!open;
-
 export function db(): Promise<Driver> {
   if (!open) throw new Error("No database driver set");
   conn ??= open();
