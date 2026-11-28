@@ -3,7 +3,7 @@ import { selectAfterWrites, upsert, write } from "../db/client";
 import { habitToRow, parseCheckin, parseGroup, parseHabit } from "../db/habitRows";
 import { parseAll, type Row } from "../db/rows";
 import { todayLocal } from "../domain/dates";
-import { isBuild, isDone, type CheckinMap, type Habit, type HabitCheckin, type HabitGroup, type Mood } from "../domain/habits";
+import { isBuild, isDone, type CheckinMap, type Habit, type HabitCheckin, type HabitGroup } from "../domain/habits";
 import { after, reorder } from "../domain/order";
 import type { LocalDate } from "../domain/types";
 import { uid } from "./data";
@@ -53,11 +53,6 @@ export const hydrateHabits = serially(load);
 export function replaceHabits(d: HabitData) {
   set({ habits: byId(d.habits), groups: byId(d.groups), checkins: nest(d.checkins) });
 }
-
-export const allHabitData = (): HabitData => {
-  const s = get();
-  return { habits: Object.values(s.habits), groups: Object.values(s.groups), checkins: Object.values(s.checkins).flatMap((m) => Object.values(m)) };
-};
 
 export function saveHabitData(d: HabitData) {
   return write(
@@ -153,8 +148,6 @@ export function tapCheckin(h: Habit, date: LocalDate, delta = 1) {
   setCheckin(h.id, date, { value: next });
   if (next > value) toast(isDone(h, next) && !isDone(h, value) ? `${h.name} done` : `${h.name}: ${next}`, { label: "Undo", run: () => setCheckin(h.id, date, { value }) });
 }
-
-export const setMood = (habitId: string, date: LocalDate, mood: Mood | null) => setCheckin(habitId, date, { mood });
 
 const mapCache = new WeakMap<Record<LocalDate, HabitCheckin>, CheckinMap>();
 const EMPTY: CheckinMap = new Map();

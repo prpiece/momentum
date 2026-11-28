@@ -27,8 +27,3 @@ export function createFromTemplate(templateId: string, listId = "inbox", anchor 
   };
   return make(specFromTemplate(tpl, anchor, uid), null);
 }
-
-export function deleteTemplate(templateId: string) {
-  const { settings, update } = useSettings.getState();
-  update({ templates: settings.templates.filter((t) => t.id !== templateId) });
-}
