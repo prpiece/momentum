@@ -6407,6 +6407,26 @@ const FEATURES = [
 		commands: [palette("pop-out", "Open this list in a new window")]
 	},
 	{
+		id: "plan-blocks",
+		title: "See where auto-plan put your tasks",
+		howTo: "With auto-plan on, plan blocks show in the calendar as dashed outlines, and Today and Upcoming show a task's planned time. Drag a plan block to a time to place the task there yourself; Undo brings it back. A task that doesn't fit before its deadline is listed under Doesn't fit in Plan my day and in the calendar's Arrange panel, with how many minutes are missing.",
+		icon: "calendar",
+		group: "Views",
+		since: "1.3.2",
+		core: false,
+		commands: []
+	},
+	{
+		id: "replan",
+		title: "Re-plan now",
+		howTo: "Re-plan now rebuilds the plan from the calendar's toolbar or the palette whenever you like. On its own the plan rebuilds when you open the app or change a task's Duration, Deadline, status or Planned date, at most 6 times a day, and it never moves a block starting within 2 hours. A note says what moved, with Undo.",
+		icon: "calendar",
+		group: "Views",
+		since: "1.3.2",
+		core: false,
+		commands: [palette("replan", "Re-plan now")]
+	},
+	{
 		id: "mini-window",
 		title: "Keep the timer on top",
 		howTo: "The mini window shows your next tasks, the timer and the matrix while you work elsewhere. Clicking the tray icon shows or hides it, and the tray tooltip says how many tasks are left today and which is next.",
