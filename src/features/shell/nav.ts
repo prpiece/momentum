@@ -13,6 +13,7 @@ import {
   Settings,
   Sun,
   Target,
+  History,
   Trash2,
   Users,
 } from "lucide-react";
@@ -40,10 +41,11 @@ export const MODULE_NAV: NavDef<Exclude<ModuleView, "settings" | "home">>[] = [
   { id: "review", label: "Review", icon: ClipboardCheck },
   { id: "logbook", label: "Logbook", icon: BookOpen },
   { id: "trash", label: "Trash", icon: Trash2 },
+  { id: "activity", label: "Activity", icon: History },
 ];
 
 /** Rarely opened destinations the sidebar folds under "More" (they stay in the palette and on Home). */
-export const SIDEBAR_MORE: readonly ViewId[] = ["someday", "waiting", "progress", "review", "logbook", "trash"];
+export const SIDEBAR_MORE: readonly ViewId[] = ["someday", "waiting", "progress", "review", "logbook", "trash", "activity"];
 
 export const SETTINGS_NAV: NavDef<"settings"> = { id: "settings", label: "Settings", icon: Settings };
 

@@ -6407,6 +6407,26 @@ const FEATURES = [
 		commands: [palette("pop-out", "Open this list in a new window")]
 	},
 	{
+		id: "plan-blocks",
+		title: "See where auto-plan put your tasks",
+		howTo: "With auto-plan on, plan blocks show in the calendar as dashed outlines, and Today and Upcoming show a task's planned time. Drag a plan block to a time to place the task there yourself; Undo brings it back. A task that doesn't fit before its deadline is listed under Doesn't fit in Plan my day and in the calendar's Arrange panel, with how many minutes are missing.",
+		icon: "calendar",
+		group: "Views",
+		since: "1.3.2",
+		core: false,
+		commands: []
+	},
+	{
+		id: "replan",
+		title: "Re-plan now",
+		howTo: "Re-plan now rebuilds the plan from the calendar's toolbar or the palette whenever you like. On its own the plan rebuilds when you open the app or change a task's Duration, Deadline, status or Planned date, at most 6 times a day, and it never moves a block starting within 2 hours. A note says what moved, with Undo.",
+		icon: "calendar",
+		group: "Views",
+		since: "1.3.2",
+		core: false,
+		commands: [palette("replan", "Re-plan now")]
+	},
+	{
 		id: "mini-window",
 		title: "Keep the timer on top",
 		howTo: "The mini window shows your next tasks, the timer and the matrix while you work elsewhere. Clicking the tray icon shows or hides it, and the tray tooltip says how many tasks are left today and which is next.",
@@ -6475,6 +6495,16 @@ const FEATURES = [
 		since: "1.2.1",
 		core: false,
 		commands: [palette("go-trash", "Go to Trash")]
+	},
+	{
+		id: "activity",
+		title: "See what changed and undo it",
+		howTo: "Activity lists recent changes to your tasks, newest first, with who or what made each one: you, an agent, a friend, a Connection, calendar sync or replanning. Undo puts one change, or a whole group, back. Filter by source at the top.",
+		icon: "undo",
+		group: "Tasks",
+		since: "1.5.0",
+		core: false,
+		commands: [palette("show-activity", "Show recent changes")]
 	},
 	{
 		id: "plan-day",
@@ -6646,10 +6676,30 @@ const FEATURES = [
 	{
 		id: "agents",
 		title: "Let your AI agent use Momentum",
-		howTo: "Settings → AI agents shows the setup for Claude, Cursor, Codex and Gemini. Or run momentum add \"call mom by fri 15m\" in a terminal. Deleted tasks go to the Trash: momentum trash lists them, momentum restore brings one back.",
+		howTo: "Settings → Connections → Set up this computer's CLI shows the setup for Claude, Cursor, Codex and Gemini. Or run momentum add \"call mom by fri 15m\" in a terminal. Deleted tasks go to the Trash: momentum trash lists them, momentum restore brings one back.",
 		icon: "window",
 		group: "Keyboard",
 		since: "1.2.0",
+		core: false,
+		commands: []
+	},
+	{
+		id: "agent-access",
+		title: "Choose what each agent may do",
+		howTo: "Settings → Connections → Add an agent on this computer gives an agent its own access: Read only, Add tasks or Edit tasks, plus Calendar and Delete. Change, rename or revoke any agent or chat there.",
+		icon: "window",
+		group: "Keyboard",
+		since: "1.3.2",
+		core: false,
+		commands: []
+	},
+	{
+		id: "agent-approvals",
+		title: "Approve deletes and big changes",
+		howTo: "When an agent or chat wants to delete a task or change more than five at once, Momentum asks first, on your computer or phone. Approve it and the agent tries again.",
+		icon: "window",
+		group: "Keyboard",
+		since: "1.3.2",
 		core: false,
 		commands: []
 	},
@@ -6660,6 +6710,16 @@ const FEATURES = [
 		icon: "help",
 		group: "Keyboard",
 		since: "1.1.2",
+		core: false,
+		commands: []
+	},
+	{
+		id: "planning-settings",
+		title: "Set up planning",
+		howTo: "Settings → Planning turns on auto-plan and sets your working hours, which calendars' all-day events count as busy, how far to trust your own Durations, and how much to study a day. Progress shows how far off your Durations usually are.",
+		icon: "calendar",
+		group: "Progress",
+		since: "1.4.0",
 		core: false,
 		commands: []
 	},
@@ -6680,6 +6740,36 @@ const FEATURES = [
 			keys("Ctrl ,", "Settings"),
 			keys("G ,", "Settings")
 		]
+	},
+	{
+		id: "assign-task",
+		title: "Assign a task",
+		howTo: "In a shared list, open a task and choose Assign to. Type @me in the filter to see your own, or @unassigned for tasks nobody has.",
+		icon: "users",
+		group: "Friends & sharing",
+		since: "1.3.2",
+		core: false,
+		commands: [token("@me", "Filter to tasks assigned to you"), token("@unassigned", "Filter to tasks nobody has")]
+	},
+	{
+		id: "plan-studying",
+		title: "Plan studying",
+		howTo: "Open an exam or assignment and choose Plan studying. It adds study sessions as subtasks and the auto-plan places them.",
+		icon: "target",
+		group: "Tasks",
+		since: "1.3.2",
+		core: false,
+		commands: []
+	},
+	{
+		id: "task-history",
+		title: "See who changed a task",
+		howTo: "Open a task and expand Activity. Each change shows who made it, and Undo where it can be undone.",
+		icon: "undo",
+		group: "Tasks",
+		since: "1.3.2",
+		core: false,
+		commands: []
 	}
 ];
 // src/domain/learnDurations.ts
@@ -6712,6 +6802,7 @@ const MODULE_VIEWS = [
 	"trash",
 	"review",
 	"logbook",
+	"activity",
 	"settings"
 ];
 const PRIORITIES = [

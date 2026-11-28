@@ -1,16 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { relativeDayLabel, todayLocal, toLocalDate } from "../../domain/dates";
-import type { ViewId } from "../../domain/types";
-import { go } from "../../stores/ui";
+import { openActivity } from "../../stores/ui";
 
 /** "Last used: Today", or that it never was. */
 export const lastUsedLabel = (iso: string | null) => (iso ? `Last used: ${relativeDayLabel(toLocalDate(new Date(iso)), todayLocal())}` : "Not used yet");
-
-/**
- * The Activity page filtered to one connection's changes. ponytail: the Activity page is another pass's; this is the
- * route agreed for it (`activity?source=<grant or link id>`), cast until that view joins `ViewId`.
- */
-export const openActivityFor = (sourceId: string) => go(`activity?source=${encodeURIComponent(sourceId)}` as ViewId);
 
 /** One agent or connection in Settings → Connections: name, what it is, what it may do, Recent changes, Revoke. */
 export function ConnectionRow(props: {
@@ -63,7 +56,7 @@ export function ConnectionRow(props: {
             {open ? "Done" : "Change"}
           </button>
         )}
-        <button type="button" className="btn btn-ghost" onClick={() => openActivityFor(props.sourceId)}>
+        <button type="button" className="btn btn-ghost" onClick={() => openActivity(props.sourceId)}>
           Recent changes
         </button>
         <button type="button" className="btn btn-ghost text-danger" onClick={props.onRevoke}>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CODE_LIFETIME_MS, classifyVerifyError, coalesceOutbox, keyFromId, pickProfile, parentCycleBreaks, pendingFields, planApply, pushBatches, tagWinner, toPatch, zoneToWrite, type OutboxRow, type RemoteRow, type SyncTable } from "./sync";
+import { CODE_LIFETIME_MS, RESEND_COOLDOWN_MS, progressText, resendWaitSeconds, waitingNote, classifyVerifyError, coalesceOutbox, keyFromId, pickProfile, parentCycleBreaks, pendingFields, planApply, pushBatches, tagWinner, toPatch, zoneToWrite, type OutboxRow, type RemoteRow, type SyncTable } from "./sync";
 
 const COLS = {
   folders: ["id", "name", "parent_id"],
@@ -212,4 +212,22 @@ describe("classifyVerifyError", () => {
     expect(classifyVerifyError({ message: "Failed to fetch" }, null)).toBe("other");
     expect(classifyVerifyError({ message: "Internal error", status: 500 }, null)).toBe("other");
   });
+});
+
+describe("sign-in and outbox text (D381)", () => {
+  it("counts the resend wait down to zero", () => {
+    expect(resendWaitSeconds(null, 0)).toBe(0);
+    expect(resendWaitSeconds(1000, 1000)).toBe(30);
+    expect(resendWaitSeconds(1000, 1000 + 29_001)).toBe(1);
+    expect(resendWaitSeconds(1000, 1000 + RESEND_COOLDOWN_MS)).toBe(0);
+  });
+  it("shows the waiting note only offline, or after a day", () => {
+    const now = Date.parse("2026-11-28T12:00:00Z");
+    const fresh = { pending: 2, oldest: "2026-11-28T11:00:00Z" };
+    expect(waitingNote(fresh, false, now)).toBeNull();
+    expect(waitingNote(fresh, true, now)).toMatch(/^2 changes waiting to sync, the oldest from/);
+    expect(waitingNote({ pending: 1, oldest: "2026-11-26T11:00:00Z" }, false, now)).toMatch(/^1 change waiting/);
+    expect(waitingNote({ pending: 0, oldest: null }, true, now)).toBeNull();
+  });
+  it("words the first sync's progress", () => expect(progressText({ done: 120, total: 640 })).toBe("Syncing 120 of 640"));
 });

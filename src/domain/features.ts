@@ -24,6 +24,7 @@ export const PALETTE_IDS = [
   "go-trash",
   "go-review",
   "go-logbook",
+  "show-activity",
   "plan-day",
   "shut-down",
   "go-settings",
@@ -40,6 +41,7 @@ export const PALETTE_IDS = [
   "print",
   "undo-history",
   "pop-out",
+  "replan",
 ] as const;
 export type PaletteId = (typeof PALETTE_IDS)[number];
 
@@ -171,6 +173,9 @@ export const FEATURES: Feature[] = [
     commands: [palette("go-focus", "Go to Focus"), keys("G F", "Focus")] },
   { id: "undo-history", title: "See what just changed", howTo: "Run Undo history from the command palette to list recent changes with who made them, and undo back to any of them. The list is cleared when you quit.", icon: "undo", group: "Tasks", since: "1.3.0", core: false, commands: [palette("undo-history", "Undo history")] },
   { id: "pop-out", title: "Pop a list out into its own window", howTo: "Run Open in new window from the command palette on Today, Upcoming, Inbox or a list. The window is read-only: tick a task to complete it, click one to open it in Momentum. The pin keeps it on top of other windows, like a desktop widget.", icon: "window", group: "Views", since: "1.3.0", core: false, commands: [palette("pop-out", "Open this list in a new window")] },
+  // Auto-plan surfaces (D376)
+  { id: "plan-blocks", title: "See where auto-plan put your tasks", howTo: "With auto-plan on, plan blocks show in the calendar as dashed outlines, and Today and Upcoming show a task's planned time. Drag a plan block to a time to place the task there yourself; Undo brings it back. A task that doesn't fit before its deadline is listed under Doesn't fit in Plan my day and in the calendar's Arrange panel, with how many minutes are missing.", icon: "calendar", group: "Views", since: "1.3.2", core: false, commands: [] },
+  { id: "replan", title: "Re-plan now", howTo: "Re-plan now rebuilds the plan from the calendar's toolbar or the palette whenever you like. On its own the plan rebuilds when you open the app or change a task's Duration, Deadline, status or Planned date, at most 6 times a day, and it never moves a block starting within 2 hours. A note says what moved, with Undo.", icon: "calendar", group: "Views", since: "1.3.2", core: false, commands: [palette("replan", "Re-plan now")] },
   { id: "mini-window", title: "Keep the timer on top", howTo: "The mini window shows your next tasks, the timer and the matrix while you work elsewhere. Clicking the tray icon shows or hides it, and the tray tooltip says how many tasks are left today and which is next.", icon: "window", group: "Habits & focus", since: OLD, core: false,
     commands: [keys("Ctrl Alt M", "Show or hide the mini window (changeable in Settings)")] },
   { id: "streak-reminder", title: "Save a streak before it breaks", howTo: "At 18:00 (change it in Settings → Notifications) you get one reminder for habits with a running streak that you haven't done yet. Weekly habits are reminded on the week's last day.", icon: "target", group: "Habits & focus", since: "1.1.2", core: false, commands: [] },
@@ -181,6 +186,8 @@ export const FEATURES: Feature[] = [
 
   { id: "trash", title: "Get a deleted task back", howTo: "Deleted tasks wait in Trash for 30 days. Open Trash to Restore one, or Delete forever.", icon: "undo", group: "Tasks", since: "1.2.1", core: false,
     commands: [palette("go-trash", "Go to Trash")] },
+  { id: "activity", title: "See what changed and undo it", howTo: "Activity lists recent changes to your tasks, newest first, with who or what made each one: you, an agent, a friend, a Connection, calendar sync or replanning. Undo puts one change, or a whole group, back. Filter by source at the top.", icon: "undo", group: "Tasks", since: "1.5.0", core: false,
+    commands: [palette("show-activity", "Show recent changes")] },
   { id: "plan-day", title: "Plan your day and shut down", howTo: "Plan my day walks you through yesterday's leftovers (Keep, Tomorrow, Someday, Drop), picks today's tasks and shows the time planned. Shut down shows what you finished and sweeps the rest. Both start from Home or the palette.", icon: "sun", group: "Tasks", since: "1.3.0", core: false,
     commands: [palette("plan-day", "Plan my day"), palette("shut-down", "Shut down for the day"), keys("K / T / S / D", "In the flow: keep, tomorrow, someday, drop")] },
   { id: "weekly-review", title: "Review your week", howTo: "Review lists what is overdue, follow-ups that are due, old Inbox items, Someday, last week's done count and next week, with a quick action on each task.", icon: "check", group: "Views", since: "1.3.0", core: false,
@@ -213,8 +220,14 @@ export const FEATURES: Feature[] = [
   { id: "agent-access", title: "Choose what each agent may do", howTo: "Settings → Connections → Add an agent on this computer gives an agent its own access: Read only, Add tasks or Edit tasks, plus Calendar and Delete. Change, rename or revoke any agent or chat there.", icon: "window", group: "Keyboard", since: "1.3.2", core: false, commands: [] },
   { id: "agent-approvals", title: "Approve deletes and big changes", howTo: "When an agent or chat wants to delete a task or change more than five at once, Momentum asks first, on your computer or phone. Approve it and the agent tries again.", icon: "window", group: "Keyboard", since: "1.3.2", core: false, commands: [] },
   { id: "report", title: "Report a problem", howTo: "Settings → Help → Report a problem sends us a description, and a screenshot if you like. It needs an internet connection.", icon: "help", group: "Keyboard", since: "1.1.2", core: false, commands: [] },
+  { id: "planning-settings", title: "Set up planning", howTo: "Settings → Planning turns on auto-plan and sets your working hours, which calendars' all-day events count as busy, how far to trust your own Durations, and how much to study a day. Progress shows how far off your Durations usually are.", icon: "calendar", group: "Progress", since: "1.4.0", core: false, commands: [] },
   { id: "help", title: "Find your way around", howTo: "Help lists every command; the tour shows the main ideas again.", icon: "help", group: "Keyboard", since: "1.0.0", core: false,
     commands: [palette("help", "Help"), palette("tour", "Take the tour"), palette("shortcuts", "Keyboard shortcuts", "?"), palette("go-settings", "Go to Settings"), keys("?", "Keyboard shortcuts"), keys("Ctrl ,", "Settings"), keys("G ,", "Settings")] },
+  // ---- Task details (UI pass for D366, D368, D373, D374, D371)
+  { id: "assign-task", title: "Assign a task", howTo: "In a shared list, open a task and choose Assign to. Type @me in the filter to see your own, or @unassigned for tasks nobody has.", icon: "users", group: "Friends & sharing", since: "1.3.2", core: false,
+    commands: [token("@me", "Filter to tasks assigned to you"), token("@unassigned", "Filter to tasks nobody has")] },
+  { id: "plan-studying", title: "Plan studying", howTo: "Open an exam or assignment and choose Plan studying. It adds study sessions as subtasks and the auto-plan places them.", icon: "target", group: "Tasks", since: "1.3.2", core: false, commands: [] },
+  { id: "task-history", title: "See who changed a task", howTo: "Open a task and expand Activity. Each change shows who made it, and Undo where it can be undone.", icon: "undo", group: "Tasks", since: "1.3.2", core: false, commands: [] },
 ];
 
 /** Help search: every word must appear in the title, how-to or a command. */

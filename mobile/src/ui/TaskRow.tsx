@@ -1,11 +1,15 @@
 import { router } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
 import Swipeable, { SwipeDirection, type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
+import { nextBlock } from "@core/domain/autoPlan";
+import { plannedWhen } from "@core/domain/planText";
 import { formatMinutes, formatTime, relativeDayLabel, todayLocal } from "@core/domain/dates";
 import type { TaskVM } from "@core/domain/taskViews";
 import { INBOX_ID, PRIORITY_LABEL, PRIORITY_VAR } from "@core/domain/types";
 import { useData } from "@core/stores/data";
+import { useAssigneeLabel } from "@core/stores/members";
+import { usePlan } from "@core/stores/plan";
 import { useSettings } from "@core/stores/settings";
 import { toggleDone } from "@core/stores/taskActions";
 import { canEdit } from "@/social/roles";
@@ -61,6 +65,7 @@ export function TaskRow({ vm, depth = 0, showList = true }: { vm: TaskVM; depth?
   const t = vm.task;
   const list = useData((s) => s.lists[t.listId]);
   const tags = useData((s) => s.tags);
+  const assignee = useAssigneeLabel(t.assigneeId);
   const timeFormat = useSettings((s) => s.settings.timeFormat);
   const swipe = useRef<SwipeableMethods>(null);
   const [width, setWidth] = useState(360);
@@ -70,6 +75,10 @@ export function TaskRow({ vm, depth = 0, showList = true }: { vm: TaskVM; depth?
   const today = todayLocal();
   const time = vm.schedule.kind === "timed" ? formatTime(new Date(vm.schedule.start), timeFormat) : null;
   const when = vm.date === null ? null : vm.date === today ? time : `${relativeDayLabel(vm.date, today)}${time ? ` ${time}` : ""}`;
+  // Where auto-plan put it (D376), for a task without a time of its own.
+  const blocks = usePlan((s) => s.blocks);
+  const planned = useMemo(() => (!done && vm.schedule.kind !== "timed" ? nextBlock(Object.values(blocks), t.id, vm.key, new Date().toISOString()) : undefined), [blocks, done, t.id, vm.key, vm.schedule.kind]);
+  const plannedAt = planned ? `Plan ${plannedWhen(planned, today, timeFormat)}` : null;
   const overdue = !done && vm.date !== null && vm.date < today;
   const ring = t.priority ? resolveColor(c, PRIORITY_VAR[t.priority]) : c.controlBorder;
   const checklist = t.checklist.length ? `${t.checklist.filter((i) => i.done).length}/${t.checklist.length}` : null;
@@ -82,6 +91,7 @@ export function TaskRow({ vm, depth = 0, showList = true }: { vm: TaskVM; depth?
   const meta = (
     <>
       {when ? <Text style={[s.meta, { color: overdue ? c.danger : c.muted }]}>{when}</Text> : null}
+      {plannedAt ? <Text style={[s.meta, { color: c.fg2 }]}>{plannedAt}</Text> : null}
       {t.reminders.length && !done ? <Icon name="bell" size={13} color={c.muted} /> : null}
       {t.recurrence ? <Icon name="repeat" size={13} color={c.muted} /> : null}
       {deadline ? <Text style={[s.meta, { color: deadlineLate ? c.danger : c.fg2, fontWeight: deadlineLate ? "600" : "400" }]}>{deadline}</Text> : null}
@@ -94,6 +104,15 @@ export function TaskRow({ vm, depth = 0, showList = true }: { vm: TaskVM; depth?
       ) : null}
       {checklist ? <Text style={[s.meta, { color: c.muted }]}>{checklist}</Text> : null}
       {t.tags.map((id) => (tags[id] ? <Text key={id} style={[s.meta, { color: c.muted }]}>{`#${tags[id].name}`}</Text> : null))}
+      {assignee ? (
+        assignee === "You" ? (
+          <Text style={[s.meta, { color: c.fg2 }]}>You</Text>
+        ) : (
+          <View style={[s.avatar, { backgroundColor: c.surface2 }]} accessibilityLabel={`Assigned to ${assignee}`}>
+            <Text style={{ fontSize: 11, fontWeight: "600", color: c.fg2 }}>{assignee.slice(0, 1).toUpperCase()}</Text>
+          </View>
+        )
+      ) : null}
       {listShown ? (
         <View style={s.listTag}>
           <View style={[s.dot, { backgroundColor: resolveColor(c, listShown.color, c.muted) }]} />
@@ -102,8 +121,8 @@ export function TaskRow({ vm, depth = 0, showList = true }: { vm: TaskVM; depth?
       ) : null}
     </>
   );
-  const hasMeta = !!(when || t.reminders.length || t.recurrence || checklist || t.tags.length || listShown || deadline || duration || waiting);
-  const label = [t.title, when ? `planned ${when}` : null, deadline, duration, waiting ? `waiting for ${waiting}` : null, overdue ? "overdue" : null, t.priority ? `${PRIORITY_LABEL[t.priority]} priority` : null].filter(Boolean).join(", ");
+  const hasMeta = !!(assignee || when || plannedAt || t.reminders.length || t.recurrence || checklist || t.tags.length || listShown || deadline || duration || waiting);
+  const label = [t.title, when ? `planned ${when}` : null, plannedAt, deadline, duration, waiting ? `waiting for ${waiting}` : null, assignee ? `assigned to ${assignee}` : null, overdue ? "overdue" : null, t.priority ? `${PRIORITY_LABEL[t.priority]} priority` : null].filter(Boolean).join(", ");
 
   return (
     <Swipeable
@@ -163,6 +182,7 @@ const s = StyleSheet.create({
   metaRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10, rowGap: 2, marginTop: 3 },
   meta: { fontSize: 13, lineHeight: 18, fontVariant: ["tabular-nums"] },
   listTag: { flexDirection: "row", alignItems: "center", gap: 5 },
+  avatar: { width: 18, height: 18, borderRadius: 9, alignItems: "center", justifyContent: "center" },
   dot: { width: 7, height: 7, borderRadius: 4 },
   action: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: GUTTER },
 });

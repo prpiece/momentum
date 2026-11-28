@@ -1,6 +1,6 @@
 import { useSortable } from "@dnd-kit/sortable";
-import { ChevronRight, CornerDownRight, ListChecks, ListTree, Pin, Repeat, Bell, FileText, Hourglass } from "lucide-react";
-import { memo, useState } from "react";
+import { ChevronRight, CornerDownRight, ListChecks, ListTree, Pin, Repeat, Bell, FileText, Hourglass, CalendarClock } from "lucide-react";
+import { memo, useMemo, useState } from "react";
 import { ListGlyph } from "../../components/ui/AppIcon";
 import { TaskCheckbox } from "../../components/ui/TaskCheckbox";
 import { formatMinutes, formatTime, relativeDayLabel, todayLocal } from "../../domain/dates";
@@ -9,7 +9,11 @@ import { blockingCount } from "../../domain/waiting";
 import type { TreeRow } from "../../domain/taskViews";
 import { DropLine, dropSide, SORT_TRANSITION } from "../../lib/dnd";
 import { reducedMotion, withTransition } from "../../lib/motion";
+import { nextBlock } from "../../domain/autoPlan";
+import { plannedWhen } from "../../domain/planText";
 import { useData } from "../../stores/data";
+import { useAssigneeLabel } from "../../stores/members";
+import { usePlan } from "../../stores/plan";
 import { useSettings } from "../../stores/settings";
 import { openContextMenu, openTask, setFilter, toggleCollapsed, useUi } from "../../stores/ui";
 import { toggleDone } from "./actions";
@@ -41,7 +45,11 @@ export const TaskRow = memo(function TaskRow(props: {
   // "Blocked by X" (FEAT-21): the title of the open task this one waits on.
   const blocker = useData((s) => (vm.blocked && t.waiting?.kind === "task" ? s.tasks[t.waiting.taskId]?.title : undefined));
   const blocking = useData((s) => blockingCount(t.id, s.tasks));
+  const assignee = useAssigneeLabel(t.assigneeId);
   const timeFormat = useSettings((s) => s.settings.timeFormat);
+  // Where auto-plan put it (D376): the first plan block still ahead, for a task without a time of its own.
+  const blocks = usePlan((s) => s.blocks);
+  const planned = useMemo(() => (t.status === "open" && vm.schedule.kind !== "timed" ? nextBlock(Object.values(blocks), t.id, vm.key, new Date().toISOString()) : undefined), [blocks, t.id, t.status, vm.key, vm.schedule.kind]);
 
   const { setNodeRef, attributes, listeners, transform, transition, isDragging, isOver, index, activeIndex, active } = useSortable({
     id: `${props.container}:${t.id}`,
@@ -136,6 +144,12 @@ export const TaskRow = memo(function TaskRow(props: {
             blocking {blocking}
           </span>
         )}
+        {planned && (
+          <span className="inline-flex shrink-0 items-center gap-[3px] tabular-nums text-fg-2" title="Planned by auto-plan" aria-label={`Planned ${plannedWhen(planned, todayLocal(), timeFormat)}`}>
+            <CalendarClock size={14} strokeWidth={1.75} />
+            {plannedWhen(planned, todayLocal(), timeFormat)}
+          </span>
+        )}
         {t.schedule.kind !== "timed" && t.durationMin ? <span className="shrink-0 tabular-nums" aria-label={`Takes ${formatMinutes(t.durationMin)}`}>{formatMinutes(t.durationMin)}</span> : null}
         {t.deadline && (
           <span className={`shrink-0 tabular-nums ${deadlinePassed(t, today) ? "font-medium text-danger" : "text-fg-2"}`} aria-label={`Deadline ${relativeDayLabel(t.deadline, today)}`}>
@@ -170,6 +184,11 @@ export const TaskRow = memo(function TaskRow(props: {
               #{tags[id].name}
             </button>
           ) : null,
+        )}
+        {assignee && (
+          <span className={`shrink-0 ${assignee === "You" ? "text-fg-2" : ""}`} title={`Assigned to ${assignee === "You" ? "you" : `@${assignee}`}`}>
+            {assignee === "You" ? "You" : `@${assignee}`}
+          </span>
         )}
         {props.parent && (
           <span className="inline-flex min-w-0 max-w-40 items-center gap-1" title={`Subtask of ${props.parent}`}>

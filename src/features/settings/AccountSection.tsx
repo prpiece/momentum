@@ -4,6 +4,9 @@ import { clearSyncIssues, signOut, syncNow, useSync } from "../../lib/sync/engin
 import { setFocus } from "../../lib/sync/social";
 import { syncConfigured } from "../../lib/sync/supabase";
 import { Spinner } from "../../components/ui/Spinner";
+import { progressText } from "../../domain/sync";
+import { useOnline } from "../../lib/useOnline";
+import { useResendWait } from "../../lib/useResendWait";
 import { SiteLink } from "./SiteLink";
 import { confirm, toast } from "../../stores/ui";
 
@@ -22,33 +25,41 @@ function SignIn() {
   const [sent, setSent] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [sentAt, setSentAt] = useState<number | null>(null);
+  const [problem, setProblem] = useState<{ message: string; expired: boolean } | null>(null);
+  const wait = useResendWait(sentAt);
+  const online = useOnline();
 
   const send = async () => {
     setBusy(true);
     const error = await sendCode(email);
     setBusy(false);
     if (error) return toast(error);
+    setSentAt(Date.now());
+    setProblem(null);
+    setCode("");
     setSent(true);
   };
 
   const verify = async () => {
     setBusy(true);
-    const { message, synced } = await verifyCode(email, code, () =>
+    const { ok, message, reason, synced } = await verifyCode(email, code, () =>
       confirm(
         "Add this device's data to your account?",
         "The data here belongs to another account. Add it to the account you're signing in to, or remove it from this device (a backup is kept).",
         "Add it",
       ),
     );
-    toast(message);
-    // The form stays until the first sync sets the account, so it stays busy too: a second tap would reuse a spent code.
-    if (synced) toast(await synced);
     setBusy(false);
+    toast(message);
+    setProblem(ok ? null : { message, expired: reason === "expired" });
+    void synced?.then(toast);
   };
 
   return (
     <div className="space-y-3">
       <p className="text-fg-2">Sign in to keep your tasks, habits and settings in step on every device. Without an account, Momentum keeps working exactly as before.</p>
+      {!online && <p className="text-[length:var(--fs-sm)] text-fg-2">You're offline. Signing in needs a connection; Momentum keeps working on this device.</p>}
       {!sent ? (
         <form
           className="space-y-3"
@@ -77,12 +88,20 @@ function SignIn() {
             if (/^\d{6}$/.test(code.trim())) void verify();
           }}
         >
-          <p className="text-[length:var(--fs-sm)] text-fg-2">We sent a 6-digit code to {email.trim()}.</p>
+          <p className="text-[length:var(--fs-sm)] text-fg-2">We sent a 6-digit code to {email.trim()}. The code lasts 10 minutes.</p>
           <input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" aria-label="Code" className="input w-40 tabular-nums" />
-          <div className="flex gap-2">
+          {problem && (
+            <p className="text-[length:var(--fs-sm)] text-danger" role="alert">
+              {problem.message}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={busy || !/^\d{6}$/.test(code.trim())} className="btn btn-primary">
               {busy ? <Spinner /> : null}
               {busy ? "Signing in…" : "Sign in"}
+            </button>
+            <button type="button" disabled={busy || wait > 0} onClick={() => void send()} className={problem?.expired ? "btn btn-primary" : btn}>
+              <span className="tabular-nums">{wait > 0 ? `Send a new code in ${wait} s` : "Send a new code"}</span>
             </button>
             <button type="button" disabled={busy} onClick={() => setSent(false)} className={btn}>
               Use another email
@@ -98,6 +117,7 @@ function SignedIn({ account }: { account: string }) {
   const status = useSync((s) => s.status);
   const issues = useSync((s) => s.issues);
   const health = useSync((s) => s.health);
+  const progress = useSync((s) => s.progress);
   const [email, setEmail] = useState<string | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [devices, setDevices] = useState<Device[]>([]);
@@ -148,6 +168,12 @@ function SignedIn({ account }: { account: string }) {
 
   return (
     <div className="space-y-4">
+      {status.kind === "syncing" && !health.pushedAt && (
+        <div className="card flex items-center gap-2 p-3" role="status">
+          <Spinner />
+          <span className="tabular-nums">{progress ? progressText(progress) : "Signed in. Syncing…"}</span>
+        </div>
+      )}
       {deletesAt && (
         <div className="card space-y-2 p-3" role="alert">
           <p>

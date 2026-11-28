@@ -4,12 +4,14 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSprin
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { calendarItems, coversDay, dayRange, droppedSchedule, itemsOnDay, layoutDay, minutesInDay, movedSpan, rangeTitle, resizedEnd, resizedSchedule, stepAnchor, viewDays, type CalItem } from "@core/domain/calendar";
+import { calendarItems, planItems, coversDay, dayRange, droppedSchedule, itemsOnDay, layoutDay, minutesInDay, movedSpan, rangeTitle, resizedEnd, resizedSchedule, stepAnchor, viewDays, type CalItem } from "@core/domain/calendar";
+import { currentBlocks } from "@core/domain/autoPlan";
 import { accentForeground } from "@core/domain/color";
 import { addDaysLocal, durationMinutes, formatTime, fromLocalDate, relativeDayLabel } from "@core/domain/dates";
 import { derive } from "@core/domain/taskViews";
 import type { LocalDate, Task, WeekStart } from "@core/domain/types";
 import { useData } from "@core/stores/data";
+import { usePlan } from "@core/stores/plan";
 import { applySchedule, currentSchedule } from "@core/stores/schedule";
 import { useSettings } from "@core/stores/settings";
 import { useToday } from "@/ui/useToday";
@@ -34,7 +36,8 @@ const daysOf = (view: View_, anchor: LocalDate, weekStart: WeekStart): LocalDate
 const step = (view: View_, anchor: LocalDate, dir: 1 | -1) => (view === "3day" ? addDaysLocal(anchor, 3 * dir) : stepAnchor(view, anchor, dir));
 
 const openItem = (i: CalItem) => {
-  if (i.source === "task") router.push({ pathname: "/task/[id]", params: { id: i.id, key: i.key ?? "" } });
+  if (i.plan) router.push({ pathname: "/task/[id]", params: { id: i.plan.taskId, key: i.plan.occurrenceKey ?? "" } });
+  else if (i.source === "task") router.push({ pathname: "/task/[id]", params: { id: i.id, key: i.key ?? "" } });
   else if (i.source === "event") router.push({ pathname: "/event/[id]", params: { id: i.id, key: i.key ?? "" } });
 };
 const newAt = (day: LocalDate, minute: number | null) => router.push({ pathname: "/event/[id]", params: { id: "new", day, minute: minute === null ? "" : String(minute) } });
@@ -53,10 +56,16 @@ export default function Calendar() {
   const lists = useData((s) => s.lists);
   const events = useData((s) => s.events);
   const days = useMemo(() => daysOf(view, anchor, weekStart), [view, anchor, weekStart]);
+  const planOn = useSettings((s) => s.settings.autoPlan.on);
+  const blocks = usePlan((s) => s.blocks);
   const items = useMemo(() => {
     const colorOf = (t: Task) => lists[t.listId]?.color ?? "var(--accent)";
-    return calendarItems({ tasks: derive(tasks, lists).active, events: Object.values(events), colorOf, showCompleted: true }, days[0], days[days.length - 1]);
-  }, [tasks, lists, events, days]);
+    const active = derive(tasks, lists).active;
+    const out = calendarItems({ tasks: active, events: Object.values(events), colorOf, showCompleted: true }, days[0], days[days.length - 1]);
+    // Plan blocks (D376): dashed outlines; dragging one places its task by hand.
+    if (planOn) out.push(...planItems(currentBlocks(Object.values(blocks)), Object.fromEntries(active.map((v) => [v.task.id, v.task])), colorOf).filter((i) => i.endDate >= days[0] && i.startDate <= days[days.length - 1]));
+    return out;
+  }, [tasks, lists, events, days, planOn, blocks]);
 
   const title =
     view === "3day"
@@ -174,7 +183,7 @@ function Block({ item, top, height, left, width, day, days, colIndex, colW, c }:
   const reduceMotion = useReducedMotion();
   const scale = useSharedValue(1);
   const lifted = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-  const editable = !item.readOnly && (item.source === "task" || item.source === "event") && (item.source !== "task" || canEdit(useData.getState().tasks[item.id]?.listId));
+  const editable = !item.readOnly && (item.source === "task" || item.source === "event" || item.source === "plan") && (item.source === "event" || canEdit(useData.getState().tasks[item.plan?.taskId ?? item.id]?.listId));
   const ref = { source: item.source, id: item.id, key: item.key };
   const settle = () => (setDrag(null), (scale.value = reduceMotion ? 1 : withSpring(1, { damping: 18, stiffness: 300 })));
 
@@ -218,7 +227,9 @@ function Block({ item, top, height, left, width, day, days, colIndex, colW, c }:
     })
     .onFinalize(settle);
 
+  const plan = item.source === "plan";
   const color = resolveColor(c, item.color);
+  const ink = plan ? c.fg : accentForeground(color);
   const moving = drag && !drag.dh ? span : null;
   const shownTop = moving ? moving.start * PPM : top;
   const shownHeight = span ? Math.max(20, (span.end - span.start) * PPM) : Math.max(20, height);
@@ -227,22 +238,23 @@ function Block({ item, top, height, left, width, day, days, colIndex, colW, c }:
       <Animated.View
         style={[
           s.block,
-          { top: shownTop, height: shownHeight, left: left + (drag?.dx ?? 0) + 1, width: width - 2, backgroundColor: color, opacity: item.done ? 0.55 : 1, zIndex: drag ? 10 : 1 },
+          { top: shownTop, height: shownHeight, left: left + (drag?.dx ?? 0) + 1, width: width - 2, backgroundColor: plan ? c.surface : color, opacity: item.done ? 0.55 : 1, zIndex: drag ? 10 : 1 },
+          plan && { borderWidth: 1.5, borderStyle: "dashed", borderColor: color },
           drag && s.lifted,
           lifted,
         ]}
         accessibilityRole="button"
-        accessibilityLabel={`${item.title}${item.start ? `, ${formatTime(item.start, timeFormat)}` : ""}`}
+        accessibilityLabel={`${plan ? "Plan block, " : ""}${item.title}${item.start ? `, ${formatTime(item.start, timeFormat)}` : ""}`}
       >
-        <Text numberOfLines={Math.max(1, Math.floor(height / 16))} style={{ color: accentForeground(color), fontSize: 12, fontWeight: "600", textDecorationLine: item.done ? "line-through" : "none" }}>
+        <Text numberOfLines={Math.max(1, Math.floor(height / 16))} style={{ color: ink, fontSize: 12, fontWeight: "600", textDecorationLine: item.done ? "line-through" : "none" }}>
           {item.title}
         </Text>
         {span ? (
-          <Text numberOfLines={1} style={{ color: accentForeground(color), fontSize: 11, fontVariant: ["tabular-nums"] }}>
+          <Text numberOfLines={1} style={{ color: ink, fontSize: 11, fontVariant: ["tabular-nums"] }}>
             {clock(span.start)} – {clock(span.end)}
           </Text>
         ) : null}
-        {editable && height >= 32 ? (
+        {editable && !plan && height >= 32 ? (
           <GestureDetector gesture={resize}>
             <View style={s.handle} accessibilityLabel="Resize" />
           </GestureDetector>

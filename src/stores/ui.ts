@@ -47,6 +47,8 @@ type UiStore = {
   planning: "plan" | "shutdown" | null;
   /** Filter-bar query per task view (session-only). */
   filters: Partial<Record<ViewId, string>>;
+  /** Activity (D378) narrowed to one Connection, by its link id; null shows every source. */
+  activityLink: string | null;
 };
 
 export const useUi = create<UiStore>(() => ({
@@ -67,6 +69,7 @@ export const useUi = create<UiStore>(() => ({
   tourOpen: false,
   planning: null,
   filters: {},
+  activityLink: null,
 }));
 const set = useUi.setState;
 
@@ -76,7 +79,7 @@ export const setFilter = (view: ViewId, query: string) => set((s) => ({ filters:
 let leaveGuard: (() => Promise<boolean>) | null = null;
 export const setLeaveGuard = (g: (() => Promise<boolean>) | null) => (leaveGuard = g);
 export const go = (view: ViewId) => {
-  const change = () => set({ view, selection: [], drawer: null, contextMenu: null });
+  const change = () => set((s) => ({ view, selection: [], drawer: null, contextMenu: null, activityLink: view === "activity" ? s.activityLink : null }));
   if (!leaveGuard || view === "settings") return change();
   void leaveGuard().then((ok) => ok && change());
 };
@@ -104,6 +107,8 @@ export const openTask = (id: string, key: string | null = null) => {
 export const closeDrawer = () => useUi.getState().drawer && withTransition(() => set({ drawer: null }));
 export const setSelection = (selection: string[]) => set({ selection });
 export const setPalette = (paletteOpen: boolean) => set({ paletteOpen });
+/** Opens Activity, optionally narrowed to one Connection (its link id): the Connections screen links here. */
+export const openActivity = (linkId: string | null = null) => (set({ activityLink: linkId }), go("activity"));
 export const setShortcuts = (shortcutsOpen: boolean) => set({ shortcutsOpen });
 export const openPlanning = (planning: UiStore["planning"]) => set({ planning, paletteOpen: false });
 export const setImport = (importOpen: boolean) => set({ importOpen });

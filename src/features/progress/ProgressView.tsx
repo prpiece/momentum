@@ -12,6 +12,7 @@ import { useFocus } from "../../stores/focus";
 import { useHabits, valuesOf } from "../../stores/habits";
 import { useSettings } from "../../stores/settings";
 import { Heatmap } from "./Heatmap";
+import { LearnCard } from "./LearnCard";
 import { TimeCard } from "./TimeCard";
 
 /** Extra trend charts (focus time) contributed by other features. */
@@ -117,6 +118,10 @@ export function ProgressView() {
 
         <div className="min-[720px]:col-span-4">
           <TimeCard />
+        </div>
+
+        <div className="min-[720px]:col-span-4">
+          <LearnCard />
         </div>
 
         {sections.map((s) => (

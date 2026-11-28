@@ -11,7 +11,14 @@ import { BEFORE_PRESETS, DAY_PRESETS, reminderLabel } from "@core/domain/reminde
 import { derive, sortVMs } from "@core/domain/taskViews";
 import { INBOX_ID, PRIORITY_LABEL, PRIORITY_VAR, type Priority, type Reminder, type Schedule } from "@core/domain/types";
 import { addTask, ensureTags, moveTasks, updateTask, useData } from "@core/stores/data";
-import { startFocus } from "@core/stores/focus";
+import { startFocus, useFocus } from "@core/stores/focus";
+import { assignable } from "@core/domain/assignee";
+import { currentBlocks } from "@core/domain/autoPlan";
+import { learnDurations, learnedFor, learnedLine } from "@core/domain/learnDurations";
+import { planLine } from "@core/domain/planLine";
+import { useAssigneeLabel, useListPeople } from "@core/stores/members";
+import { usePlan } from "@core/stores/plan";
+import { useSync } from "@core/lib/sync/engine";
 import { useSettings } from "@core/stores/settings";
 import { deleteTasks, editTask, toggleDone } from "@core/stores/taskActions";
 import { FONTS, GUTTER, resolveColor, useColors } from "@/theme";
@@ -82,6 +89,17 @@ export default function TaskSheet() {
     if (draft.current.notes === undefined && !focused.current) setNotes((t?.description ?? "").replace(ATTACHMENT, "").trim());
   }, [t?.description]);
   const { viewer } = useRole(t?.listId);
+  const { shared, people } = useListPeople(t?.listId ?? "");
+  const me = useSync((x) => x.account);
+  const assignee = useAssigneeLabel(t?.assigneeId ?? null);
+  const settings = useSettings((x) => x.settings);
+  const blocks = usePlan((x) => x.blocks);
+  const sessions = useFocus((x) => x.sessions);
+  const plan = useMemo(() => planLine(currentBlocks(Object.values(blocks)).filter((b) => b.taskId === id && b.occurrenceKey === (t?.recurrence ? occurrence : null)), new Date(), timeFormat), [blocks, id, occurrence, t?.recurrence, timeFormat]);
+  const learned = useMemo(() => {
+    if (!t?.durationMin || settings.learn.mode === "off") return null;
+    return learnedLine(t.durationMin, learnedFor(learnDurations(Object.values(tasks), Object.values(sessions), settings.learn), t.listId, settings.learn.useGlobal), settings.learn.mode);
+  }, [t?.durationMin, t?.listId, tasks, sessions, settings.learn]);
   const complete = useComplete(t ? { task: t, key: occurrence ?? vm?.key ?? null } : null);
 
   if (!t || t.deletedAt)
@@ -180,6 +198,13 @@ export default function TaskSheet() {
     const to = await choose("List", options);
     if (to && to !== t.listId) moveTasks([t.id], to);
   };
+  const chooseAssignee = async () => {
+    const who = await choose<string>("Assign to", [
+      { value: "", label: "Unassigned", icon: "slash", selected: !t.assigneeId },
+      ...assignable(people).map((p) => ({ value: p.id, label: p.id === me ? "You" : `@${p.handle}${p.displayName ? ` · ${p.displayName}` : ""}`, icon: "user" as const, selected: p.id === t.assigneeId })),
+    ]);
+    if (who !== null) updateTask(t.id, { assigneeId: who || null });
+  };
   const chooseTag = async () => {
     const tid = await choose<string>("Tags", [
       ...Object.values(tagsById)
@@ -265,6 +290,7 @@ export default function TaskSheet() {
           <FieldRow icon="bell" title="Reminder" value={t.reminders.map(reminderLabel).join(", ") || (date ? "None" : "Set a date first")} onPress={chooseReminder} />
           <FieldRow icon="flag" title="Priority" value={PRIORITY_LABEL[t.priority]} valueColor={t.priority ? resolveColor(c, PRIORITY_VAR[t.priority]) : undefined} onPress={choosePriority} />
           <FieldRow icon="list" title="List" value={list?.name ?? "Inbox"} onPress={chooseList} />
+          {shared ? <FieldRow icon="user" title="Assign to" value={t.assigneeId ? (assignee === "You" ? "You" : assignee ? `@${assignee}` : "Someone") : "Unassigned"} onPress={chooseAssignee} /> : null}
           <FieldRow icon="tag" title="Tags" value={tagNames || "None"} onPress={chooseTag} />
           {more ? (
             <>
@@ -273,6 +299,19 @@ export default function TaskSheet() {
             </>
           ) : null}
         </Card>
+        {plan || learned ? (
+          <View style={{ paddingHorizontal: GUTTER, paddingTop: 8, gap: 4 }}>
+            {plan ? <Text variant="meta" style={{ color: c.muted }}>{plan}</Text> : null}
+            {learned ? (
+              <Text variant="meta" style={{ color: c.muted }}>
+                {learned.text}
+                {learned.kind === "suggest" && !viewer ? (
+                  <Text variant="meta" style={{ color: c.accentText }} onPress={() => updateTask(t.id, { durationMin: learned.minutes })} accessibilityRole="button">{`  Use ${formatMinutes(learned.minutes)}`}</Text>
+                ) : null}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
         {more ? null : (
           <Pressable onPress={() => setMore(true)} accessibilityRole="button" style={s.more}>
             <Icon name="chevron-down" size={16} color={c.muted} />

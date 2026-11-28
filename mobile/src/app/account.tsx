@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
+import { useNetworkState } from "expo-network";
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "react-native";
 import { deleteAccount, keepAccount, loadAccount, saveHandle, sendCode, statusText, verifyCode, type AccountInfo } from "@core/lib/sync/account";
+import { progressText, waitingNote } from "@core/domain/sync";
+import { useResendWait } from "@core/lib/useResendWait";
 import { loadSignIn } from "@core/lib/sync/signInMemory";
 import { signOut, syncNow, useSync } from "@core/lib/sync/engine";
 import { syncConfigured } from "@core/lib/sync/supabase";
@@ -29,6 +32,10 @@ function SignIn({ c }: { c: Colors }) {
   const [sent, setSent] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [sentAt, setSentAt] = useState<number | null>(null);
+  const [problem, setProblem] = useState<{ message: string; expired: boolean } | null>(null);
+  const wait = useResendWait(sentAt);
+  const offline = useNetworkState().isConnected === false;
   const canSend = agreed && email.includes("@") && !busy;
   const canVerify = /^\d{6}$/.test(code.trim()) && !busy;
 
@@ -37,6 +44,9 @@ function SignIn({ c }: { c: Colors }) {
     const error = await sendCode(email);
     setBusy(false);
     if (error) return toast(error);
+    setSentAt(Date.now());
+    setProblem(null);
+    setCode("");
     setSent(true);
   };
   // Back from a killed app: the email, consent and (while the code is valid) the code step.
@@ -49,13 +59,13 @@ function SignIn({ c }: { c: Colors }) {
   }, []);
   const verify = async (token: string) => {
     setBusy(true);
-    const { message, synced } = await verifyCode(email, token, () =>
+    const { ok, message, reason, synced } = await verifyCode(email, token, () =>
       ask("Add this phone's data to your account?", "The data here belongs to another account. Add it to the account you're signing in to, or remove it from this phone (a backup is kept).", "Add it", "Remove it"),
     );
-    toast(message);
-    // The form stays until the first sync sets the account, so it stays busy too: a second tap would reuse a spent code.
-    if (synced) toast(await synced);
     setBusy(false);
+    toast(message);
+    setProblem(ok ? null : { message, expired: reason === "expired" });
+    void synced?.then(toast);
   };
   // The sixth digit signs in; no separate tap.
   const typeCode = (t: string) => {
@@ -66,6 +76,7 @@ function SignIn({ c }: { c: Colors }) {
   return (
     <View style={styles.stack}>
       <Text style={[styles.body, { color: c.fg2 }]}>Sign in to keep your tasks, habits and settings in step with your computer. Without an account, Momentum works offline on this phone.</Text>
+      {offline ? <Text style={[styles.small, { color: c.fg2 }]}>You're offline. Signing in needs a connection; Momentum keeps working on this phone.</Text> : null}
       {!sent ? (
         <>
           <Field c={c} value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoComplete="email" textContentType="emailAddress" onSubmitEditing={() => canSend && void send()} />
@@ -87,9 +98,15 @@ function SignIn({ c }: { c: Colors }) {
         </>
       ) : (
         <>
-          <Text style={[styles.small, { color: c.fg2 }]}>We sent a 6-digit code to {email.trim()}.</Text>
+          <Text style={[styles.small, { color: c.fg2 }]}>We sent a 6-digit code to {email.trim()}. The code lasts 10 minutes.</Text>
           <Field c={c} value={code} onChangeText={typeCode} placeholder="123456" keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" onSubmitEditing={() => canVerify && void verify(code)} />
+          {problem ? (
+            <Text style={[styles.small, { color: c.danger }]} accessibilityRole="alert">
+              {problem.message}
+            </Text>
+          ) : null}
           <Button c={c} label={busy ? "Signing in…" : "Sign in"} onPress={() => verify(code)} disabled={!canVerify} busy={busy} />
+          <Button c={c} label={wait > 0 ? `Send a new code in ${wait} s` : "Send a new code"} onPress={send} disabled={busy || wait > 0} secondary={!problem?.expired} />
           <Button c={c} label="Use another email" onPress={() => setSent(false)} secondary />
         </>
       )}
@@ -99,6 +116,9 @@ function SignIn({ c }: { c: Colors }) {
 
 function SignedIn({ account, c }: { account: string; c: Colors }) {
   const status = useSync((s) => s.status);
+  const health = useSync((s) => s.health);
+  const progress = useSync((s) => s.progress);
+  const waiting = waitingNote(health, status.kind === "offline", Date.now());
   const [info, setInfo] = useState<AccountInfo | null>(null);
   const [handle, setHandle] = useState("");
   const [name, setName] = useState("");
@@ -169,7 +189,10 @@ function SignedIn({ account, c }: { account: string; c: Colors }) {
           </Text>
         </View>
       )}
-      <Text style={[styles.body, { color: c.fg2 }]}>{statusText(status)}</Text>
+      <Text style={[styles.body, { color: c.fg2 }]} accessibilityLiveRegion="polite">
+        {progress ? progressText(progress) : statusText(status)}
+      </Text>
+      {waiting ? <Text style={[styles.small, { color: c.fg2 }]}>{waiting}</Text> : null}
       <Button c={c} label="Sync now" onPress={() => void syncNow()} secondary />
       <Text style={[styles.label, { color: c.muted }]}>Signed-in devices</Text>
       {info?.devices.map((d) => (

@@ -2,7 +2,9 @@
  * The people in each active share, with roles (assign-tasks spec, D366). In memory, like the social store it
  * follows: refreshed when `shares` changes. Offline, the last list stays.
  */
+import { useEffect, useMemo } from "react";
 import { create } from "zustand";
+import { useSync } from "../lib/sync/engine";
 import { sharesCoveringList } from "../domain/shareAccess";
 import type { Person } from "../domain/assignee";
 import { shareMembers, type Member } from "../lib/sync/social";
@@ -26,6 +28,27 @@ export function peopleOf(listId: string): Person[] {
   if (!list) return [];
   const { byShare } = useMembers.getState();
   return sharesCoveringList(useSocial.getState().shares, folders, list).flatMap((s) => byShare[s.shareId] ?? []);
+}
+
+/** Whether a list is under an active share, and who it lists (everyone, viewers included). Loads the people once when shared. */
+export function useListPeople(listId: string): { shared: boolean; people: Person[] } {
+  const shares = useSocial((s) => s.shares);
+  const lists = useData((s) => s.lists);
+  const folders = useData((s) => s.folders);
+  const byShare = useMembers((s) => s.byShare);
+  const covering = useMemo(() => (lists[listId] ? sharesCoveringList(shares.filter((s) => s.status === "active"), folders, lists[listId]) : []), [shares, lists, folders, listId]);
+  const shared = covering.length > 0;
+  useEffect(() => {
+    if (shared) void loadMembers();
+  }, [shared]);
+  return { shared, people: useMemo(() => covering.flatMap((s) => byShare[s.shareId] ?? []), [covering, byShare]) };
+}
+
+/** "You" for your own account id, the handle for another member, null when unassigned or not known yet. */
+export function useAssigneeLabel(id: string | null): string | null {
+  const me = useSync((s) => s.account);
+  const handle = useMembers((s) => (id && id !== me ? Object.values(s.byShare).flat().find((p) => p.id === id)?.handle ?? null : null));
+  return id && id === me ? "You" : handle;
 }
 
 useSocial.subscribe((s, p) => {

@@ -316,3 +316,20 @@ export function classifyVerifyError(e: { message: string; code?: string; status?
   if (invalid) return "wrong";
   return "other";
 }
+
+/** "Send a new code" waits this long after a code goes out (client-side; the server's email limit is the real one, D259). */
+export const RESEND_COOLDOWN_MS = 30_000;
+/** Whole seconds until a new code may be sent; 0 when it may. */
+export const resendWaitSeconds = (sentAt: number | null, now: number) => (sentAt === null ? 0 : Math.max(0, Math.ceil((sentAt + RESEND_COOLDOWN_MS - now) / 1000)));
+
+/** The first sync's progress as a line: "Syncing 120 of 640". */
+export const progressText = (p: { done: number; total: number }) => `Syncing ${p.done} of ${p.total}`;
+
+/** The phone's "waiting to sync" line (offline-merge spec): only when offline with changes waiting, or when the oldest has waited over a day. */
+export function waitingNote(h: { pending: number; oldest: string | null }, offline: boolean, now: number): string | null {
+  if (h.pending <= 0) return null;
+  const since = h.oldest ? Date.parse(h.oldest) : NaN;
+  if (!offline && !(now - since > 86_400_000)) return null;
+  const n = `${h.pending} ${h.pending === 1 ? "change" : "changes"} waiting to sync`;
+  return Number.isNaN(since) ? `${n}.` : `${n}, the oldest from ${new Date(since).toLocaleDateString([], { day: "numeric", month: "short" })}.`;
+}

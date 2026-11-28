@@ -18,6 +18,7 @@ import { type ReactNode, useState } from "react";
 import { IconTile } from "../components/ui/AppIcon";
 import { useData } from "../stores/data";
 import { useHabits } from "../stores/habits";
+import { usePlan } from "../stores/plan";
 import { useUi } from "../stores/ui";
 import { QUADRANT_INFO } from "../domain/matrix";
 import { reducedMotion } from "./motion";
@@ -33,7 +34,7 @@ export type DragData =
   /** `date`: the row's day, in views that move tasks between days by dragging (D253). */
   | { type: "task"; id: string; key: string | null; container?: string; date?: string | null }
   /** Calendar block move/resize. `edge` is set when resizing. */
-  | { type: "block"; id: string; key: string | null; edge: "start" | "end" | null; source: "task" | "event" }
+  | { type: "block"; id: string; key: string | null; edge: "start" | "end" | null; source: "task" | "event" | "plan" }
   | { type: "habit"; id: string }
   /** Board column grabbed by its header. */
   | { type: "column"; id: string; listId: string }
@@ -108,7 +109,7 @@ function dragName(d: unknown): string {
   const { tasks, events, lists, sections } = useData.getState();
   switch (d.type) {
     case "task": return tasks[d.id]?.title ?? "task";
-    case "block": return (d.source === "event" ? events[d.id]?.title : tasks[d.id]?.title) ?? "item";
+    case "block": return (d.source === "event" ? events[d.id]?.title : d.source === "plan" ? tasks[usePlan.getState().blocks[d.id]?.taskId ?? ""]?.title : tasks[d.id]?.title) ?? "item";
     case "habit": return useHabits.getState().habits[d.id]?.name ?? "habit";
     case "column": return sections[d.id]?.name ?? "column";
     case "listrow": return lists[d.id]?.name ?? "list";

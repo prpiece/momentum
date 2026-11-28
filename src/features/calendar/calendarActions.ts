@@ -57,6 +57,7 @@ onDrop("slot", (drag, drop, e) => {
 onDrop("arrange", (drag) => {
   const ref = dragRef(drag);
   if (!ref) return;
+  if (ref.source === "plan") return; // a plan block is already unscheduled: the plan places it
   if (ref.source === "event") return toast("Events can't be unscheduled");
   void applySchedule(ref, { kind: "none" });
 });

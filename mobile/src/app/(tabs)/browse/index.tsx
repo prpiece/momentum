@@ -98,6 +98,7 @@ export default function Browse() {
       <View style={[s.divider, { backgroundColor: c.border }]} />
       <NavRow icon="clock" title="Focus" onPress={() => router.push("/focus")} />
       <NavRow icon="users" title="Friends" detail={requests ? `${requests} new` : undefined} onPress={() => router.push("/friends")} />
+      <NavRow icon="rotate-ccw" title="Activity" onPress={() => router.push("/activity" as "/friends") /* typed routes regenerate on the next expo start */} />
       <NavRow icon="settings" title="Settings" onPress={() => router.push("/settings")} />
       <NavRow icon="gift" title="What's new" onPress={() => router.push("/whats-new")} />
       <NavRow icon="alert-circle" title="Report a problem" onPress={() => router.push("/report")} />

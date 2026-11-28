@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FocusSession } from "./focus";
-import { adjustedMinutes, learnDurations, learnedFor, longSessions, plannedMinutes, plannerMinutes, suggestedMinutes, type Learned, type LearnSettings } from "./learnDurations";
+import { adjustedMinutes, learnDurations, learnedFor, learnedLine, longSessions, plannedMinutes, plannerMinutes, suggestedMinutes, type Learned, type LearnSettings } from "./learnDurations";
 import type { Task } from "./types";
 
 const day = (n: number) => `2026-11-${String(n).padStart(2, "0")}`;
@@ -179,5 +179,16 @@ describe("longSessions", () => {
   it("lists sessions over 4 hours that are not yet confirmed, longest first", () => {
     const s = [sess("a", 240), sess("b", 241, at(2)), sess("c", 11 * 60, at(3)), sess("d", 600, at(4), { confirmed: true })];
     expect(longSessions(s).map((x) => x.taskId)).toEqual(["c", "b"]);
+  });
+});
+
+describe("learnedLine", () => {
+  const slow: Learned = { kind: "learned", factor: 1.5, count: 8, medianActual: 90, medianEstimate: 60 };
+  it("offers in suggest mode, informs in plan mode, stays quiet otherwise", () => {
+    expect(learnedLine(60, slow, "suggest")).toEqual({ kind: "suggest", minutes: 90, text: "You usually take longer on these: 1h 30m?" });
+    expect(learnedLine(60, slow, "plan")?.text).toBe("You usually take longer on these. Planned as 1h 30m.");
+    expect(learnedLine(60, slow, "off")).toBeNull();
+    expect(learnedLine(60, { kind: "none" }, "suggest")).toBeNull();
+    expect(learnedLine(60, { ...slow, factor: 1 }, "suggest")).toBeNull();
   });
 });

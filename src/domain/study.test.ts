@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AUTO_PLAN_DEFAULTS, autoPlan, planInputs } from "./autoPlan";
 import { addDaysLocal } from "./dates";
-import { NO_STUDY, STUDY_DEFAULTS, STUDY_GROUP, parseStudy, planStudy, plannerShort, reconcile, sessionize, studyDay, summarizeSessions, wantsSessions, workingMinutes, type SessionChanges, type StudyPlanTask, type StudyPrefs, type StudyTaskInput } from "./study";
+import { NO_STUDY, STUDY_DEFAULTS, STUDY_GROUP, parseStudy, planStudy, plannerShort, reconcile, sessionize, studyDay, studyLine, summarizeSessions, wantsSessions, workingMinutes, type SessionChanges, type StudyPlanTask, type StudyPrefs, type StudyTaskInput } from "./study";
 import type { Task } from "./types";
 
 const TODAY = "2026-11-30"; // a Monday
@@ -291,4 +291,11 @@ describe("study plan values", () => {
     expect(workingMinutes([{ start: "22:00", end: "02:00" }])).toBe(240);
     expect(workingMinutes([])).toBe(0);
   });
+});
+
+it("writes the progress line", () => {
+  const s = [task("a", { status: "done", durationMin: 60 }), task("b", { durationMin: 30 }), task("c", { deletedAt: "x" })];
+  expect(studyLine(s, 300)).toBe("1 of 2 sessions done, 1h of 5h");
+  expect(studyLine(s, null)).toBe("1 of 2 sessions done");
+  expect(studyLine([], 300)).toBeNull();
 });

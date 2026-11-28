@@ -87,6 +87,8 @@ export type PlanInput = {
   previous: readonly PlanBlock[];
   /** Minutes per local day per item group. */
   groupCaps: Readonly<Record<string, number>>;
+  /** Blocks starting within this many minutes of `now` are kept as they are, even if they now clash (the freeze window). */
+  freezeMin?: number;
 };
 
 export type Plan = { blocks: PlanBlock[]; unplaced: Unplaced[]; warnings: PlanWarning[] };
@@ -183,7 +185,7 @@ export function autoPlan(input: PlanInput): Plan {
     if (!it || it.minutes === null || b.e <= now) continue;
     // ponytail: a shorter Duration drops whole kept blocks rather than trimming one.
     if (placedMin(it.key) + mins(b) > it.minutes) continue;
-    if (b.s < now) {
+    if (b.s < now + (input.freezeMin ?? 0) * MIN) {
       reserve(it, { ...b, day: dayIn(b.s, zone), started: true }); // started: immovable
       continue;
     }
@@ -317,8 +319,11 @@ export const calendarOf = (e: CalendarEvent): string =>
 export function allDayBusy(choices: Readonly<Record<string, AllDay>>, e: CalendarEvent): boolean {
   const pick = choices[calendarOf(e)];
   if (pick) return pick === "busy";
-  return e.countdown === null && !/#contacts@group\.v\.calendar\.google\.com$/.test(e.link?.calendarId ?? "");
+  return e.countdown === null && calendarDefault(e.link?.calendarId ?? "") === "busy";
 }
+
+/** What an all-day event in this provider calendar does when the user hasn't chosen: busy, except Google's birthdays. */
+export const calendarDefault = (calendarId: string): AllDay => (/#contacts@group\.v\.calendar\.google\.com$/.test(calendarId) ? "free" : "busy");
 
 const DAY = 86_400_000;
 
@@ -418,6 +423,13 @@ export function currentBlocks(records: readonly PlanBlockRecord[]): PlanBlockRec
 /** As planner blocks, for `PlanInput.previous`. */
 export const asPlanBlocks = (records: readonly PlanBlockRecord[]): PlanBlock[] =>
   records.map((r) => ({ key: blockKey(r), chunk: r.chunk, chunks: r.chunks, start: r.start, end: r.end }));
+
+/** "Essay 2/3" for a chunk of a split task, the plain title otherwise. */
+export const planLabel = (title: string, chunk: number, chunks: number) => (chunks > 1 ? `${title} ${chunk}/${chunks}` : title);
+
+/** The task's (or occurrence's) first block that hasn't ended, for Today and Upcoming. `records` need not be the current plan only. */
+export const nextBlock = (records: readonly PlanBlockRecord[], taskId: string, occurrenceKey: string | null, now: Instant): PlanBlockRecord | undefined =>
+  currentBlocks(records).find((b) => b.taskId === taskId && b.occurrenceKey === occurrenceKey && b.end > now);
 
 /** "Doesn't fit": unplaced work that has a Duration. A task with none is "needs a duration" instead (story 9). */
 export const doesntFit = (unplaced: readonly Unplaced[]): Unplaced[] => unplaced.filter((u) => u.reason.kind !== "noDuration");

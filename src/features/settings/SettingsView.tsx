@@ -1,9 +1,12 @@
 import { formatTime } from "../../domain/dates";
-import { Trash2, Bell, ChevronLeft, ChevronRight, CircleUser, Database, Info, LifeBuoy, type LucideIcon, Mic, Palette, Plug, Search, Settings2, Wrench } from "lucide-react";
+import { CalendarClock, Trash2, Bell, ChevronLeft, ChevronRight, CircleUser, Database, Info, LifeBuoy, type LucideIcon, Mic, Palette, Plug, Search, Settings2, Wrench } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { PageHead } from "../../components/ui/PageHead";
 import { Switch } from "../../components/ui/Switch";
 import { Segmented } from "../../components/ui/Segmented";
+import { AllDayChoices, AutoPlanSection } from "./AutoPlanSection";
+import { LearnRows, StudyRows } from "./LearnStudySection";
+import { Row, Toggle } from "./Row";
 import { AccountSection } from "./AccountSection";
 import { ConnectionsSection } from "./ConnectionsSection";
 import { AboutSection, DataSection } from "./DataSection";
@@ -37,14 +40,6 @@ function Card({ children }: { children: ReactNode }) {
   return <div className="overflow-hidden rounded-card border border-border bg-surface [&>*]:px-3.5 [&>*]:py-3 [&>*+*]:border-t [&>*+*]:border-border">{children}</div>;
 }
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex min-h-[60px] flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <span className="font-medium">{label}</span>
-      {children}
-    </div>
-  );
-}
 
 function AccentPicker({ value, onChange }: { value: AccentId; onChange: (id: AccentId) => void }) {
   const swatch = "size-[22px] rounded-full swatch";
@@ -67,14 +62,6 @@ function AccentPicker({ value, onChange }: { value: AccentId; onChange: (id: Acc
   );
 }
 
-function Toggle({ checked, onChange, text }: { checked: boolean; onChange: (v: boolean) => void; text: string }) {
-  return (
-    <span className="flex items-center gap-2.5 text-[length:var(--fs-sm)] text-muted">
-      {text}
-      <Switch checked={checked} onChange={onChange} label={text} />
-    </span>
-  );
-}
 
 /** Click, then press a combination (Ctrl/Alt plus a key) to record it. */
 function ShortcutInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
@@ -114,6 +101,7 @@ const PAGES: Page[] = [
   { id: "settings-general", title: "General", icon: Settings2 },
   { id: "settings-appearance", title: "Appearance", icon: Palette },
   { id: "settings-notifications", title: "Notifications & sounds", icon: Bell },
+  { id: "settings-planning", title: "Planning", icon: CalendarClock },
   { id: VOICE_SECTION_ID, title: "Voice", icon: Mic },
   { id: "settings-data", title: "Data", icon: Database },
   { id: HELP_SECTION_ID, title: "Help", icon: LifeBuoy },
@@ -121,7 +109,7 @@ const PAGES: Page[] = [
   ...(import.meta.env.DEV ? [{ id: "settings-developer", title: "Developer", icon: Wrench }] : []),
 ];
 /** Pages the list shows together, like the groups on a phone's settings screen. */
-const GROUPS = [["settings-account", "settings-connections"], ["settings-general", "settings-appearance", "settings-notifications"], [VOICE_SECTION_ID, "settings-data"], [HELP_SECTION_ID, "settings-about"], ["settings-developer"]];
+const GROUPS = [["settings-account", "settings-connections"], ["settings-general", "settings-appearance", "settings-notifications", "settings-planning"], [VOICE_SECTION_ID, "settings-data"], [HELP_SECTION_ID, "settings-about"], ["settings-developer"]];
 
 /** Searchable settings: [page, label as shown on that page]. The label is found in the page text to scroll to it. */
 const INDEX: [string, string][] = [
@@ -133,6 +121,7 @@ const INDEX: [string, string][] = [
   ["settings-notifications", "Notifications"], ["settings-notifications", "Task reminders"], ["settings-notifications", "When things start"], ["settings-notifications", "Habit reminders"],
   ["settings-notifications", "Daily summary"], ["settings-notifications", "Streak at risk"], ["settings-notifications", "Start focus at time blocks"], ["settings-notifications", "Focus timer"], ["settings-notifications", "Style"], ["settings-notifications", "Popup position"], ["settings-notifications", "Chime"],
   ["settings-notifications", "Timer sounds"], ["settings-notifications", "Volume"],
+  ["settings-planning", "Auto-plan"], ["settings-planning", "Plan late tasks"], ["settings-planning", "Most planned per day"], ["settings-planning", "All-day events"], ["settings-planning", "Learn from my finished tasks"], ["settings-planning", "Study session length"], ["settings-planning", "Most study per day"],
   [VOICE_SECTION_ID, "Voice model"], [VOICE_SECTION_ID, "Microphone"], [VOICE_SECTION_ID, "Push to talk"],
   ["settings-account", "Sync now"], ["settings-account", "Sign out"],
   ["settings-connections", "Agents"], ["settings-connections", "Add an agent on this computer"], ["settings-connections", "Link a chat"], ["settings-connections", "Linked chats"], ["settings-connections", "Webhook"],
@@ -495,6 +484,25 @@ export function SettingsView() {
         </Row>
         <p className="text-[length:var(--fs-sm)] text-muted">Hold the shortcut, say a task, let go, then press Enter. Or say “start focus”, “stop focus”, “open today”, “show matrix”, “show completed” or “open calendar”.</p>
       </Card>
+    ),
+    "settings-planning": (
+      <>
+        <Card>
+          <AutoPlanSection s={s} update={update} />
+        </Card>
+        <h2 className="t-label -mb-2 text-muted">All-day events</h2>
+        <Card>
+          <AllDayChoices s={s} update={update} />
+        </Card>
+        <h2 className="t-label -mb-2 text-muted">Learned durations</h2>
+        <Card>
+          <LearnRows s={s} update={update} />
+        </Card>
+        <h2 className="t-label -mb-2 text-muted">Study</h2>
+        <Card>
+          <StudyRows s={s} update={update} />
+        </Card>
+      </>
     ),
     "settings-account": (
       <Card>

@@ -29,6 +29,7 @@ beforeEach(() => {
   kv.clear();
   readFails = false;
   f.situation = "fresh";
+  f.verifyOtp.mockClear();
   f.verifyOtp.mockResolvedValue({ data: { user: { id: "A" } }, error: null });
   f.enableSync.mockImplementation(() => new Promise((res) => (f.release = () => res({ counts: { tasks: 3, lists: 1, habits: 2 } }))));
   setSignInStore({
@@ -51,6 +52,17 @@ describe("verifyCode", () => {
     expect(f.enableSync).toHaveBeenCalledWith("A", "fresh");
     f.release!();
     await expect(r.synced).resolves.toBe("Added 3 tasks, 1 lists and 2 habits (6 items) to your account.");
+  });
+  it("refuses a second tap while the first is still checking, so the code is spent once", async () => {
+    let answer!: (v: boolean) => void;
+    f.situation = "otherAccount";
+    const first = verifyCode("a@b.c", "123456", () => new Promise<boolean>((r) => (answer = r)));
+    await vi.waitFor(() => expect(f.verifyOtp).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await verifyCode("a@b.c", "123456", noMerge)).toMatchObject({ ok: false });
+    expect(f.verifyOtp).toHaveBeenCalledTimes(1);
+    answer(true);
+    expect((await first).ok).toBe(true);
   });
   it("says sync is back on for the same account", async () => {
     f.situation = "resume";

@@ -38,6 +38,9 @@ export async function verifyCode(
   code: string,
   addOtherData: () => Promise<boolean>,
 ): Promise<{ ok: boolean; message: string; reason?: VerifyFailure; synced?: Promise<string> }> {
+  // A code works once: a second call while the first is still checking would only spend it (D381).
+  if (verifying) return { ok: false, reason: "other", message: "Signing in…" };
+  verifying = true;
   try {
     const { data, error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: "email" });
     if (error || !data.user) {
@@ -62,8 +65,11 @@ export async function verifyCode(
   } catch (err) {
     console.error(err);
     return { ok: false, reason: "other", message: `Sign-in failed: ${err instanceof Error ? err.message : String(err)}` };
+  } finally {
+    verifying = false;
   }
 }
+let verifying = false;
 
 /** The profile is cached in sync_state so an offline start keeps the handle instead of asking for one again. */
 const cacheProfile = (account: string, p: Profile) => setLocalState("profile", JSON.stringify({ account, ...p })).catch(console.error);

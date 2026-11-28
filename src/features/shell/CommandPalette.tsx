@@ -9,7 +9,7 @@ import type { ViewId } from "../../domain/types";
 import { useData } from "../../stores/data";
 import { createFromTemplate } from "../../stores/templates";
 import { openSettingsPage, trackDone, useSettings } from "../../stores/settings";
-import { go, openEvent, openPlanning, openTask, setImport, setPalette, setShortcuts, useUi } from "../../stores/ui";
+import { go, openActivity, openEvent, openPlanning, openTask, setImport, setPalette, setShortcuts, useUi } from "../../stores/ui";
 import { snippet } from "../../domain/searchExtra";
 import { ListDialog } from "../tasks/ListDialog";
 import { openTour } from "./Tour";
@@ -18,6 +18,7 @@ import { useDerived } from "../tasks/selectors";
 import { FEATURE_ICON, HELP_SECTION_ID } from "../help/featureIcons";
 import { parsePopView } from "../../domain/popout";
 import { setUndoHistory } from "../../stores/undo";
+import { replanNow } from "../../stores/plan";
 import { UndoHistory } from "../undo/UndoHistory";
 import { showInCurrentView } from "../tasks/viewOptions";
 
@@ -51,6 +52,7 @@ function PaletteBody({ onNewList }: { onNewList: () => void }) {
   const update = useSettings((s) => s.update);
   const collapsed = useSettings((s) => s.settings.sidebarCollapsed);
   const showCompleted = useSettings((s) => s.settings.showCompleted);
+  const autoPlanOn = useSettings((s) => s.settings.autoPlan.on);
   const templates = useSettings((s) => s.settings.templates);
   const view = useUi((s) => s.view);
   const close = () => setPalette(false);
@@ -74,6 +76,7 @@ function PaletteBody({ onNewList }: { onNewList: () => void }) {
       "go-trash": navTo("trash"),
       "go-review": navTo("review"),
       "go-logbook": navTo("logbook"),
+      "show-activity": () => (openActivity(), close()),
       "plan-day": () => openPlanning("plan"),
       "shut-down": () => openPlanning("shutdown"),
       "go-settings": navTo("settings"),
@@ -87,6 +90,7 @@ function PaletteBody({ onNewList }: { onNewList: () => void }) {
       help: () => (openSettingsPage(HELP_SECTION_ID), navTo("settings")()),
       shortcuts: () => (close(), setShortcuts(true)),
       "undo-history": () => (close(), setUndoHistory(true)),
+      replan: () => (close(), void replanNow()),
       "pop-out": () => {
         close();
         const v = parsePopView(view);
@@ -98,7 +102,7 @@ function PaletteBody({ onNewList }: { onNewList: () => void }) {
     // Every static command comes from the feature registry (D167), so each has help text.
     const commands: Omit<Item, "score">[] = FEATURES.flatMap((f) =>
       f.commands.flatMap((c) => {
-        if (c.kind !== "palette") return [];
+        if (c.kind !== "palette" || (c.id === "replan" && !autoPlanOn)) return [];
         const Icon = FEATURE_ICON[f.icon];
         const label = c.id === "sidebar" ? (collapsed ? "Expand sidebar" : "Collapse sidebar") : c.text;
         return [{ id: c.id, group: "Commands", label, hint: c.hint, icon: <Icon size={16} />, run: run[c.id] }];
@@ -163,7 +167,7 @@ function PaletteBody({ onNewList }: { onNewList: () => void }) {
       .sort((a, b) => a.score - b.score || order.indexOf(a.group) - order.indexOf(b.group))
       .slice(0, 40)
       .sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
-  }, [q, derived, lists, tags, events, savedFilters, update, collapsed, showCompleted, onNewList, templates, view]);
+  }, [q, derived, lists, tags, events, savedFilters, update, collapsed, showCompleted, autoPlanOn, onNewList, templates, view]);
 
   const pick = (i: number) => items[i]?.run();
   // Keep the highlighted result visible while arrowing through a long list (UI-05).

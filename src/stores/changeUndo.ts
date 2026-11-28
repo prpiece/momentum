@@ -5,7 +5,10 @@
  */
 import * as repo from "../db/repo";
 import { parseTask, taskToRow } from "../db/rows";
-import { planUndo, type UndoPlan } from "../domain/changeHistory";
+import { attribute, planUndo, type UndoPlan } from "../domain/changeHistory";
+import type { Activity } from "../domain/types";
+import { useSync } from "../lib/sync/engine";
+import { useMembers } from "./members";
 import { canEdit, deleteTasks, restoreTasks, updateTask, useData, withChangeSource } from "./data";
 
 const running = new Set<string>();
@@ -27,6 +30,19 @@ export async function undoChange(entryId: string, withNewer = false): Promise<Un
   } finally {
     running.delete(entryId);
   }
+}
+
+/** The Activity view's entries (D378): newest first, another account's edits read as that friend (handle from the members cache). */
+export async function loadFeed(): Promise<Activity[]> {
+  const people = Object.values(useMembers.getState().byShare).flat();
+  return attribute(await repo.loadRecentActivity(), useSync.getState().account, (id) => people.find((p) => p.id === id)?.handle ?? null);
+}
+
+/** Undo these entries, newest first (so a later change never blocks an earlier one). Returns how many were undone. */
+export async function undoEntries(ids: string[]): Promise<number> {
+  let done = 0;
+  for (const id of ids) if (["ok", "restore", "trash"].includes((await undoChange(id)).kind)) done++;
+  return done;
 }
 
 async function undoOnce(entryId: string): Promise<UndoPlan> {

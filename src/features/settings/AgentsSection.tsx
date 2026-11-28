@@ -8,6 +8,7 @@ import { toast } from "../../stores/toast";
 import { confirm } from "../../stores/ui";
 import { AccessPicker } from "./AccessPicker";
 import { AddAgentDialog } from "./AddAgentDialog";
+import { AddMomentumTo } from "./AddMomentumTo";
 import { AgentsPanel } from "./AgentsPanel";
 import { ConnectionRow, lastUsedLabel } from "./ConnectionRow";
 
@@ -78,6 +79,9 @@ function RemoteAgents() {
       ) : (
         <p className="mt-1 text-[length:var(--fs-sm)] text-muted">{agents ? "No agents have signed in to your account." : "Couldn't load the agents signed in to your account."}</p>
       )}
+      <div className="mt-3">
+        <AddMomentumTo />
+      </div>
     </div>
   );
 }

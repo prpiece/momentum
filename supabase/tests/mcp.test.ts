@@ -11,12 +11,12 @@ import { handle, type Env } from "../functions/mcp/app";
 import { bundle, outOf } from "../../scripts/bundle-inbound.mjs";
 import { AGENT_TOOLS, DATA_NOTICE, toolsFor } from "../../src/domain/agentTools";
 import { denyMessage, normaliseScopes } from "../../src/domain/agentPermissions";
-import { admin, list, replica, rpc, SECRET, send, task, uid, URL as API, user, type User } from "./helpers";
+import { admin, ANON, list, replica, rpc, SECRET, send, task, uid, URL as API, user, type User } from "./helpers";
 
 const RESOURCE = `${API}/functions/v1/mcp`;
 let env: Env;
 beforeAll(() => {
-  env = { SUPABASE_URL: API, SUPABASE_SERVICE_ROLE_KEY: SECRET };
+  env = { SUPABASE_URL: API, SUPABASE_SERVICE_ROLE_KEY: SECRET, SUPABASE_ANON_KEY: ANON };
 });
 
 const call = (path: string, init: RequestInit = {}, e = env, now?: number) => handle(new Request(`${RESOURCE}${path}`, init), e, now ? { now: () => now } : {});
@@ -101,7 +101,30 @@ describe("discovery and transport", () => {
     expect(r.headers.get("www-authenticate")).toBe(`Bearer resource_metadata="${RESOURCE}/.well-known/oauth-protected-resource"`);
     expect((await rpcPost("not-a-token", "ping")).headers.get("www-authenticate")).toContain('error="invalid_token"');
     expect((await call("", { method: "GET" })).status).toBe(405);
-    expect((await call("/authorize?client_id=x")).status).toBe(501);
+  });
+
+  it("serves the approval page for a valid request, under a strict CSP, and a plain error for a bad one", async () => {
+    const clientId = await registerClient();
+    const { challenge } = pkce();
+    const q = (o: Record<string, string> = {}) =>
+      new URLSearchParams({ client_id: clientId, redirect_uri: "http://127.0.0.1:7777/cb", response_type: "code", code_challenge: challenge, code_challenge_method: "S256", resource: RESOURCE, state: "s<1>", ...o }).toString();
+    const ok = await call(`/authorize?${q()}`);
+    expect(ok.status).toBe(200);
+    const html = await ok.text();
+    expect(html).toContain("Add Momentum to Test agent");
+    expect(html).toContain("127.0.0.1:7777");
+    expect(html).not.toContain("s<1>");
+    expect(ok.headers.get("cache-control")).toBe("no-store");
+    const csp = ok.headers.get("content-security-policy") ?? "";
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain(`connect-src 'self' ${API}`);
+    expect(csp).toContain("default-src 'none'");
+    expect(html).not.toMatch(/<script[^>]+src=|<link[^>]+href=/);
+    for (const bad of [{ client_id: "nope" }, { redirect_uri: "https://evil.example/cb" }, { code_challenge_method: "plain" }, { response_type: "token" }, { resource: "https://elsewhere.example/mcp" }]) {
+      const r = await call(`/authorize?${q(bad)}`);
+      expect(r.status, JSON.stringify(bad)).toBe(400);
+      expect(await r.text()).toContain("Can't connect");
+    }
   });
 
   it("refuses browsers from unknown origins and allows known agent clients", async () => {

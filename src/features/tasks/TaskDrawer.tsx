@@ -1,7 +1,7 @@
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { format } from "date-fns";
-import { Ban, CalendarCheck, CalendarDays, Check, ChevronRight, Copy, FastForward, Flag, GripVertical, Hash, Hourglass, ImagePlus, Paperclip, Pin, Plus, Send, Timer, Trash2, X } from "lucide-react";
+import { Ban, CalendarCheck, CalendarDays, Check, ChevronRight, Copy, FastForward, Flag, GripVertical, Hash, Hourglass, ImagePlus, Paperclip, Pin, Plus, Send, Timer, Trash2, User, X } from "lucide-react";
 import { skipMissedWithUndo } from "./taskMenu";
 import { ListGlyph } from "../../components/ui/AppIcon";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -34,6 +34,15 @@ import { blockedBy } from "../../domain/waiting";
 import { parseQuickAdd, tokenPatch, type ParsedTask } from "../../domain/quickAdd";
 import { listByName, listNames } from "../../stores/quickAddSubmit";
 import { useDerived } from "./selectors";
+import { assignable } from "../../domain/assignee";
+import { entrySource, planUndo } from "../../domain/changeHistory";
+import { taskToRow } from "../../db/rows";
+import { useSync } from "../../lib/sync/engine";
+import { undoChange } from "../../stores/changeUndo";
+import { canEdit } from "../../stores/data";
+import { useAssigneeLabel, useListPeople, useMembers } from "../../stores/members";
+import { DrawerPlan } from "./DrawerPlan";
+import { StudyControl } from "./StudyControl";
 
 /** Closing blurs first, so a draft in the title, notes or a checklist item commits on its onBlur instead of being lost (UI-06). */
 const closeSaving = () => {
@@ -220,6 +229,7 @@ function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: str
               </div>
             )}
           </Prop>
+          <AssignProp task={t} />
           <Prop
             label="Tags"
             quiet
@@ -234,6 +244,8 @@ function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: str
           </Prop>
         </div>
 
+        <DrawerPlan task={t} shown={shown} occurrenceKey={key} />
+        <StudyControl task={t} />
         <Description task={t} />
         <Blocking task={t} />
         <Subtasks task={t} />
@@ -272,6 +284,33 @@ function Prop({ label, text, value, quiet, children }: { label: string; text: st
         </Popover>
       )}
     </>
+  );
+}
+
+/** "Assign to" (D366): only for a task in a shared list; editors and the owner can be picked, viewers only read it. */
+function AssignProp({ task: t }: { task: Task }) {
+  const { shared, people } = useListPeople(t.listId);
+  const me = useSync((s) => s.account);
+  const label = useAssigneeLabel(t.assigneeId);
+  if (!shared) return null;
+  const text = !t.assigneeId ? "Unassigned" : label === "You" ? "You" : label ? `@${label}` : "Someone";
+  if (!canEdit(t.listId)) return t.assigneeId ? <span className="chip h-auto min-h-8 gap-1.5 px-2.5 text-[length:var(--fs-sm)]" aria-label={`Assigned to: ${text}`}><User size={16} strokeWidth={1.75} />{text}</span> : null;
+  return (
+    <Prop label="Assign to" text={text} value={t.assigneeId ? <><User size={16} strokeWidth={1.75} />{text}</> : null}>
+      {(close) => (
+        <div role="menu" aria-label="Assign to" className="max-h-64 min-w-44 overflow-y-auto">
+          <MenuItem active={!t.assigneeId} onSelect={() => (close(), updateTask(t.id, { assigneeId: null }))}>
+            Unassigned
+          </MenuItem>
+          {assignable(people).map((p) => (
+            <MenuItem key={p.id} active={p.id === t.assigneeId} onSelect={() => (close(), updateTask(t.id, { assigneeId: p.id }))}>
+              {p.id === me ? "You" : `@${p.handle}`}
+              {p.displayName && p.id !== me ? ` · ${p.displayName}` : ""}
+            </MenuItem>
+          ))}
+        </div>
+      )}
+    </Prop>
   );
 }
 
@@ -668,11 +707,21 @@ const ACTIVITY_TEXT: Record<Activity["kind"], string> = {
 
 function ActivityLog({ task }: { task: Task }) {
   const [items, setItems] = useState<Activity[]>([]);
+  const [undone, setUndone] = useState(0);
+  const me = useSync((s) => s.account);
+  const byShare = useMembers((s) => s.byShare);
+  const handleFor = (id: string) => Object.values(byShare).flat().find((p) => p.id === id)?.handle ?? null;
   useEffect(() => {
     let live = true;
     void loadActivity(task.id).then((a) => live && setItems(a));
     return () => void (live = false);
-  }, [task.id, task.updatedAt]);
+  }, [task.id, task.updatedAt, undone]);
+  // Undo shows only where `undoChange` would succeed (a plain field change, nothing newer on those fields).
+  const canUndo = (a: Activity) => planUndo(a, { task: taskToRow(task), entries: items, canEdit: canEdit(task.listId), hasChildren: false }).kind === "ok";
+  const undo = async (a: Activity) => {
+    await undoChange(a.id);
+    setUndone((n) => n + 1);
+  };
   return (
     <details className="mt-3">
       <summary className="t-label cursor-pointer rounded-xs pl-0.5 text-muted hover:text-fg">Activity</summary>
@@ -680,6 +729,13 @@ function ActivityLog({ task }: { task: Task }) {
         {items.filter((a) => a.kind !== "created").map((a) => (
           <li key={a.id}>
             <span className="tabular-nums">{format(new Date(a.at), "MMM d, HH:mm")}</span> · {ACTIVITY_TEXT[a.kind]} {a.detail}
+            {entrySource(a, me, handleFor) && <> · {entrySource(a, me, handleFor)}</>}
+            {a.log?.undoneAt && " · Undone"}
+            {canUndo(a) && (
+              <button type="button" onClick={() => void undo(a)} className="ml-2 rounded-xs text-accent-text hover:underline">
+                Undo
+              </button>
+            )}
           </li>
         ))}
         <li>
