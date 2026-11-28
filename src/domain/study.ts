@@ -1,4 +1,4 @@
-import { addDaysLocal, daysBetween, wallIn } from "./dates";
+import { addDaysLocal, daysBetween, formatMinutes, wallIn } from "./dates";
 import type { LocalDate, Task } from "./types";
 
 /*
@@ -233,6 +233,15 @@ export function summarizeSessions(sessions: readonly Task[], today: LocalDate, z
     heldMin: live.filter((t) => t.status === "open" && t.schedule.kind !== "none" && t.schedule.kind !== "someday" && (studyDay(t, zone) ?? "") >= today).reduce((n, t) => n + mins(t), 0),
     carriedMin: auto.filter((t) => (t.deadline ?? today) < today).reduce((n, t) => n + (t.durationMin ?? 0), 0),
   };
+}
+
+/** The progress line on an exam: "2 of 6 sessions done, 1h 30m of 5h". Null before any session exists. */
+export function studyLine(sessions: readonly Task[], targetMin: number | null): string | null {
+  const live = sessions.filter((t) => !t.deletedAt && t.status !== "wont_do");
+  if (!live.length) return null;
+  const done = live.filter((t) => t.status === "done");
+  const mins = done.reduce((n, t) => n + (t.durationMin ?? 0), 0);
+  return `${done.length} of ${live.length} sessions done${targetMin ? `, ${formatMinutes(mins)} of ${formatMinutes(targetMin)}` : ""}`;
 }
 
 export type NewSession = { title: string; listId: string; parentId: string; generatedFrom: string; durationMin: number; deadline: LocalDate };
