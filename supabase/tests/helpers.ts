@@ -120,3 +120,8 @@ export const folder = (id: string, parent: string | null = null) => ({
   fields: { id, name: id, parent_id: parent, sort_order: 0, collapsed: 0, deleted_at: null },
 });
 export const uid = () => randomUUID();
+
+export async function invite(owner: User, share: string, member: User, role: "editor" | "viewer") {
+  const code = await rpc<string>(owner.db, "create_share_invite", { p_share: share, p_role: role });
+  await rpc(member.db, "redeem_invite", { p_code: code });
+}

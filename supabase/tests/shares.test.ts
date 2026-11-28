@@ -9,17 +9,13 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
-import { admin, ANON, folder, list, opts, pull, refusal, replica, row, rpc, send, task, uid, URL, user, type User } from "./helpers";
+import { admin, ANON, folder, invite, list, opts, pull, refusal, replica, row, rpc, send, task, uid, URL, user, type User } from "./helpers";
 
 let O: User, E: User, V: User, L: User, Fr: User, S: User, K: User;
 const F = uid(), A = uid(), B = uid(), P = uid();
 const tA = uid(), tB = uid(), tP = uid();
 let shareF: string, shareA: string;
 
-async function invite(owner: User, share: string, member: User, role: "editor" | "viewer") {
-  const code = await rpc<string>(owner.db, "create_share_invite", { p_share: share, p_role: role });
-  await rpc(member.db, "redeem_invite", { p_code: code });
-}
 
 beforeAll(async () => {
   [O, E, V, L, Fr, S, K] = await Promise.all([user(), user(), user(), user(), user(), user(), user()]);
