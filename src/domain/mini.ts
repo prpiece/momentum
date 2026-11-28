@@ -2,6 +2,7 @@
  * The mini window's data contract (D80). The main window pushes a MiniSnapshot (`mini:state`);
  * the mini window sends MiniActions (`mini:action`). Both are validated where they arrive.
  */
+import { isRecord } from "./settings";
 import { elapsedMs, remainingMs, type FocusMode, type Phase, type PomodoroConfig, type TimerState } from "./focus";
 import { inMatrix, QUADRANTS, quadrantOf, type MatrixRules } from "./matrix";
 import { inSmartList, sortVMs, waitingNow, type TaskVM } from "./taskViews";
@@ -60,13 +61,12 @@ export function buildSnapshot(roots: readonly TaskVM[], byId: ReadonlyMap<string
   return { at: now, timer: t, tasks, focusing: isFocusing, focusMin: cfg.focusMin, matrix };
 }
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown): v is string => typeof v === "string" && v.length > 0;
 const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const keyOf = (v: unknown): string | null | undefined => (v === null || v === undefined ? null : typeof v === "string" ? v : undefined);
 
 export function parseMiniAction(raw: unknown): MiniAction | null {
-  if (!isObj(raw)) return null;
+  if (!isRecord(raw)) return null;
   if (raw.type === "toggle" || raw.type === "open") {
     const key = keyOf(raw.key);
     return str(raw.id) && key !== undefined ? { type: raw.type, id: raw.id, key } : null;
@@ -84,7 +84,7 @@ export function parseMiniAction(raw: unknown): MiniAction | null {
 }
 
 function parseTask(raw: unknown): MiniTask | null {
-  if (!isObj(raw) || !str(raw.id) || typeof raw.title !== "string") return null;
+  if (!isRecord(raw) || !str(raw.id) || typeof raw.title !== "string") return null;
   const key = keyOf(raw.key);
   return key === undefined ? null : { id: raw.id, key, title: raw.title };
 }
@@ -96,7 +96,7 @@ function parseTasks(raw: unknown): MiniTask[] | null {
 }
 
 function parseTimer(raw: unknown): MiniTimer | null {
-  if (!isObj(raw)) return null;
+  if (!isRecord(raw)) return null;
   if (raw.status === "idle" || raw.status === "done") return { status: raw.status };
   if (raw.status !== "running" && raw.status !== "paused") return null;
   const { mode, phase } = raw;
@@ -106,12 +106,12 @@ function parseTimer(raw: unknown): MiniTimer | null {
 }
 
 export function parseMiniSnapshot(raw: unknown): MiniSnapshot | null {
-  if (!isObj(raw) || !num(raw.at) || !num(raw.focusMin) || typeof raw.focusing !== "boolean" || !Array.isArray(raw.matrix) || raw.matrix.length !== QUADRANTS.length) return null;
+  if (!isRecord(raw) || !num(raw.at) || !num(raw.focusMin) || typeof raw.focusing !== "boolean" || !Array.isArray(raw.matrix) || raw.matrix.length !== QUADRANTS.length) return null;
   const timer = parseTimer(raw.timer);
   const tasks = parseTasks(raw.tasks);
   const matrix = raw.matrix.map((q): MiniQuadrant | null => {
-    const top = isObj(q) ? parseTasks(q.top) : null;
-    return isObj(q) && num(q.count) && top ? { count: q.count, top } : null;
+    const top = isRecord(q) ? parseTasks(q.top) : null;
+    return isRecord(q) && num(q.count) && top ? { count: q.count, top } : null;
   });
   if (!timer || !tasks || !matrix.every((q): q is MiniQuadrant => !!q)) return null;
   return { at: raw.at, timer, tasks, focusing: raw.focusing, focusMin: raw.focusMin, matrix };

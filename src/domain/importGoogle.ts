@@ -1,3 +1,4 @@
+import { isRecord } from "./settings";
 import { clean, finalize, type ImportPlan, type PlanList, type PlanTask, type Skipped } from "./importPlan";
 
 /*
@@ -6,30 +7,29 @@ import { clean, finalize, type ImportPlan, type PlanList, type PlanTask, type Sk
  * completed (instant) and parent (another task's id). Google Tasks has no repeats or priorities.
  */
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** True for a Takeout file or a single task list, so the detector can route it here. */
 export function looksLikeGoogleTasks(json: unknown): boolean {
-  const kind = isObj(json) ? str(json.kind) : "";
+  const kind = isRecord(json) ? str(json.kind) : "";
   return kind === "tasks#taskLists" || kind === "tasks#taskList";
 }
 
 /** Returns null when the JSON isn't Google Tasks or holds no task. */
 export function parseGoogleTasks(input: unknown): ImportPlan | null {
-  if (!isObj(input)) return null;
+  if (!isRecord(input)) return null;
   const rawLists = input.kind === "tasks#taskLists" ? input.items : input.kind === "tasks#taskList" ? [input] : null;
   if (!Array.isArray(rawLists)) return null;
   const lists: PlanList[] = [];
   const tasks: PlanTask[] = [];
   const skipped: Skipped[] = [];
   rawLists.forEach((l, li) => {
-    if (!isObj(l) || !Array.isArray(l.items)) return;
+    if (!isRecord(l) || !Array.isArray(l.items)) return;
     const list = `l${li + 1}`;
     lists.push({ id: list, name: clean(str(l.title)) || "Google Tasks", folder: null });
     l.items.forEach((t, i) => {
-      const title = isObj(t) ? clean(str(t.title)) : "";
-      if (!isObj(t) || !title) return void skipped.push({ line: null, reason: "task without a title" });
+      const title = isRecord(t) ? clean(str(t.title)) : "";
+      if (!isRecord(t) || !title) return void skipped.push({ line: null, reason: "task without a title" });
       const due = /^(\d{4}-\d\d-\d\d)/.exec(str(t.due))?.[1];
       const done = t.status === "completed";
       const completed = new Date(str(t.completed));
