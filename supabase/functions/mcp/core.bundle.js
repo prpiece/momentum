@@ -11536,7 +11536,7 @@ function tokenMatches(text, listNames) {
 }
 const overlaps = (a, b) => a.start < b.end && b.start < a.end;
 /** Blank out matched spans so later passes (chrono) don't re-read them. Keeps indexes stable. */
-const mask = (text, spans) => spans.reduce((t, s) => t.slice(0, s.start) + " ".repeat(s.end - s.start) + t.slice(s.end), text);
+const mask = (text, spans, fill = " ") => spans.reduce((t, s) => t.slice(0, s.start) + fill.repeat(s.end - s.start) + t.slice(s.end), text);
 /**
 * Quick-add grammar: free text plus `!high` / `!2` priority, `#tag`, `~List` (spoken entries also take
 * their keyword forms, matched against `listNames` for lists), repeat phrases ("every Mon and Wed",
@@ -11566,7 +11566,7 @@ function parseQuickAdd(input, now, enabled = true, listNames = [], origin = "typ
 		...repeatMatches(input, now)
 	]) if (!matches.some((x) => overlaps(x, m))) matches.push(m);
 	let explicitEnd = false;
-	const [date] = matches.some((m) => m.kind === "date") ? [] : parseDates(mask(input, matches), now);
+	const [date] = matches.some((m) => m.kind === "date") ? [] : parseDates(mask(input, matches, ""), now);
 	if (date) {
 		const start = date.index;
 		let end = start + date.text.length;

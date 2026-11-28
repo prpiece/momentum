@@ -23,6 +23,14 @@ describe("parseQuickAdd", () => {
     ]);
   });
 
+  it("reads a day-first date followed by other tokens", () => {
+    for (const [text, title] of [["Chem exam 12 Dec 2h", "Chem exam"], ["call 12 Dec 30m", "call"], ["pay rent 3 Dec #home !high", "pay rent"]] as const) {
+      const p = parseQuickAdd(text, NOW);
+      expect(p.title).toBe(title);
+      expect(p.schedule).toEqual({ kind: "day", date: text.includes("12 Dec") ? "2026-12-12" : "2026-12-03" });
+    }
+  });
+
   it("gives all-day schedules when no time is stated", () => {
     const p = parseQuickAdd("Call mom friday", NOW);
     expect(p.title).toBe("Call mom");

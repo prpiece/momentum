@@ -317,8 +317,8 @@ const overlaps = (a: { start: number; end: number }, b: { start: number; end: nu
   a.start < b.end && b.start < a.end;
 
 /** Blank out matched spans so later passes (chrono) don't re-read them. Keeps indexes stable. */
-const mask = (text: string, spans: { start: number; end: number }[]) =>
-  spans.reduce((t, s) => t.slice(0, s.start) + " ".repeat(s.end - s.start) + t.slice(s.end), text);
+const mask = (text: string, spans: { start: number; end: number }[], fill = " ") =>
+  spans.reduce((t, s) => t.slice(0, s.start) + fill.repeat(s.end - s.start) + t.slice(s.end), text);
 
 /** Where an entry's text came from (D90): keyword tokens only count when spoken. */
 export type InputOrigin = "typed" | "spoken";
@@ -350,7 +350,7 @@ export function parseQuickAdd(input: string, now: Date, enabled = true, listName
   }
 
   let explicitEnd = false;
-  const [date] = matches.some((m) => m.kind === "date") ? [] : parseDates(mask(input, matches), now);
+  const [date] = matches.some((m) => m.kind === "date") ? [] : parseDates(mask(input, matches, ""), now) // chrono reads "Dec" + a run of spaces as Dec 1, losing "12 Dec";
   if (date) {
     const start = date.index;
     let end = start + date.text.length;
