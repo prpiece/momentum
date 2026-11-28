@@ -1,6 +1,7 @@
 import { Check, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Switch } from "../../components/ui/Switch";
+import { AddMomentumTo } from "./AddMomentumTo";
 import { isTauri } from "../../db/client";
 import { useSettingsDraft } from "../../stores/settingsDraft";
 import { toast } from "../../stores/ui";
@@ -72,6 +73,7 @@ export function AgentsPanel() {
         <Switch checked={draft.cliOnPath} onChange={(v) => update({ cliOnPath: v })} label="Add momentum to PATH" />
       </div>
       {info && !info.cliPath && <p className="text-[length:var(--fs-xs)] text-danger">The command line tool isn&apos;t installed next to this build of the app.</p>}
+      <AddMomentumTo />
       <div className="space-y-4">
         {snippets.map((s) => (
           <Snippet key={s.name} {...s} />

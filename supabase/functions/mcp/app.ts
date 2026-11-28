@@ -6,7 +6,7 @@
  *   GET  /.well-known/oauth-protected-resource  protected-resource metadata (RFC 9728)
  *   GET  /.well-known/oauth-authorization-server authorization-server metadata (RFC 8414)
  *   POST /register                              dynamic client registration (RFC 7591), public clients only
- *   GET  /authorize                             501 until the approval page is built
+ *   GET  /authorize                             the approval page (approve.ts, D380)
  *   POST /authorize/csrf                        a one-time CSRF value for the signed-in user (the page's form)
  *   POST /authorize                             the signed-in user approves (or denies): grant + 60 s code
  *   POST /token                                 authorization_code (PKCE S256) and refresh_token (rotating)
@@ -19,9 +19,10 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import * as core from "./core.bundle.js";
 import type { AgentGrant, AgentScope } from "./core.bundle.js";
+import { approvalPage } from "./approve.ts";
 import { context, runTool } from "./tools.ts";
 
-export type Env = Partial<Record<"SUPABASE_URL" | "SUPABASE_SERVICE_ROLE_KEY" | "MCP_PUBLIC_URL", string>>;
+export type Env = Partial<Record<"SUPABASE_URL" | "SUPABASE_SERVICE_ROLE_KEY" | "SUPABASE_ANON_KEY" | "MCP_PUBLIC_URL", string>>;
 export type Opts = { now?: () => number };
 
 /** Browser origins of known agent clients (spec default). The function's own origin is allowed too (the approval page). */
@@ -334,9 +335,7 @@ export async function handle(req: Request, env: Env, opts: Opts = {}): Promise<R
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (req.method === "GET" && path.startsWith("/.well-known/oauth-protected-resource")) return json(b, resourceMetadata(b));
     if (req.method === "GET" && path.startsWith("/.well-known/oauth-authorization-server")) return json(b, serverMetadata(b));
-    if (path === "/authorize" && req.method === "GET") {
-      return new Response("The approval page is not built yet. Connect from the Momentum app once it ships.", { status: 501, headers: { "content-type": "text/plain; charset=utf-8", ...cors } });
-    }
+    if (path === "/authorize" && req.method === "GET") return await approvalPage(new URL(req.url), db, resource, env.SUPABASE_URL ?? "", env.SUPABASE_ANON_KEY ?? "");
     if (req.method === "POST" && path === "/register") return await register(req, b, db, now);
     // Only the approval page (this function's own origin) answers the user; agent web clients never call these.
     if (path.startsWith("/authorize") && origin && origin !== self) return oauthError(b, "invalid_request", "Approve from the Momentum approval page.", 403);
