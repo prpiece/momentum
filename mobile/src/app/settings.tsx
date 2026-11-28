@@ -10,6 +10,7 @@ import { PRIORITIES, PRIORITY_LABEL, type Priority } from "@core/domain/types";
 import { useData } from "@core/stores/data";
 import { tagsMenu } from "@/ui/listActions";
 import { Button, Icon, Label, Segmented, Text } from "@/ui/kit";
+import { PlanningSettings } from "@/ui/PlanningSettings";
 
 /** The settings that matter on a phone. They sync, so they match the computer. */
 export default function Settings() {
@@ -154,6 +155,7 @@ export default function Settings() {
           />
         </View>
       ))}
+      <PlanningSettings s={s} update={update} />
       <Label>Tags</Label>
       <Button label="Rename, colour or delete tags" icon="tag" kind="secondary" onPress={() => void tagsMenu()} />
       <Label>Trash</Label>

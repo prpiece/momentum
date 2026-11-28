@@ -317,8 +317,11 @@ export const calendarOf = (e: CalendarEvent): string =>
 export function allDayBusy(choices: Readonly<Record<string, AllDay>>, e: CalendarEvent): boolean {
   const pick = choices[calendarOf(e)];
   if (pick) return pick === "busy";
-  return e.countdown === null && !/#contacts@group\.v\.calendar\.google\.com$/.test(e.link?.calendarId ?? "");
+  return e.countdown === null && calendarDefault(e.link?.calendarId ?? "") === "busy";
 }
+
+/** What an all-day event in this provider calendar does when the user hasn't chosen: busy, except Google's birthdays. */
+export const calendarDefault = (calendarId: string): AllDay => (/#contacts@group\.v\.calendar\.google\.com$/.test(calendarId) ? "free" : "busy");
 
 const DAY = 86_400_000;
 
