@@ -24,6 +24,7 @@ export const PALETTE_IDS = [
   "go-trash",
   "go-review",
   "go-logbook",
+  "show-activity",
   "plan-day",
   "shut-down",
   "go-settings",
@@ -181,6 +182,8 @@ export const FEATURES: Feature[] = [
 
   { id: "trash", title: "Get a deleted task back", howTo: "Deleted tasks wait in Trash for 30 days. Open Trash to Restore one, or Delete forever.", icon: "undo", group: "Tasks", since: "1.2.1", core: false,
     commands: [palette("go-trash", "Go to Trash")] },
+  { id: "activity", title: "See what changed and undo it", howTo: "Activity lists recent changes to your tasks, newest first, with who or what made each one: you, an agent, a friend, a Connection, calendar sync or replanning. Undo puts one change, or a whole group, back. Filter by source at the top.", icon: "undo", group: "Tasks", since: "1.5.0", core: false,
+    commands: [palette("show-activity", "Show recent changes")] },
   { id: "plan-day", title: "Plan your day and shut down", howTo: "Plan my day walks you through yesterday's leftovers (Keep, Tomorrow, Someday, Drop), picks today's tasks and shows the time planned. Shut down shows what you finished and sweeps the rest. Both start from Home or the palette.", icon: "sun", group: "Tasks", since: "1.3.0", core: false,
     commands: [palette("plan-day", "Plan my day"), palette("shut-down", "Shut down for the day"), keys("K / T / S / D", "In the flow: keep, tomorrow, someday, drop")] },
   { id: "weekly-review", title: "Review your week", howTo: "Review lists what is overdue, follow-ups that are due, old Inbox items, Someday, last week's done count and next week, with a quick action on each task.", icon: "check", group: "Views", since: "1.3.0", core: false,

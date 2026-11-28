@@ -9,7 +9,7 @@ import type { ViewId } from "../../domain/types";
 import { useData } from "../../stores/data";
 import { createFromTemplate } from "../../stores/templates";
 import { openSettingsPage, trackDone, useSettings } from "../../stores/settings";
-import { go, openEvent, openPlanning, openTask, setImport, setPalette, setShortcuts, useUi } from "../../stores/ui";
+import { go, openActivity, openEvent, openPlanning, openTask, setImport, setPalette, setShortcuts, useUi } from "../../stores/ui";
 import { snippet } from "../../domain/searchExtra";
 import { ListDialog } from "../tasks/ListDialog";
 import { openTour } from "./Tour";
@@ -74,6 +74,7 @@ function PaletteBody({ onNewList }: { onNewList: () => void }) {
       "go-trash": navTo("trash"),
       "go-review": navTo("review"),
       "go-logbook": navTo("logbook"),
+      "show-activity": () => (openActivity(), close()),
       "plan-day": () => openPlanning("plan"),
       "shut-down": () => openPlanning("shutdown"),
       "go-settings": navTo("settings"),

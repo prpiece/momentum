@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  ago,
+  attribute,
+  filterEntries,
+  showValue,
+  undoText,
   describeChange,
   diffFields,
   expiredEntries,
@@ -176,5 +181,52 @@ describe("retention, summary and origin", () => {
     function rename() {
       return entry(at(1), [{ field: "title", before: "a", after: "b" }], { source: CLAUDE });
     }
+  });
+});
+
+describe("Activity view helpers", () => {
+  const mine = entry(at(1), []);
+  const theirs = { ...entry(at(2), []), actorId: "f1" };
+  const agent = entry(at(3), [], { source: CLAUDE });
+  const hook = entry(at(4), [], { source: TG });
+  const old = legacy(at(5));
+
+  it("reads another account's entry as that friend, with a handle when known", () => {
+    expect(attribute([mine, theirs], "me", (id) => (id === "f1" ? "sam" : null))[1].log?.source).toEqual({ kind: "friend", accountId: "f1", handle: "sam" });
+    expect(attribute([theirs], "me", () => null)[0].log?.source).toMatchObject({ handle: "friend" });
+    expect(attribute([mine], "me", () => null)[0]).toBe(mine);
+  });
+
+  it("filters by kind of source and by connection; older entries show under All only", () => {
+    const all = attribute([mine, theirs, agent, hook, old], "me", () => "sam");
+    expect(filterEntries(all, "all")).toHaveLength(5);
+    expect(filterEntries(all, "you")).toEqual([mine]);
+    expect(filterEntries(all, "agents")).toEqual([agent]);
+    expect(filterEntries(all, "friends")).toHaveLength(1);
+    expect(filterEntries(all, "connections")).toEqual([hook]);
+    expect(filterEntries(all, "all", "l1")).toEqual([hook]);
+    expect(filterEntries(all, "all", "other")).toEqual([]);
+  });
+
+  it("shows values as short phrases", () => {
+    const list = (id: string) => (id === "l9" ? "Home" : "?");
+    expect(showValue("list_id", "l9", list)).toBe("Home");
+    expect(showValue("priority", 3, list)).toBe("High");
+    expect(showValue("tags", '["a","b"]', list)).toBe("a, b");
+    expect(showValue("due_date", null, list)).toBe("none");
+    expect(showValue("title", "x".repeat(100), list)).toHaveLength(81);
+  });
+
+  it("says how long ago", () => {
+    const now = Date.parse(at(0));
+    expect(ago(at(0), now)).toBe("just now");
+    expect(ago(new Date(now - 5 * 60_000).toISOString(), now)).toBe("5 min ago");
+    expect(ago(new Date(now - 3 * 3_600_000).toISOString(), now)).toBe("3 h ago");
+    expect(ago(new Date(now - 2 * 86_400_000).toISOString(), now)).toBe("2 d ago");
+  });
+
+  it("has a message for every plan", () => {
+    expect(undoText({ kind: "gone" })).toMatch(/gone for good/);
+    expect(undoText({ kind: "unavailable", why: "older-app" })).toMatch(/older app/);
   });
 });
