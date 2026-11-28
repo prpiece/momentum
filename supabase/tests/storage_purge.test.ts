@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { handle } from "../functions/storage-purge/app";
-import { admin, rpc, SECRET, send, task, list, uid, URL, user, type User } from "./helpers";
+import { admin, invite, rpc, SECRET, send, task, list, uid, URL, user, type User } from "./helpers";
 
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 const env = { SUPABASE_URL: URL, SUPABASE_SERVICE_ROLE_KEY: SECRET, STORAGE_PURGE_SECRET: "purge-secret" };
@@ -62,10 +62,6 @@ describe("account deletion and Storage", () => {
   });
 });
 
-async function invite(owner: User, share: string, member: User, role: "editor" | "viewer") {
-  const code = await rpc<string>(owner.db, "create_share_invite", { p_share: share, p_role: role });
-  await rpc(member.db, "redeem_invite", { p_code: code });
-}
 const purge = async (u: User) => {
   await rpc(u.db, "request_account_deletion");
   await admin().from("account_deletions").update({ requested_at: new Date(Date.now() - 8 * 86_400_000).toISOString() }).eq("owner_id", u.id);

@@ -7,12 +7,8 @@ import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 const MIGRATIONS = join(__dirname, "..", "migrations");
-import { admin, ANON, folder, list, opts, pull, push, refusal, row, rpc, send, task, uid, URL, user, type User } from "./helpers";
+import { admin, ANON, folder, invite, list, opts, pull, push, refusal, row, rpc, send, task, uid, URL, user, type User } from "./helpers";
 
-async function invite(owner: User, share: string, member: User, role: "editor" | "viewer") {
-  const code = await rpc<string>(owner.db, "create_share_invite", { p_share: share, p_role: role });
-  await rpc(member.db, "redeem_invite", { p_code: code });
-}
 const stored = async (owner: string, tbl: string, id: string) =>
   (await admin().from("sync_rows").select("data").eq("owner_id", owner).eq("tbl", tbl).eq("id", id)).data?.[0]?.data as Record<string, unknown> | undefined;
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
