@@ -6,7 +6,9 @@
 //! `momentum` CLI the port and the bearer token.
 //!
 //! Browsers can't use it: a request that carries an `Origin` header, or a `Host` that isn't the
-//! loopback address, is refused, and every call needs the token from the file.
+//! loopback address, is refused, and every call needs a token: the one in the file (the grant "cli"), or
+//! one of the per-agent tokens made in Settings → Connections, of which only SHA-256 hashes are held here
+//! (D379). Each request is forwarded with the id of the grant its token belongs to.
 
 use std::{
     collections::HashMap,
@@ -45,6 +47,8 @@ pub struct Agent {
     nonce: Mutex<String>,
     /// Writes whose reply came too late (504), by op and body, so a retry gets the first run's answer, not a second run.
     late: Mutex<HashMap<String, Late>>,
+    /// Per-agent tokens: SHA-256 (hex) → grant id, set by the main window (`agent_tokens`).
+    agents: Mutex<HashMap<String, String>>,
 }
 
 /// Ops that change data; a repeat of one that timed out must not run twice (an `add` would duplicate).
@@ -168,8 +172,24 @@ fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-/// Loopback peer, no `Origin`, a loopback `Host`, then the bearer token. Returns the op name.
-fn authorize<'a>(req: &'a Req, peer: IpAddr, port: u16, token: &str) -> Result<&'a str, Fail> {
+fn sha256_hex(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The grant a bearer token belongs to: the agent.json token is "cli", any other is looked up by its hash.
+fn grant_of(given: &str, token: &str, agents: &HashMap<String, String>) -> Option<String> {
+    if same(given.as_bytes(), token.as_bytes()) {
+        return Some("cli".into());
+    }
+    if given.is_empty() {
+        return None;
+    }
+    agents.get(&sha256_hex(given)).cloned()
+}
+
+/// Loopback peer, no `Origin`, a loopback `Host`, then the bearer token. Returns the op name and the grant id.
+fn authorize<'a>(req: &'a Req, peer: IpAddr, port: u16, token: &str, agents: &HashMap<String, String>) -> Result<(&'a str, String), Fail> {
     if !peer.is_loopback() {
         return Err((403, "loopback only"));
     }
@@ -181,14 +201,14 @@ fn authorize<'a>(req: &'a Req, peer: IpAddr, port: u16, token: &str) -> Result<&
         return Err((403, "bad host"));
     }
     let given = req.headers.get("authorization").and_then(|v| v.strip_prefix("Bearer ")).unwrap_or("");
-    if !same(given.as_bytes(), token.as_bytes()) {
+    let Some(grant) = grant_of(given, token, agents) else {
         return Err((401, "bad token"));
-    }
+    };
     if req.method != "POST" {
         return Err((405, "use POST"));
     }
     match req.path.strip_prefix("/v1/") {
-        Some(op) if !op.is_empty() && op.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') => Ok(op),
+        Some(op) if !op.is_empty() && op.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') => Ok((op, grant)),
         _ => Err((404, "unknown path")),
     }
 }
@@ -229,18 +249,20 @@ fn handle(mut s: TcpStream, app: &AppHandle, port: u16, token: &str) {
     };
     let outcome = read_head(&mut s, &mut tick).and_then(|head| {
         // Who is asking is settled before any body is read.
-        let op = authorize(&head.req, peer.ip(), port, token)?.to_string();
-        Ok((op, read_body(&mut s, head.len, head.early, &mut tick)?))
+        let agents = app.state::<Agent>().agents.lock().unwrap().clone();
+        let (op, grant) = authorize(&head.req, peer.ip(), port, token, &agents)?;
+        let op = op.to_string();
+        Ok((op, grant, read_body(&mut s, head.len, head.early, &mut tick)?))
     });
     let (status, body) = match outcome {
         Err((code, msg)) => (code, error_body(msg)),
-        Ok((op, body)) => forward(app, &op, &body),
+        Ok((op, grant, body)) => forward(app, &op, &grant, &body),
     };
     respond(&mut s, status, &body);
 }
 
 /// Hands the request to the main window and waits for its answer.
-fn forward(app: &AppHandle, op: &str, body: &[u8]) -> (u16, String) {
+fn forward(app: &AppHandle, op: &str, grant: &str, body: &[u8]) -> (u16, String) {
     let state = app.state::<Agent>();
     if op == "ping" {
         return (200, serde_json::json!({ "ok": true, "data": { "ready": state.ready.load(Ordering::SeqCst) } }).to_string());
@@ -256,7 +278,8 @@ fn forward(app: &AppHandle, op: &str, body: &[u8]) -> (u16, String) {
             Err(_) => return (400, error_body("the body must be JSON")),
         }
     };
-    let key = WRITES.contains(&op).then(|| format!("{op}
+    let key = WRITES.contains(&op).then(|| format!("{grant}
+{op}
 {args}"));
     if let Some(r) = key.as_ref().and_then(|k| replay(&mut state.late.lock().unwrap(), k, Instant::now())) {
         return r;
@@ -265,7 +288,7 @@ fn forward(app: &AppHandle, op: &str, body: &[u8]) -> (u16, String) {
     let (tx, rx) = mpsc::channel();
     state.pending.lock().unwrap().insert(id.clone(), tx);
     let nonce = state.nonce.lock().unwrap().clone();
-    if app.emit_to("main", "agent:request", request_payload(&id, op, &args, &nonce)).is_err() {
+    if app.emit_to("main", "agent:request", request_payload(&id, op, grant, &args, &nonce)).is_err() {
         state.pending.lock().unwrap().remove(&id);
         return (503, error_body("the main window is not available"));
     }
@@ -322,8 +345,17 @@ pub fn agent_ready(window: tauri::Window, state: State<Agent>) -> serde_json::Va
     serde_json::json!({ "failed": state.start_error.lock().unwrap().take(), "nonce": nonce })
 }
 
-fn request_payload(id: &str, op: &str, args: &serde_json::Value, nonce: &str) -> serde_json::Value {
-    serde_json::json!({ "id": id, "op": op, "args": args, "nonce": nonce })
+fn request_payload(id: &str, op: &str, grant: &str, args: &serde_json::Value, nonce: &str) -> serde_json::Value {
+    serde_json::json!({ "id": id, "op": op, "grant": grant, "args": args, "nonce": nonce })
+}
+
+/// The per-agent tokens' hashes, from the main window whenever they change (D379). A hash removed is refused at once.
+#[tauri::command]
+pub fn agent_tokens(window: tauri::Window, state: State<Agent>, hashes: HashMap<String, String>) {
+    if window.label() != "main" {
+        return;
+    }
+    *state.agents.lock().unwrap() = hashes;
 }
 
 /// The main window's page started loading (first load, reload or crash recovery): its listener is gone
@@ -634,9 +666,29 @@ mod tests {
 
     #[test]
     fn forwarded_requests_carry_the_nonce() {
-        let p = request_payload("r1", "get", &serde_json::Value::Null, "n0nce");
+        let p = request_payload("r1", "get", "g1", &serde_json::Value::Null, "n0nce");
         assert_eq!(p["nonce"], "n0nce");
+        assert_eq!(p["grant"], "g1");
         assert_eq!(p["op"], "get");
+    }
+
+    /// The op, with the agent.json token and no per-agent ones.
+    fn auth<'a>(r: &'a Req, peer: IpAddr, port: u16, token: &str) -> Result<&'a str, Fail> {
+        authorize(r, peer, port, token, &HashMap::new()).map(|(op, _)| op)
+    }
+
+    #[test]
+    fn each_agent_token_authenticates_to_its_grant_and_only_by_hash() {
+        let agents = HashMap::from([(sha256_hex("agent-secret"), "g7".to_string())]);
+        let with = |t: &str| req(&format!("POST /v1/list HTTP/1.1\r\nHost: 127.0.0.1:5000\r\nAuthorization: Bearer {t}\r\n\r\n")).unwrap();
+        let a = with("agent-secret");
+        assert_eq!(authorize(&a, LOCAL, 5000, TOKEN, &agents), Ok(("list", "g7".to_string())));
+        let f = with(TOKEN);
+        assert_eq!(authorize(&f, LOCAL, 5000, TOKEN, &agents), Ok(("list", "cli".to_string())));
+        let h = with(&sha256_hex("agent-secret"));
+        assert_eq!(authorize(&h, LOCAL, 5000, TOKEN, &agents).unwrap_err().0, 401, "the hash itself is no token");
+        assert_eq!(authorize(&a, LOCAL, 5000, TOKEN, &HashMap::new()).unwrap_err().0, 401, "revoked");
+        assert_eq!(sha256_hex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     }
 
     fn req(text: &str) -> Result<Req, Fail> {
@@ -668,21 +720,21 @@ mod tests {
 
     #[test]
     fn authorizes_only_loopback_with_the_token() {
-        assert_eq!(authorize(&good(""), LOCAL, 5000, TOKEN), Ok("list"));
-        assert_eq!(authorize(&good(""), "10.0.0.2".parse().unwrap(), 5000, TOKEN).unwrap_err().0, 403);
-        assert_eq!(authorize(&good(""), LOCAL, 5000, "other").unwrap_err().0, 401);
-        assert_eq!(authorize(&good(""), LOCAL, 5001, TOKEN).unwrap_err().0, 403, "wrong port in Host");
+        assert_eq!(auth(&good(""), LOCAL, 5000, TOKEN), Ok("list"));
+        assert_eq!(auth(&good(""), "10.0.0.2".parse().unwrap(), 5000, TOKEN).unwrap_err().0, 403);
+        assert_eq!(auth(&good(""), LOCAL, 5000, "other").unwrap_err().0, 401);
+        assert_eq!(auth(&good(""), LOCAL, 5001, TOKEN).unwrap_err().0, 403, "wrong port in Host");
     }
 
     #[test]
     fn refuses_browsers_and_rebinding() {
-        assert_eq!(authorize(&good("Origin: https://evil.example\r\n"), LOCAL, 5000, TOKEN).unwrap_err().0, 403);
+        assert_eq!(auth(&good("Origin: https://evil.example\r\n"), LOCAL, 5000, TOKEN).unwrap_err().0, 403);
         let rebound = req(&format!("POST /v1/list HTTP/1.1\r\nHost: evil.example:5000\r\nAuthorization: Bearer {TOKEN}\r\n\r\n")).unwrap();
-        assert_eq!(authorize(&rebound, LOCAL, 5000, TOKEN).unwrap_err().0, 403);
+        assert_eq!(auth(&rebound, LOCAL, 5000, TOKEN).unwrap_err().0, 403);
         let get = req(&format!("GET /v1/list HTTP/1.1\r\nHost: localhost:5000\r\nAuthorization: Bearer {TOKEN}\r\n\r\n")).unwrap();
-        assert_eq!(authorize(&get, LOCAL, 5000, TOKEN).unwrap_err().0, 405);
+        assert_eq!(auth(&get, LOCAL, 5000, TOKEN).unwrap_err().0, 405);
         let odd = req(&format!("POST /v1/../etc HTTP/1.1\r\nHost: localhost:5000\r\nAuthorization: Bearer {TOKEN}\r\n\r\n")).unwrap();
-        assert_eq!(authorize(&odd, LOCAL, 5000, TOKEN).unwrap_err().0, 404);
+        assert_eq!(auth(&odd, LOCAL, 5000, TOKEN).unwrap_err().0, 404);
     }
 
     #[test]
@@ -692,7 +744,7 @@ mod tests {
         let mut ok = || Ok(());
         let head = read_head(&mut text, &mut ok).unwrap();
         assert_eq!((head.len, head.early.as_slice(), head.req.body.len()), (900000, b"abc".as_slice(), 0));
-        assert_eq!(authorize(&head.req, LOCAL, 5000, TOKEN).unwrap_err().0, 401);
+        assert_eq!(auth(&head.req, LOCAL, 5000, TOKEN).unwrap_err().0, 401);
         // A deadline that has passed stops the next read.
         let mut expired = || -> Result<(), Fail> { Err((408, "request took too long")) };
         assert_eq!(read_head(&mut "POST /v1/x HTTP/1.1\r\n".as_bytes(), &mut expired).unwrap_err().0, 408);

@@ -9,6 +9,7 @@ import { useSettings } from "@core/stores/settings";
 import { OneThing } from "@/ui/OneThing";
 import { useColors } from "@/theme";
 import { SyncBanner } from "@/ui/Banner";
+import { ApprovalCard } from "@/ui/ApprovalCard";
 import { GettingStarted } from "@/ui/GettingStarted";
 import { Empty, GroupHeader, IconButton, PageHeader } from "@/ui/kit";
 import { useQuickAddContext } from "@/ui/QuickAdd";
@@ -68,6 +69,7 @@ export default function Today() {
             </View>
           </PageHeader>
           <SyncBanner />
+          <ApprovalCard />
           <GettingStarted />
           {oneThing.on ? <OneThing vms={[...overdue, ...due]} /> : null}
         </>

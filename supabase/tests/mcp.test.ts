@@ -278,6 +278,44 @@ describe("tools", () => {
     expect((await rpcPost(other.access_token, "ping")).status).toBe(200);
   });
 
+  it("asks before a delete: pending, approved on a device, the retry runs once; declines are remembered; ten minutes (D379)", async () => {
+    const u = await user();
+    const t = await connect(u, "delete");
+    const a = data(await tool(t.access_token, "add_task", { text: "Old" }));
+    const b = data(await tool(t.access_token, "add_task", { text: "Other" }));
+    const del = (id: string) => tool(t.access_token, "delete_task", { id, reason: "tidy" });
+    const asks = () => rpc<{ id: string; source: string; name: string; summary: string }[]>(u.db, "my_approvals");
+    const first = await del(a.task.id);
+    expect(first.isError).toBe(true);
+    expect(first.content[1].text).toMatch(/^Waiting for approval in Momentum: Delete “Old”\. .*retry the same call \(approval [0-9a-f-]{36}\)\.$/);
+    await del(a.task.id); // still one prompt
+    expect(await asks()).toEqual([expect.objectContaining({ source: "remote", name: "Test agent", summary: "Delete “Old”" })]);
+    // Approval is bound to the exact request: another task still waits.
+    await rpc(u.db, "answer_approval", { p_id: (await asks())[0].id, p_approve: true });
+    expect((await del(b.task.id)).isError).toBe(true);
+    const ok = await del(a.task.id);
+    expect(ok.isError).toBe(false);
+    expect(data(ok).deleted.id).toBe(a.task.id);
+    expect((await replica(u.db)).has(`tasks/${a.task.id}`)).toBe(false); // in the Trash
+    // Declined: remembered for that request.
+    const pendingB = (await asks()).find((x) => x.summary === "Delete “Other”")!;
+    await rpc(u.db, "answer_approval", { p_id: pendingB.id, p_approve: false });
+    expect((await del(b.task.id)).content[1].text).toBe("The user declined this in Momentum: Delete “Other”. Don't retry it.");
+    // Expired: a fresh prompt.
+    const c2 = data(await tool(t.access_token, "add_task", { text: "Late" }));
+    await del(c2.task.id);
+    const [late] = (await asks()).filter((x) => x.summary === "Delete “Late”");
+    await admin().from("agent_approvals").update({ expires_at: new Date(Date.now() - 1000).toISOString() }).eq("id", late.id);
+    expect(await asks()).toEqual([]);
+    expect(String(await rpc(u.db, "answer_approval", { p_id: late.id, p_approve: true }).catch((e) => e))).toContain("no_such_approval");
+    expect((await del(c2.task.id)).content[1].text).toMatch(/Waiting for approval/);
+    expect((await asks()).map((x) => x.id)).not.toContain(late.id);
+    // Others can't see or answer it.
+    const stranger = await user();
+    expect(await rpc(stranger.db, "my_approvals")).toEqual([]);
+    expect(String(await rpc(stranger.db, "answer_approval", { p_id: (await asks())[0].id, p_approve: true }).catch((e) => e))).toContain("no_such_approval");
+  });
+
   it("deletes every grant and token with the account", async () => {
     const u = await user();
     const t = await connect(u);

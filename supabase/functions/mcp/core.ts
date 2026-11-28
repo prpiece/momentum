@@ -6,6 +6,7 @@
 export { AgentError, agentTask, applyPlanned, parseRequest, reasonOf } from "../../../src/domain/agentOps";
 export type { AgentRequest, AgentTask, TaskPatch } from "../../../src/domain/agentOps";
 export { decide, denyMessage, gate, normaliseScopes, TOOL_OP, toolOps } from "../../../src/domain/agentPermissions";
+export { askMessage, requestKey } from "../../../src/domain/agentApprovals";
 export type { AgentGrant, AgentScope, Impact } from "../../../src/domain/agentPermissions";
 export { AGENT_INSTRUCTIONS, DATA_NOTICE, taskIdsIn, toolsFor, withOrigins } from "../../../src/domain/agentTools";
 export { originLabel } from "../../../src/domain/changeHistory";

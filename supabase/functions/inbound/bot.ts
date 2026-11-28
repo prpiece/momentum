@@ -152,12 +152,28 @@ type Ctx = { db: SupabaseClient; link: Link; tz: string; dayEndHour: number; gra
 /** The row's scopes, checked at this boundary (D370). A row from before the scopes column falls back to its permission. */
 const grantOf = (link: Link): Grant => ({ scopes: core.grantScopes(link.scopes, link.permission), confirmDelete: link.confirm_delete !== false });
 
-/** The refusal for a change, or null to go ahead. Until approvals ship, an `ask` goes ahead as today and is only logged (D370). */
-function refusal(d: core.Decision): string | null {
+const NAME: Record<Source, string> = { discord: "Discord", slack: "Slack", telegram: "Telegram" };
+
+/**
+ * The refusal for a change, or null to go ahead. An `ask` goes ahead once the user approved this exact request in the
+ * app (D379); `agent_ask` files it and pings the devices. `request` is what the command resolved to.
+ */
+async function refusal(c: Ctx, d: core.Decision, request: unknown): Promise<string | null> {
   const g = core.gate(d);
-  if (!g.run) return g.message;
-  if (g.wouldAsk) console.info(`[inbound] would ask before: ${g.wouldAsk}`);
-  return null;
+  if (g.run) {
+    if (g.wouldAsk) console.info(`[inbound] would ask before: ${g.wouldAsk}`);
+    return null;
+  }
+  if (!g.pending) return g.message;
+  const grant = c.via === "webhook" ? "webhook" : c.link.id;
+  const { data, error } = await c.db.rpc("agent_ask", {
+    p_account: c.link.account_id, p_source: c.via, p_grant: grant, p_name: c.via === "webhook" ? "Webhook" : NAME[c.link.source],
+    p_key: core.requestKey(grant, request), p_summary: g.pending,
+  });
+  if (error) throw new Error(`agent_ask: ${error.message}`);
+  const status = (Array.isArray(data) ? data[0]?.status : null) as string | null;
+  if (status === "approved") return null;
+  return status === "declined" ? `You declined this in Momentum: ${g.pending}.` : `Approve this in the Momentum app first: ${g.pending}. Then send the same command again.`;
 }
 
 const fresh = (at: unknown) => typeof at === "string" && Date.parse(at) > Date.now() - 3_600_000;
@@ -387,7 +403,7 @@ async function change(c: Ctx, cmd: "done" | "reopen" | "snooze" | "move" | "dead
   const extra = series ? [series] : [];
   if (cmd === "done") {
     const kids = series ? [] : descendants(all, task.id).filter((k) => k.status === "open").map((k) => ({ ...k, status: "done" as const, completedAt: at, updatedAt: at }));
-    const refused = refusal(core.decide(c.grant, { op: "complete" }, { touches: 1 + kids.length, title: task.title }));
+    const refused = await refusal(c, core.decide(c.grant, { op: "complete" }, { touches: 1 + kids.length, title: task.title }), { op: "complete", id: task.id, key: p.item.key });
     if (refused) return refused;
     await save(c, ...extra, { ...task, status: "done", completedAt: at, updatedAt: at }, ...kids);
     // The listing's number now means the completed occurrence, so `reopen N` undoes it.
@@ -458,15 +474,17 @@ async function remove(c: Ctx, arg: string): Promise<string> {
   const key = t.recurrence && !/series/i.test(m[2] ?? "") ? p.item.key ?? core.effective(shiftTask(t, c.tz))?.key : null;
   const kids = descendants(tasks, t.id);
   const withSubtasks = /subtasks/i.test(m[2] ?? "");
-  const refused = refusal(core.decide(c.grant, { op: "delete", scope: t.recurrence && !key ? "all" : "this", withSubtasks },
-    { touches: 1 + (withSubtasks ? kids.length : 0), title: t.title, series: !!t.recurrence }));
+  // Said before asking: the user shouldn't approve a delete that then doesn't happen.
+  if (!(t.recurrence && key) && kids.length && !withSubtasks) {
+    return `"${t.title}" has ${kids.length} subtask${kids.length === 1 ? "" : "s"}. To move them to the Trash too, send: delete ${m[1]} with subtasks`;
+  }
+  const scope = t.recurrence && !key ? "all" : "this";
+  const refused = await refusal(c, core.decide(c.grant, { op: "delete", scope, withSubtasks },
+    { touches: 1 + (withSubtasks ? kids.length : 0), title: t.title, series: !!t.recurrence }), { op: "delete", id: t.id, key, scope, withSubtasks });
   if (refused) return refused;
   if (t.recurrence && key) {
     await save(c, { ...t, recurrence: { ...t.recurrence, exdates: [...t.recurrence.exdates, key] }, updatedAt: iso() });
     return `Removed that occurrence of "${t.title}"; earlier ones stay. To move the whole series to the Trash, send: delete ${m[1]} series`;
-  }
-  if (kids.length && !withSubtasks) {
-    return `"${t.title}" has ${kids.length} subtask${kids.length === 1 ? "" : "s"}. To move them to the Trash too, send: delete ${m[1]} with subtasks`;
   }
   const at = iso();
   for (const x of [...kids].reverse().concat(t)) await write(c.db, c.link.account_id, "tasks", x.id, { deleted_at: at, updated_at: at }, c.change);

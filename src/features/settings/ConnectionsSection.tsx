@@ -9,6 +9,10 @@ import { copyText } from "../friends/attempt";
 import { ServerUpdateNotice } from "../friends/ServerUpdateNotice";
 import { useNow } from "../focus/FocusView";
 import { CalendarAccountsSection } from "./CalendarAccountsSection";
+import { accessLabel } from "../../domain/agentPermissions";
+import { AccessPicker } from "./AccessPicker";
+import { AgentsSection } from "./AgentsSection";
+import { ConnectionRow } from "./ConnectionRow";
 
 const CODE_MS = 10 * 60_000;
 const SOURCE: Record<api.Connection["source"], string> = { discord: "Discord", slack: "Slack", telegram: "Telegram" };
@@ -70,12 +74,8 @@ function LinkChat({ onLinked }: { onLinked: () => void }) {
   );
 }
 
-const ACCESS = [
-  { value: "add", label: "Add only" },
-  { value: "full", label: "Full access" },
-] as const;
-
 function Chat({ c, onChange }: { c: api.Connection; onChange: () => void }) {
+  const name = `${SOURCE[c.source]}${c.label ? ` · ${c.label}` : ""}`;
   const setDigest = async (time: string | null) => {
     try {
       await api.setDigest(c.id, time);
@@ -84,16 +84,16 @@ function Chat({ c, onChange }: { c: api.Connection; onChange: () => void }) {
       fail(e, "Couldn't change the Digest.");
     }
   };
-  const setPermission = async (p: api.Permission) => {
+  const setAccess = async (a: api.Access) => {
     try {
-      await api.setConnectionPermission(c.id, p);
+      await api.setConnectionScopes(c.id, a);
       onChange();
     } catch (e) {
       fail(e, "Couldn't change the access.");
     }
   };
   const remove = async () => {
-    if (!(await confirm(`Remove ${SOURCE[c.source]}${c.label ? ` · ${c.label}` : ""}?`, "The chat stops adding tasks and sending its Digest. Link it again any time.", "Remove"))) return;
+    if (!(await confirm(`Remove ${name}?`, "The chat stops adding tasks and sending its Digest. Link it again any time.", "Remove"))) return;
     try {
       await api.removeConnection(c.id);
       onChange();
@@ -101,51 +101,51 @@ function Chat({ c, onChange }: { c: api.Connection; onChange: () => void }) {
       fail(e, "Couldn't remove it.");
     }
   };
+  const reads = c.scopes.includes("read");
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2">
-      <span className="min-w-0 flex-1">
-        <b className="font-medium">{SOURCE[c.source]}</b>
-        {c.label && <span className="ml-2 text-muted">{c.label}</span>}
-      </span>
-      <select aria-label={`Access for ${SOURCE[c.source]}`} className="input w-auto" value={c.permission} onChange={(e) => void setPermission(e.target.value === "full" ? "full" : "add")}>
-        {ACCESS.map((a) => (
-          <option key={a.value} value={a.value}>
-            {a.label}
-          </option>
-        ))}
-      </select>
-      {c.permission === "full" && (
-      <label className="flex items-center gap-2 text-[length:var(--fs-sm)] text-muted">
-        Digest
-        <input type="time" aria-label={`Digest time for ${SOURCE[c.source]}`} key={c.digestTime ?? ""} defaultValue={c.digestTime ?? ""} onBlur={(e) => e.target.value && e.target.value !== c.digestTime && void setDigest(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} className="input w-auto tabular-nums" />
-      </label>
-      )}
-      {c.digestTime && (
-        <button type="button" className="btn btn-ghost" onClick={() => void setDigest(null)}>
-          Digest off
-        </button>
-      )}
-      <button type="button" className="btn btn-ghost text-danger" onClick={() => void remove()}>
-        Remove
-      </button>
-    </li>
+    <ConnectionRow
+      name={name}
+      detail={`Chat · ${accessLabel(c.scopes)}${c.digestTime ? ` · Digest at ${c.digestTime}` : ""}`}
+      sourceId={c.id}
+      onRevoke={() => void remove()}
+      revokeLabel="Remove"
+      extra={
+        c.digestTime ? (
+          <button type="button" className="btn btn-ghost" onClick={() => void setDigest(null)}>
+            Digest off
+          </button>
+        ) : undefined
+      }
+    >
+      <div className="space-y-3">
+        <AccessPicker name={name} kind="chat" access={c} onChange={(a) => void setAccess(a)} />
+        {reads ? (
+          <label className="flex items-center gap-2 text-[length:var(--fs-sm)] text-muted">
+            Digest
+            <input type="time" aria-label={`Digest time for ${SOURCE[c.source]}`} key={c.digestTime ?? ""} defaultValue={c.digestTime ?? ""} onBlur={(e) => e.target.value && e.target.value !== c.digestTime && void setDigest(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} className="input w-auto tabular-nums" />
+          </label>
+        ) : (
+          <p className="text-[length:var(--fs-xs)] text-muted">The Digest needs Read only or more.</p>
+        )}
+      </div>
+    </ConnectionRow>
   );
 }
 
 function Webhook() {
   const [has, setHas] = useState<boolean | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
-  const [access, setAccess] = useState<api.Permission | null>(null);
+  const [access, setAccess] = useState<api.Access | null>(null);
 
   const load = useCallback(() => {
     api.hasWebhook().then(setHas, () => setHas(null));
-    api.webhookPermission().then(setAccess, () => setAccess(null));
+    api.webhookAccess().then(setAccess, () => setAccess(null));
   }, []);
   useEffect(load, [load]);
-  const setPermission = async (p: api.Permission) => {
+  const changeAccess = async (a: api.Access) => {
     try {
-      await api.setWebhookPermission(p);
-      setAccess(p);
+      await api.setWebhookScopes(a);
+      setAccess(a);
     } catch (e) {
       fail(e, "Couldn't change the access.");
     }
@@ -194,18 +194,7 @@ function Webhook() {
           )}
         </span>
       </div>
-      {has && access && (
-        <label className="flex items-center gap-2 text-[length:var(--fs-sm)] text-muted">
-          Access
-          <select aria-label="Webhook access" className="input w-auto" value={access} onChange={(e) => void setPermission(e.target.value === "full" ? "full" : "add")}>
-            {ACCESS.map((a) => (
-              <option key={a.value} value={a.value}>
-                {a.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+      {has && access && <AccessPicker name="the webhook" kind="webhook" access={access} onChange={(a) => void changeAccess(a)} />}
       {secret && (
         <div className="flex items-center gap-2">
           <input readOnly aria-label="Webhook secret" value={secret} onFocus={(e) => e.currentTarget.select()} className="input min-w-0 flex-1 tabular-nums" />
@@ -222,7 +211,7 @@ function Webhook() {
   );
 }
 
-/** Settings → Connections: chats that add tasks and send a Digest, and a private webhook (D263, ADR 0008). */
+/** Settings → Connections: agents (D379), chats that add tasks and send a Digest, and a private webhook (D263, ADR 0008). */
 export function ConnectionsSection() {
   const account = useSync((s) => s.account);
   const behind = useServerVersion((s) => s.state) === "behind";
@@ -237,18 +226,28 @@ export function ConnectionsSection() {
 
   if (!account)
     return (
-      <div className="space-y-3">
-        <p className="text-fg-2">Connections need an account. Sign in to link Discord, Slack or Telegram, to connect Google Calendar or Outlook, or to make a webhook.</p>
-        <button type="button" className="btn btn-secondary" onClick={() => openSettingsPage("settings-account")}>
-          Go to Account
-        </button>
-      </div>
+      <>
+        <AgentsSection />
+        <div className="space-y-3">
+          <p className="text-fg-2">Chats, calendars and the webhook need an account. Sign in to link Discord, Slack or Telegram, to connect Google Calendar or Outlook, or to make a webhook.</p>
+          <button type="button" className="btn btn-secondary" onClick={() => openSettingsPage("settings-account")}>
+            Go to Account
+          </button>
+        </div>
+      </>
     );
 
-  if (behind) return <ServerUpdateNotice />;
+  if (behind)
+    return (
+      <>
+        <AgentsSection />
+        <ServerUpdateNotice />
+      </>
+    );
 
   return (
     <>
+      <AgentsSection />
       <LinkChat onLinked={load} />
       <div>
         <span className="font-medium">Linked chats</span>
@@ -264,7 +263,6 @@ export function ConnectionsSection() {
       </div>
       <Webhook />
       <CalendarAccountsSection />
-      {/* Track B: <AgentsPanel /> and <CalendarSubscriptionsPanel /> mount here after v1.3 merges */}
     </>
   );
 }

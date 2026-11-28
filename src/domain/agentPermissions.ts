@@ -46,8 +46,8 @@ export function grantScopes(scopes: unknown, permission: unknown): AgentScope[] 
 }
 
 /**
- * The one local token (agent.json, D264) is this grant until per-agent tokens ship. It keeps what it can do today,
- * calendar included (`list_events`), so an update breaks nothing.
+ * The token in agent.json (D264) is this grant. It keeps what it could do before per-agent tokens (D379),
+ * calendar included (`list_events`), so an update breaks nothing. Its access can be changed like any other.
  */
 export const THIS_COMPUTER_CLI: AgentGrant = {
   id: "cli", name: "This computer's CLI", kind: "local", scopes: normaliseScopes(["read", "write", "delete", "calendar"]), confirmDelete: true,
@@ -118,10 +118,10 @@ export function decide(grant: Pick<AgentGrant, "scopes" | "confirmDelete">, acti
 }
 
 /**
- * Off until the approval prompt ships (D370): an `ask` then runs exactly as today (D287's rules still apply)
- * and is only noted. `deny` is enforced either way.
+ * On since D379: an `ask` waits for the user's approval (local: the main window's dialog; remote and chat: the
+ * server's `agent_ask`). Off, an `ask` runs as D287 allowed and is only noted. `deny` is enforced either way.
  */
-export const APPROVALS_LIVE = false;
+export const APPROVALS_LIVE = true;
 
 const CAN: Record<AgentScope, string> = { read: "read your tasks", add: "add tasks", write: "change tasks", calendar: "see your calendar", delete: "delete tasks" };
 export const denyMessage = (missing: AgentScope) => `This connection can't ${CAN[missing]}. To allow it, change what it may do in Settings → Connections.`;
@@ -135,4 +135,56 @@ export function gate(d: Decision, live: boolean = APPROVALS_LIVE): Gate {
     case "deny": return { run: false, message: denyMessage(d.missing) };
     case "ask": return live ? { run: false, pending: d.summary, message: `Waiting for approval in Momentum: ${d.summary}. Ask the user to approve it, then retry the same call.` } : { run: true, wouldAsk: d.summary };
   }
+}
+
+// ---------- the access picker (Settings → Connections, D379) ----------
+
+/** The picker's presets. Calendar and Delete are toggles beside them. */
+export type Level = "read" | "add" | "edit";
+export const LEVELS: readonly { value: Level; label: string }[] = [
+  { value: "read", label: "Read only" },
+  { value: "add", label: "Add tasks" },
+  { value: "edit", label: "Edit tasks" },
+];
+export const levelOf = (scopes: readonly AgentScope[]): Level => (scopes.includes("write") ? "edit" : scopes.includes("add") ? "add" : "read");
+
+/**
+ * `scopes` moved to `level`, keeping Calendar, and Delete while editing. An agent that adds also reads; a chat or
+ * webhook that adds reads nothing, since a leaked secret must not read tasks (D370).
+ */
+export function withLevel(scopes: readonly AgentScope[], level: Level, kind: AgentGrant["kind"]): AgentScope[] {
+  const base: AgentScope[] = level === "edit" ? ["write"] : level === "read" ? ["read"] : kind === "chat" || kind === "webhook" ? ["add"] : ["read", "add"];
+  return normaliseScopes([...base, ...scopes.filter((s) => s === "calendar" || (s === "delete" && level === "edit"))]);
+}
+/** One toggle flipped. Delete on brings editing with it. */
+export const withToggle = (scopes: readonly AgentScope[], s: "calendar" | "delete", on: boolean): AgentScope[] =>
+  normaliseScopes(on ? [...scopes, s] : scopes.filter((x) => x !== s));
+/** True when `next` gives nothing beyond `current` (remote agents can only be narrowed, D372). */
+export const narrower = (next: readonly AgentScope[], current: readonly AgentScope[]) => next.every((s) => current.includes(s));
+
+/** A grant's access in a few words, for lists. */
+export function accessLabel(scopes: readonly AgentScope[]): string {
+  const parts = [scopes.includes("read") || scopes.includes("add") ? (LEVELS.find((l) => l.value === levelOf(scopes))?.label ?? "") : "", scopes.includes("calendar") ? "calendar" : "", scopes.includes("delete") ? "delete" : ""].filter(Boolean);
+  const text = parts.join(", ");
+  return text ? text[0].toUpperCase() + text.slice(1) : "No access";
+}
+
+// ---------- grants on this computer (D379) ----------
+
+/** An agent on this computer. `hash` is its token's SHA-256 (hex); null for the agent.json token. */
+export type LocalGrant = AgentGrant & { kind: "local"; hash: string | null; createdAt: string; lastUsedAt: string | null };
+
+export const CLI_GRANT: LocalGrant = { ...THIS_COMPUTER_CLI, kind: "local", hash: null, createdAt: "", lastUsedAt: null };
+
+/** Local grants from storage (a boundary). Nothing stored yet: just the CLI's. */
+export function parseLocalGrants(raw: unknown): LocalGrant[] {
+  if (!Array.isArray(raw)) return [CLI_GRANT];
+  const str = (v: unknown) => (typeof v === "string" ? v : null);
+  return raw.flatMap((r): LocalGrant[] => {
+    if (!r || typeof r !== "object") return [];
+    const o = r as Record<string, unknown>;
+    const id = str(o.id), name = str(o.name), hash = str(o.hash);
+    if (!id || !name || (id !== CLI_GRANT.id && !(hash && /^[0-9a-f]{64}$/.test(hash)))) return [];
+    return [{ id, name: name.slice(0, 100), kind: "local", scopes: normaliseScopes(o.scopes), confirmDelete: o.confirmDelete !== false, hash: id === CLI_GRANT.id ? null : hash, createdAt: str(o.createdAt) ?? "", lastUsedAt: str(o.lastUsedAt) }];
+  });
 }

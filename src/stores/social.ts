@@ -24,9 +24,11 @@ export type Social = {
   myBuddies: api.MyBuddy[];
   /** Friends with a published focus session running: id → end (ISO). */
   focusing: Record<string, string>;
+  /** Remote agents' and chats' requests waiting for the user (D379). */
+  approvals: api.Approval[];
 };
 
-const empty: Social = { loaded: false, friends: [], incomingTasks: [], outgoingTasks: [], shares: [], buddyHabits: [], myBuddies: [], focusing: {} };
+const empty: Social = { loaded: false, friends: [], incomingTasks: [], outgoingTasks: [], shares: [], buddyHabits: [], myBuddies: [], focusing: {}, approvals: [] };
 export const useSocial = create<Social>(() => empty);
 
 /** Requests waiting on you: the badge on Friends. */
@@ -51,10 +53,10 @@ export function refreshSocial(): Promise<void> {
     // An old server lacks these calls: say so once (Friends, Connections) rather than fail each one (D289).
     await checkServerVersion().catch(() => undefined);
     if (serverBehind()) return void useSocial.setState({ ...empty, loaded: true });
-    const [friends, incomingTasks, outgoingTasks, shares, buddyHabits, myBuddies, focus] = await Promise.all([
-      api.myFriends(), api.incomingTasks(), api.outgoingTasks(), api.myShares(), api.buddyHabits(), api.myBuddies(), api.friendsFocusing(me),
+    const [friends, incomingTasks, outgoingTasks, shares, buddyHabits, myBuddies, focus, approvals] = await Promise.all([
+      api.myFriends(), api.incomingTasks(), api.outgoingTasks(), api.myShares(), api.buddyHabits(), api.myBuddies(), api.friendsFocusing(me), api.myApprovals(),
     ]);
-    useSocial.setState({ loaded: true, friends, incomingTasks, outgoingTasks, shares, buddyHabits, myBuddies, focusing: Object.fromEntries(focus.map((f) => [f.id, f.endsAt])) });
+    useSocial.setState({ loaded: true, friends, incomingTasks, outgoingTasks, shares, buddyHabits, myBuddies, focusing: Object.fromEntries(focus.map((f) => [f.id, f.endsAt])), approvals });
   };
   refreshing = (async () => {
     do {
@@ -72,6 +74,9 @@ export async function act<T>(fn: () => Promise<T>, pull = false): Promise<T> {
   if (pull) void syncNow();
   return out;
 }
+
+/** Answers a remote agent's or a chat's request; the server pings the other devices so they drop it too (D379). */
+export const answerRemoteApproval = (id: string, approve: boolean) => act(() => api.answerApproval(id, approve));
 
 // ---------- invite links ----------
 

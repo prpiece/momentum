@@ -11,6 +11,7 @@ export { addDaysLocal, toLocalDate, todayLocal, setDayEndHour, moveToDate } from
 export { detachOccurrence, effective } from "../../../src/domain/recurrence";
 export { INBOX_ID } from "../../../src/domain/types";
 export { CHAT_COMMAND_SCOPE, decide, denyMessage, gate, grantScopes, missingScope } from "../../../src/domain/agentPermissions";
+export { requestKey } from "../../../src/domain/agentApprovals";
 export type { AgentScope, Decision } from "../../../src/domain/agentPermissions";
 export type { Task, TaskList, Schedule, LocalDate } from "../../../src/domain/types";
 export type { ChangeSource } from "../../../src/domain/changeHistory";

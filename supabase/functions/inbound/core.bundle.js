@@ -8879,12 +8879,22 @@ const legacyScopes = (p) => normaliseScopes(p === "full" ? [
 function grantScopes(scopes, permission) {
 	return Array.isArray(scopes) ? normaliseScopes(scopes) : legacyScopes(permission === "full" ? "full" : "add");
 }
-normaliseScopes([
-	"read",
-	"write",
-	"delete",
-	"calendar"
-]);
+/**
+* The token in agent.json (D264) is this grant. It keeps what it could do before per-agent tokens (D379),
+* calendar included (`list_events`), so an update breaks nothing. Its access can be changed like any other.
+*/
+const THIS_COMPUTER_CLI = {
+	id: "cli",
+	name: "This computer's CLI",
+	kind: "local",
+	scopes: normaliseScopes([
+		"read",
+		"write",
+		"delete",
+		"calendar"
+	]),
+	confirmDelete: true
+};
 /** The scope each op needs; null for none. */
 const OP_SCOPE = {
 	list: "read",
@@ -8982,7 +8992,7 @@ const CAN = {
 };
 const denyMessage = (missing) => `This connection can't ${CAN[missing]}. To allow it, change what it may do in Settings → Connections.`;
 /** What an enforcement point does with a decision. */
-function gate(d, live = false) {
+function gate(d, live = true) {
 	switch (d.kind) {
 		case "allow": return {
 			run: true,
@@ -9002,4 +9012,16 @@ function gate(d, live = false) {
 		};
 	}
 }
-export { CHAT_COMMAND_SCOPE, INBOX_ID, addDaysLocal, bestName, decide, denyMessage, derive, detachOccurrence, effective, gate, grantScopes, inSmartList, isOverdue, matchScore, missingScope, moveToDate, parseList, parseQuickAdd, parseTask, setDayEndHour, taskToRow, toLocalDate, toVM, todayLocal };
+({ ...THIS_COMPUTER_CLI });
+// src/domain/agentApprovals.ts
+/** JSON with sorted keys, so the same request always gives the same key. */
+function canonical(v) {
+	if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
+	if (v && typeof v === "object") {
+		const o = v;
+		return `{${Object.keys(o).filter((k) => o[k] !== void 0).sort().map((k) => `${JSON.stringify(k)}:${canonical(o[k])}`).join(",")}}`;
+	}
+	return JSON.stringify(v) ?? "null";
+}
+const requestKey = (grantId, request) => `${grantId}\n${canonical(request)}`;
+export { CHAT_COMMAND_SCOPE, INBOX_ID, addDaysLocal, bestName, decide, denyMessage, derive, detachOccurrence, effective, gate, grantScopes, inSmartList, isOverdue, matchScore, missingScope, moveToDate, parseList, parseQuickAdd, parseTask, requestKey, setDayEndHour, taskToRow, toLocalDate, toVM, todayLocal };

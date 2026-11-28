@@ -384,6 +384,8 @@ describe("every command from every connection (D288)", () => {
   });
 
   it("delete moves one task to the Trash, subtasks only when asked, and restore brings it back", async () => {
+    // These deletes don't ask (the approval round trip is below, D379).
+    await admin().from("chat_links").update({ confirm_delete: false }).eq("account_id", u.id);
     expect(await chat("/delete all")).toContain("Which one?");
     expect(await chat(`/delete ${parent} ${child}`)).toContain("one task at a time");
     expect(await chat(`delete ${parent}`)).toContain('"Plan trip" has 1 subtask. To move them to the Trash too, send: delete');
@@ -404,6 +406,7 @@ describe("every command from every connection (D288)", () => {
     await chat("/search book");
     await chat("delete 1");
     expect(await chat("restore 1")).toBe('Restored "Book flights".');
+    await admin().from("chat_links").update({ confirm_delete: true }).eq("account_id", u.id);
   });
 
   it("habits shows today's habits", async () => {
@@ -474,10 +477,41 @@ describe("every command from every connection (D288)", () => {
     expect((await stored(id)).deleted_at).toBeNull();
     expect(await chat("/search scoped")).toContain("1. Scoped task");
 
-    // A delete that would ask still runs as today while approvals are off (APPROVALS_LIVE).
+    // A delete asks first (D379): approved in the app, the same command runs, once.
     await admin().from("chat_links").update({ scopes: ["read", "add", "write", "delete"] }).eq("id", link.id);
+    const waiting = 'Approve this in the Momentum app first: Delete “Scoped task”. Then send the same command again.';
+    expect(await chat("delete 1")).toBe(waiting);
+    expect(await chat("delete 1")).toBe(waiting);
+    const asks = await rpc<{ id: string; source: string; name: string; summary: string }[]>(u.db, "my_approvals");
+    expect(asks).toEqual([expect.objectContaining({ source: "chat", name: "Telegram", summary: "Delete “Scoped task”" })]);
+    expect((await stored(id)).deleted_at).toBeNull();
+    await rpc(u.db, "answer_approval", { p_id: asks[0].id, p_approve: true });
+    expect(await rpc(u.db, "my_approvals")).toEqual([]);
     expect(await chat("delete 1")).toContain('Moved "Scoped task" to the Trash.');
     expect((await stored(id)).deleted_at).toBeTruthy();
+
+    // A decline is remembered for the same request.
+    await chat("add Second scoped");
+    await chat("/search second scoped");
+    expect(await chat("delete 1")).toContain("Approve this");
+    const [again] = await rpc<{ id: string }[]>(u.db, "my_approvals");
+    await rpc(u.db, "answer_approval", { p_id: again.id, p_approve: false });
+    expect(await chat("delete 1")).toBe("You declined this in Momentum: Delete “Second scoped”.");
+    expect(await rpc(u.db, "my_approvals")).toEqual([]);
+    expect(String(await rpc(u.db, "answer_approval", { p_id: again.id, p_approve: true }).catch((e) => e))).toContain("no_such_approval");
+  });
+
+  it("the access picker sets a chat's and the webhook's scopes, closed under implication (D379)", async () => {
+    const [link] = await rpc<{ id: string }[]>(u.db, "my_connections");
+    await rpc(u.db, "set_connection_scopes", { p_id: link.id, p_scopes: ["read", "add", "write", "calendar"], p_confirm_delete: false });
+    const [row] = await rpc<{ permission: string; scopes: string[]; confirm_delete: boolean }[]>(u.db, "my_connections");
+    expect(row).toMatchObject({ permission: "full", scopes: ["read", "add", "write", "calendar"], confirm_delete: false });
+    await rpc(u.db, "set_connection_scopes", { p_id: link.id, p_scopes: ["add"], p_confirm_delete: true });
+    expect((await rpc<{ permission: string; digest_time: string | null }[]>(u.db, "my_connections"))[0]).toMatchObject({ permission: "add", digest_time: null });
+    expect(String(await rpc(u.db, "set_connection_scopes", { p_id: link.id, p_scopes: ["delete"], p_confirm_delete: true }).catch((e) => e))).toContain("bad_value");
+    await rpc(u.db, "set_webhook_scopes", { p_scopes: ["read"], p_confirm_delete: true });
+    expect(await rpc(u.db, "webhook_access")).toEqual({ scopes: ["read"], confirm_delete: true });
+    expect(await rpc(u.db, "webhook_permission")).toBe("add");
   });
 });
 
