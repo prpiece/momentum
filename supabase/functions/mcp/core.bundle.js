@@ -6477,6 +6477,16 @@ const FEATURES = [
 		commands: [palette("go-trash", "Go to Trash")]
 	},
 	{
+		id: "activity",
+		title: "See what changed and undo it",
+		howTo: "Activity lists recent changes to your tasks, newest first, with who or what made each one: you, an agent, a friend, a Connection, calendar sync or replanning. Undo puts one change, or a whole group, back. Filter by source at the top.",
+		icon: "undo",
+		group: "Tasks",
+		since: "1.5.0",
+		core: false,
+		commands: [palette("show-activity", "Show recent changes")]
+	},
+	{
 		id: "plan-day",
 		title: "Plan your day and shut down",
 		howTo: "Plan my day walks you through yesterday's leftovers (Keep, Tomorrow, Someday, Drop), picks today's tasks and shows the time planned. Shut down shows what you finished and sweeps the rest. Both start from Home or the palette.",
@@ -6690,6 +6700,36 @@ const FEATURES = [
 			keys("Ctrl ,", "Settings"),
 			keys("G ,", "Settings")
 		]
+	},
+	{
+		id: "assign-task",
+		title: "Assign a task",
+		howTo: "In a shared list, open a task and choose Assign to. Type @me in the filter to see your own, or @unassigned for tasks nobody has.",
+		icon: "users",
+		group: "Friends & sharing",
+		since: "1.3.2",
+		core: false,
+		commands: [token("@me", "Filter to tasks assigned to you"), token("@unassigned", "Filter to tasks nobody has")]
+	},
+	{
+		id: "plan-studying",
+		title: "Plan studying",
+		howTo: "Open an exam or assignment and choose Plan studying. It adds study sessions as subtasks and the auto-plan places them.",
+		icon: "target",
+		group: "Tasks",
+		since: "1.3.2",
+		core: false,
+		commands: []
+	},
+	{
+		id: "task-history",
+		title: "See who changed a task",
+		howTo: "Open a task and expand Activity. Each change shows who made it, and Undo where it can be undone.",
+		icon: "undo",
+		group: "Tasks",
+		since: "1.3.2",
+		core: false,
+		commands: []
 	}
 ];
 // src/domain/learnDurations.ts
@@ -6722,6 +6762,7 @@ const MODULE_VIEWS = [
 	"trash",
 	"review",
 	"logbook",
+	"activity",
 	"settings"
 ];
 const PRIORITIES = [
