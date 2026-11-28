@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { bestRole, sharesCoveringList, type Role } from "@core/domain/shareAccess";
 import type { Folder, TaskList } from "@core/domain/types";
 import type { Share } from "@core/lib/sync/social";
-import { useData } from "@core/stores/data";
+import { canEdit as canEditList, useData } from "@core/stores/data";
 import { useSocial } from "@core/stores/social";
 
 /** Your role on a list through its own share or a shared folder above it (access adds up, D262); null when it isn't shared. */
@@ -20,9 +20,5 @@ export function useRole(listId: string | undefined) {
   return { role, viewer: role === "viewer" };
 }
 
-/** Whether you may change tasks in this list: false only for a view-only share (D262). Non-reactive; read at tap time. */
-// TODO(v1.2.1): switch to @core canEdit
-export function canEdit(listId: string | undefined): boolean {
-  const d = useData.getState();
-  return roleFor(useSocial.getState().shares, d.lists, d.folders, listId) !== "viewer";
-}
+/** Whether you may change tasks in this list: false only for a view-only share (D262). Non-reactive; read at tap time. Same rule as the store's edit guard. */
+export const canEdit = (listId: string | undefined) => !listId || canEditList(listId);
