@@ -244,3 +244,79 @@ export function planUndo(entry: Activity, ctx: UndoContext): UndoPlan {
   const fields = new Set(log.changes.map((c) => c.field));
   return { kind: "conflict", newer: newer.filter((e) => e.log?.changes.some((c) => fields.has(c.field))) };
 }
+
+// ---------- the Activity view (D378) ----------
+
+export const SOURCE_FILTERS = ["all", "you", "agents", "friends", "connections"] as const;
+export type SourceFilter = (typeof SOURCE_FILTERS)[number];
+export const SOURCE_FILTER_LABEL: Record<SourceFilter, string> = { all: "All", you: "You", agents: "Agents", friends: "Friends", connections: "Connections" };
+
+/**
+ * Entries as the view reads them. A device always writes "you", so an entry another account stamped (`actorId` not
+ * `me`) becomes that friend, with the handle from the members cache (or "friend" when it isn't there).
+ */
+export function attribute(entries: readonly Activity[], me: string | null, handleOf: (accountId: string) => string | null): Activity[] {
+  return entries.map((e) =>
+    e.log?.source.kind === "you" && e.actorId && me && e.actorId !== me
+      ? { ...e, log: { ...e.log, source: { kind: "friend", accountId: e.actorId, handle: handleOf(e.actorId) ?? "friend" } } }
+      : e,
+  );
+}
+
+/** Entries from one kind of source, or from one connection (`linkId`, whatever the filter). Older apps' entries show under All only. */
+export function filterEntries(entries: readonly Activity[], filter: SourceFilter, linkId: string | null = null): Activity[] {
+  return entries.filter((e) => {
+    const s = e.log?.source;
+    if (linkId) return s?.kind === "connection" && s.linkId === linkId;
+    if (filter === "all") return true;
+    if (!s) return false;
+    return filter === "you" ? s.kind === "you" : filter === "agents" ? s.kind === "agent" : filter === "friends" ? s.kind === "friend" : s.kind === "connection" || s.kind === "calendar-sync";
+  });
+}
+
+const FIELD_LABEL: Record<string, string> = {
+  title: "Title", description: "Notes", due_date: "Due", start_at: "Starts", end_at: "Ends", status: "Status", priority: "Priority",
+  list_id: "List", tags: "Tags", deleted_at: "Deleted", someday: "Someday", section_id: "Section", parent_id: "Parent", estimate: "Estimate",
+};
+export const fieldLabel = (f: string) => FIELD_LABEL[f] ?? f.charAt(0).toUpperCase() + f.slice(1).replace(/_/g, " ");
+
+/** A column's stored value as a short phrase: "none" when empty, a list's name, tags joined, long text cut. */
+export function showValue(field: string, v: unknown, listName: (id: string) => string): string {
+  if (v === null || v === undefined || v === "" || v === false) return field === "deleted_at" ? "Not deleted" : "none";
+  if (field === "deleted_at") return "In the Trash";
+  if (field === "list_id" && typeof v === "string") return listName(v);
+  if (field === "priority" && oneOf(PRIORITIES, v)) return PRIORITY_LABEL[v];
+  if (field === "tags" && typeof v === "string") {
+    const t = parseJson(v);
+    return Array.isArray(t) && t.length ? t.join(", ") : "none";
+  }
+  const s = typeof v === "string" ? v : JSON.stringify(v);
+  return s.length > 80 ? `${s.slice(0, 80)}…` : s;
+}
+
+const KIND_TEXT: Record<ActivityKind, string> = {
+  created: "Added", completed: "Completed", reopened: "Reopened", wont_do: "Marked won't do", moved: "Moved", scheduled: "Rescheduled",
+  priority: "Priority changed", renamed: "Renamed", restored: "Restored from the Trash", deleted: "Moved to the Trash", notes: "Notes edited",
+  tags: "Tags changed", section: "Section changed", edited: "Edited",
+};
+/** "just now", "5 min ago", "3 h ago", "2 d ago". */
+export function ago(at: Instant, now = Date.now()): string {
+  const min = Math.floor((now - Date.parse(at)) / 60_000);
+  return min < 1 ? "just now" : min < 60 ? `${min} min ago` : min < 1440 ? `${Math.floor(min / 60)} h ago` : `${Math.floor(min / 1440)} d ago`;
+}
+
+export const kindText = (k: ActivityKind) => KIND_TEXT[k];
+
+/** What to tell the user after Undo. A conflict is answered by offering the newer changes. */
+export function undoText(plan: UndoPlan): string {
+  switch (plan.kind) {
+    case "ok": return "Change undone";
+    case "conflict": return `A later change touched the same ${plan.newer.length === 1 ? "field" : "fields"}`;
+    case "restore": return plan.taskIds.length > 1 ? `Restored ${plan.taskIds.length} tasks from the Trash` : "Restored from the Trash";
+    case "trash": return "Moved to the Trash";
+    case "gone": return "Can't undo: the task is gone for good";
+    case "forbidden": return "Can't undo: you can only view this list";
+    case "noop": return "Already undone";
+    case "unavailable": return plan.why === "truncated" ? "Can't undo: the text was too long to keep" : "Can't undo: made by an older app";
+  }
+}

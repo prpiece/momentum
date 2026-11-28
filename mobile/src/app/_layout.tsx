@@ -82,6 +82,7 @@ export default function RootLayout() {
         <Stack.Screen name="invite/[code]" options={{ headerShown: false, animation: "fade" }} />
         <Stack.Screen name="connections" options={{ title: "Connections" }} />
         <Stack.Screen name="trash" options={{ title: "Trash" }} />
+        <Stack.Screen name="activity" options={{ title: "Activity" }} />
       </Stack>
       <ToastHost />
       <QuickAddHost />

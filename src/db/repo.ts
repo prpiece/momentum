@@ -85,6 +85,11 @@ export async function loadActivity(taskId: string): Promise<Activity[]> {
   return parseAll(rows, parseActivity);
 }
 
+/** The newest entries across all tasks: the Activity view (D378). */
+export async function loadRecentActivity(limit = 300): Promise<Activity[]> {
+  return parseAll(await selectAfterWrites<Row>("SELECT * FROM task_activity ORDER BY at DESC LIMIT $1", [limit]), parseActivity);
+}
+
 /** The created entries of these tasks: who made each (an agent result's `origin`, D372). */
 export async function createdEntries(taskIds: string[]): Promise<Activity[]> {
   if (!taskIds.length) return [];
