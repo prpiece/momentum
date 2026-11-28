@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-export type PickerOption = { value: string; label: string };
+type PickerOption = { value: string; label: string };
 const NONE = "__none__";
 
 type Props = {
