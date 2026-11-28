@@ -18,7 +18,7 @@ import { toast } from "../../stores/toast";
 import { restoreSession, supabase, syncConfigured } from "./supabase";
 
 /** The local schema this client speaks (latest migration); the server refuses older clients (spec, "Version skew"). */
-export const CLIENT_SCHEMA = 17;
+export const CLIENT_SCHEMA = 18;
 const PAGE = 1000;
 /** Pulled rows that failed to apply, kept to try again (more than this makes the cursor wait for the rest). */
 const RETRY_MAX = 500;

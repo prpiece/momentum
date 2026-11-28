@@ -51,8 +51,17 @@ describe("parseSettings", () => {
       dayEndHour: 3, oneThing: { on: true, energy: "low" }, templates: [], taskDefaults: { reminderMin: 10, listId: "x", priority: 2 }, manualOrder: { today: ["a", "b"] },
       autoPlan: { on: true, workingHours: [[], [{ start: "08:00", end: "12:00" }], [], [], [], [], []], bufferMin: 0, minChunkMin: 15, maxChunkMin: 90, dailyCapMin: 300, planLate: true },
       learn: { mode: "plan", useGlobal: true, resetAt: { l1: "2026-11-01" } },
+      study: { sessionMin: 50, minSessionMin: 30, maxSessionMin: 100, dailyCapMin: 180, leadDays: 2, reviewPct: 20, subjectMin: { chem: 600 } },
     };
     expect(parseSettings(JSON.parse(JSON.stringify(s)))).toEqual(s);
+  });
+
+  it("keeps study settings sane: lengths in order, bad defaults dropped (D374)", () => {
+    expect(parseSettings({}).study).toEqual(DEFAULT_SETTINGS.study);
+    const s = parseSettings({ study: { sessionMin: 500, minSessionMin: 40, maxSessionMin: 20, dailyCapMin: 5, leadDays: -1, reviewPct: 90, subjectMin: { a: 120, b: -3, c: "x" } } }).study;
+    expect(s.minSessionMin).toBeLessThanOrEqual(s.sessionMin);
+    expect(s.sessionMin).toBeLessThanOrEqual(s.maxSessionMin);
+    expect(s).toMatchObject({ dailyCapMin: 240, leadDays: 1, reviewPct: 15, subjectMin: { a: 120 } });
   });
 
   it("ignores stored keys for retired reward settings (D256)", () => {

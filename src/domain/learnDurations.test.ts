@@ -9,7 +9,7 @@ const at = (n: number, h = 15) => `${day(n)}T${String(h).padStart(2, "0")}:00:00
 function task(id: string, p: Partial<Task> = {}): Task {
   return {
     id, title: id, description: "", listId: "chem", parentId: null, sectionId: null, status: "done", priority: 0, schedule: { kind: "none" },
-    recurrence: null, deadline: null, durationMin: 60, waiting: null, assigneeId: null, actualMin: null, recurrenceParentId: null, tags: [],
+    recurrence: null, deadline: null, durationMin: 60, waiting: null, assigneeId: null, actualMin: null, study: { kind: "none" }, generatedFrom: null, recurrenceParentId: null, tags: [],
     checklist: [], reminders: [], sortOrder: 0, pinned: false, createdAt: at(1), updatedAt: at(1), completedAt: at(10), deletedAt: null, ...p,
   };
 }

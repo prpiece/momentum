@@ -1,4 +1,5 @@
 import { ALL_DAY, AUTO_PLAN_DEFAULTS, type HourRange } from "./autoPlan";
+import { STUDY_DEFAULTS } from "./study";
 import { isHex, parseAccent, parseQuadrantColor } from "./color";
 import { FEATURES, type GettingStarted } from "./features";
 import { DAY_END_MAX, isLocalDate } from "./dates";
@@ -114,6 +115,7 @@ export const DEFAULT_SETTINGS: Settings = {
   taskDefaults: { reminderMin: null, listId: null, priority: 0 },
   learn: LEARN_DEFAULTS,
   autoPlan: (({ horizonDays: _, ...rest }) => ({ on: false, ...rest }))(AUTO_PLAN_DEFAULTS),
+  study: STUDY_DEFAULTS,
 };
 
 /** A view's options before the user changes any. Today and Upcoming hide finished tasks; lists show them in a Completed group. */
@@ -254,6 +256,30 @@ function parseLearn(raw: unknown): Settings["learn"] {
   const r = isRecord(raw) ? raw : {};
   const resetAt = isRecord(r.resetAt) ? Object.fromEntries(Object.entries(r.resetAt).filter((e): e is [string, string] => isLocalDate(e[1]))) : {};
   return { mode: oneOf(LEARN_MODES, r.mode) ? r.mode : LEARN_DEFAULTS.mode, useGlobal: r.useGlobal === true, resetAt };
+}
+
+/** Study mode (D374). A maximum below the minimum would forbid every session, so the three lengths are kept in order. */
+function parseStudyPrefs(raw: unknown): Settings["study"] {
+  const r = isRecord(raw) ? raw : {};
+  const d = STUDY_DEFAULTS;
+  const minSessionMin = minutesIn(r.minSessionMin, 5, 240) ?? d.minSessionMin;
+  const maxSessionMin = minutesIn(r.maxSessionMin, minSessionMin, 480) ?? Math.max(d.maxSessionMin, minSessionMin);
+  const sessionMin = minutesIn(r.sessionMin, minSessionMin, maxSessionMin) ?? Math.min(Math.max(d.sessionMin, minSessionMin), maxSessionMin);
+  const subjects = isRecord(r.subjectMin) ? r.subjectMin : {};
+  return {
+    sessionMin,
+    minSessionMin,
+    maxSessionMin,
+    dailyCapMin: minutesIn(r.dailyCapMin, 15, 1440) ?? d.dailyCapMin,
+    leadDays: minutesIn(r.leadDays, 0, 60) ?? d.leadDays,
+    reviewPct: minutesIn(r.reviewPct, 0, 50) ?? d.reviewPct,
+    subjectMin: Object.fromEntries(
+      Object.entries(subjects).flatMap(([list, v]) => {
+        const m = minutesIn(v, 1, 60_000);
+        return m === undefined ? [] : [[list, m]];
+      }),
+    ),
+  };
 }
 
 function parseMatrix(raw: unknown): Settings["matrix"] {
@@ -431,6 +457,7 @@ export function parseSettings(raw: unknown): Settings {
     taskDefaults: parseTaskDefaults(r.taskDefaults),
     autoPlan: parseAutoPlan(r.autoPlan),
     learn: parseLearn(r.learn),
+    study: parseStudyPrefs(r.study),
   };
 }
 
@@ -438,7 +465,7 @@ export function parseSettings(raw: unknown): Settings {
 export const USER_SETTING_KEYS = [
   "theme", "accent", "taskOpen", "defaultView", "weekStart", "timeFormat", "dateFormat", "contrast", "smartParse", "showCompleted", "viewOptions",
   "savedFilters", "calendar", "matrix", "matrixColors", "pomodoro", "streakReminder", "sounds", "onboarded", "gettingStarted",
-  "dayEndHour", "manualOrder", "templates", "taskDefaults", "autoPlan", "learn",
+  "dayEndHour", "manualOrder", "templates", "taskDefaults", "autoPlan", "learn", "study",
 ] as const satisfies readonly (keyof Settings)[];
 
 /** Settings that stay on this device: hardware, window and OS integration, and the local background image. */

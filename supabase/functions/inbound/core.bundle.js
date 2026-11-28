@@ -5096,6 +5096,37 @@ function bestName(query, names) {
 	}
 	return best;
 }
+// src/domain/study.ts
+const STUDY_MODES = ["exam", "assignment"];
+const STUDY_WEIGHTS = [
+	1,
+	2,
+	3
+];
+const NO_STUDY = { kind: "none" };
+const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const whole = (v, lo, hi) => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi ? v : null;
+/** The `study` column (JSON text) or any stored value; anything that isn't a valid plan is "not a study task". */
+function parseStudy(raw) {
+	let v = raw;
+	if (typeof raw === "string") try {
+		v = JSON.parse(raw);
+	} catch {
+		return NO_STUDY;
+	}
+	if (!isObj(v) || v.kind !== "plan") return NO_STUDY;
+	const mode = STUDY_MODES.find((m) => m === v.mode);
+	const weight = STUDY_WEIGHTS.find((w) => w === v.weight) ?? 2;
+	if (!mode) return NO_STUDY;
+	return {
+		kind: "plan",
+		mode,
+		targetMin: whole(v.targetMin, 1, 6e4),
+		weight,
+		leadDays: whole(v.leadDays, 0, 60),
+		paused: v.paused === true
+	};
+}
 const PRIORITY_WORDS = {
 	high: 3,
 	h: 3,
@@ -5349,8 +5380,19 @@ function dateAt(text, from, now) {
 	};
 }
 /** Planning tokens (D267): deadline, duration, someday, waiting. Run before the other passes so `~2h` isn't a list. */
-function planningMatches(text, now) {
+function planningMatches(text, now, study) {
 	const out = [];
+	if (study) for (const m of text.matchAll(new RegExp(String.raw`(^|\s)\$(${STUDY_MODES.join("|")})(?=\s|$|[,.;)\]])`, "gi"))) {
+		const mode = STUDY_MODES.find((x) => x === m[2].toLowerCase());
+		const start = (m.index ?? 0) + m[1].length;
+		if (mode) out.push({
+			kind: "study",
+			value: mode,
+			start,
+			end: (m.index ?? 0) + m[0].length,
+			apply: (p) => void (p.study = mode)
+		});
+	}
 	for (const m of text.matchAll(/(^|\s)by(?=\s)/gi)) {
 		const start = (m.index ?? 0) + m[1].length;
 		const d = dateAt(text, start + 2, now);
@@ -5462,7 +5504,7 @@ const mask = (text, spans) => spans.reduce((t, s) => t.slice(0, s.start) + " ".r
 * their keyword forms, matched against `listNames` for lists), repeat phrases ("every Mon and Wed",
 * "daily", "every 2 weeks") and any date/time chrono understands.
 */
-function parseQuickAdd(input, now, enabled = true, listNames = [], origin = "typed") {
+function parseQuickAdd(input, now, enabled = true, listNames = [], origin = "typed", study = true) {
 	const result = {
 		title: input.trim(),
 		schedule: { kind: "none" },
@@ -5473,12 +5515,13 @@ function parseQuickAdd(input, now, enabled = true, listNames = [], origin = "typ
 		deadline: null,
 		durationMin: null,
 		waiting: null,
+		study: null,
 		chips: []
 	};
 	if (!enabled) return result;
 	const matches = [];
 	for (const m of [
-		...planningMatches(input, now),
+		...planningMatches(input, now, study),
 		...tokenMatches(input, listNames),
 		...endMatches(input, now),
 		...origin === "spoken" ? keywordMatches(input, listNames) : [],
@@ -5518,7 +5561,7 @@ function parseQuickAdd(input, now, enabled = true, listNames = [], origin = "typ
 	matches.sort((a, b) => a.start - b.start);
 	const seen = /* @__PURE__ */ new Set();
 	for (const m of matches) {
-		const key = m.kind === "tag" ? `tag:${m.value?.toLowerCase()}` : m.kind === "priority" || m.kind === "list" || m.kind === "deadline" || m.kind === "duration" || m.kind === "waiting" ? m.kind : null;
+		const key = m.kind === "tag" ? `tag:${m.value?.toLowerCase()}` : m.kind === "priority" || m.kind === "list" || m.kind === "deadline" || m.kind === "duration" || m.kind === "waiting" || m.kind === "study" ? m.kind : null;
 		if (key && seen.has(key)) continue;
 		if (key) seen.add(key);
 		m.apply(result);
@@ -5530,7 +5573,7 @@ function parseQuickAdd(input, now, enabled = true, listNames = [], origin = "typ
 			...m.value ? { value: m.value } : {}
 		});
 	}
-	if (result.schedule.kind === "timed" && !explicitEnd && result.durationMin) result.schedule = {
+	if (result.schedule.kind === "timed" && !explicitEnd && result.durationMin && !result.study) result.schedule = {
 		...result.schedule,
 		end: addMinutes(new Date(result.schedule.start), result.durationMin).toISOString()
 	};
@@ -8627,6 +8670,8 @@ function parseTask(r) {
 		waiting: ((w) => w?.kind === "task" && w.taskId === r.id ? null : w)(parseWaiting(json(r.waiting))),
 		assigneeId: optStr(r.assignee_id),
 		actualMin: parseDuration(r.actual_min),
+		study: parseStudy(r.study),
+		generatedFrom: optStr(r.generated_from),
 		recurrence: rule && (schedule.kind === "day" || schedule.kind === "timed") && isValidRule(rule) ? {
 			rule,
 			exdates: arr(r.exdates).filter((x) => typeof x === "string"),
@@ -8664,6 +8709,8 @@ function taskToRow(t) {
 		waiting: t.waiting ? JSON.stringify(t.waiting) : null,
 		assignee_id: t.assigneeId,
 		actual_min: t.actualMin,
+		study: t.study.kind === "none" ? null : JSON.stringify(t.study),
+		generated_from: t.generatedFrom,
 		rrule: t.recurrence?.rule ?? null,
 		exdates: JSON.stringify(t.recurrence?.exdates ?? []),
 		rrule_tz: t.recurrence?.tz ?? null,

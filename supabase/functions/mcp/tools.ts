@@ -289,7 +289,7 @@ async function add(c: Ctx, s: Snap, b: Batch, r: Extract<AgentRequest, { op: "ad
   const at = iso();
   const task: Task = {
     id: uid(), title: p.title, description: "", listId, parentId, sectionId: null, status: "open", priority: p.priority ?? 0,
-    schedule: p.schedule, deadline: p.deadline, durationMin: p.durationMin, waiting: p.waiting, assigneeId: null,
+    schedule: p.schedule, deadline: p.deadline, durationMin: p.durationMin, waiting: p.waiting, assigneeId: null, actualMin: null, study: { kind: "none" }, generatedFrom: null,
     recurrence: p.rule ? { rule: p.rule, exdates: [], tz: null } : null, recurrenceParentId: null, tags: await ensureTags(c, s, p.tags),
     checklist: [], reminders: [], sortOrder: -Date.now() / 1000, pinned: false, createdAt: at, updatedAt: at, completedAt: null, deletedAt: null,
   };

@@ -4,6 +4,7 @@ import { defaultReminders, parseQuickAdd, withDefaults, type InputOrigin } from 
 import type { Task } from "../domain/types";
 import { addTask, ensureTags, mayEdit, useData, type NewTask } from "./data";
 import { trackDone, useSettings } from "./settings";
+import { planStudying } from "./study";
 import { toast } from "./toast";
 
 /** Opens a task's details from the "Added to …" toast. Each app registers its own (desktop: stores/ui). */
@@ -48,6 +49,7 @@ export function createFromText(
     // The defaults' tags are ids already; the parsed ones are names.
     tags: [...new Set([...(defaults.tags ?? []), ...ensureTags(resolved.tags)])],
   }, position);
+  if (t.study.kind === "plan") void planStudying(); // D374: the sessions appear as the task is added
   trackDone("task:created-quickadd");
   if (p.chips.length) trackDone("task:token-used");
   if (p.listName && !defaults.parentId && !listByName(p.listName)) onMissingList(p.listName, lists[t.listId]?.name ?? "Inbox");

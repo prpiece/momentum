@@ -1,6 +1,7 @@
 import { addDaysLocal, fromWall, wallIn } from "./dates";
 import { occurrencesBetween } from "./recurrence";
 import { blockerOpen } from "./waiting";
+import { STUDY_GROUP } from "./study";
 import type { CalendarEvent, Instant, LocalDate, Priority, Task } from "./types";
 
 /*
@@ -344,6 +345,7 @@ export function planInputs(src: PlanSources): { items: PlanItem[]; busy: Busy[] 
 
   for (const t of src.tasks) {
     if (t.status !== "open" || t.deletedAt || t.schedule.kind === "someday" || t.waiting?.kind === "person") continue;
+    const plans = t.study.kind === "plan"; // an exam or assignment is the deadline its sessions work toward, not work to place
     const repeats = !!t.recurrence && t.schedule.kind !== "none";
     const occs = repeats ? occurrencesBetween(t, from, to).map((o) => ({ key: `${t.id}:${o.key}`, schedule: o.schedule })) : [{ key: t.id, schedule: t.schedule }];
     for (const { key, schedule: s } of occs) {
@@ -353,6 +355,7 @@ export function planInputs(src: PlanSources): { items: PlanItem[]; busy: Busy[] 
       }
       const day = s.kind === "day" ? s.date : null;
       if (repeats && (day === null || day < today || day > last)) continue;
+      if (plans) continue;
       items.push({
         key,
         minutes: src.minutes ? src.minutes(t) : t.durationMin,
@@ -360,7 +363,7 @@ export function planInputs(src: PlanSources): { items: PlanItem[]; busy: Busy[] 
         deadline: repeats ? day : t.deadline,
         priority: t.priority,
         after: t.waiting?.kind === "task" && blockerOpen(t.waiting, tasks) ? [t.waiting.taskId] : [],
-        group: null,
+        group: t.generatedFrom ? STUDY_GROUP : null,
         splittable: true,
         order: t.sortOrder,
       });

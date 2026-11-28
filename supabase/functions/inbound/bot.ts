@@ -279,7 +279,7 @@ async function add(c: Ctx, text: string): Promise<string> {
   const at = iso();
   const task: Task = {
     id: crypto.randomUUID(), title: p.title.slice(0, 500), description: "", listId: list?.id ?? core.INBOX_ID, parentId: null, sectionId: null,
-    status: "open", priority: p.priority ?? 0, schedule, deadline: p.deadline, durationMin: p.durationMin, waiting: p.waiting,
+    status: "open", priority: p.priority ?? 0, schedule, deadline: p.deadline, durationMin: p.durationMin, waiting: p.waiting, actualMin: null, study: { kind: "none" }, generatedFrom: null,
     recurrence: p.rule ? { rule: p.rule, exdates: [], tz: null } : null, recurrenceParentId: null,
     tags: await tagIds(c, p.tags), checklist: [], reminders: [], sortOrder: -Date.now() / 1000, pinned: false,
     createdAt: at, updatedAt: at, completedAt: null, deletedAt: null,

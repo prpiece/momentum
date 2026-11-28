@@ -1,4 +1,5 @@
 import type { AllDay, AutoPlanSettings } from "./autoPlan";
+import type { Study, StudyPrefs } from "./study";
 import type { AccentId, QuadrantColor } from "./color";
 import type { GettingStarted } from "./features";
 import type { ChangeLog } from "./changeHistory";
@@ -87,6 +88,10 @@ export type Task = {
   assigneeId: string | null;
   /** Minutes the user entered by hand as the real time taken (learn-durations, D373); overrides timer time. null: none. */
   actualMin: number | null;
+  /** Study plan (D374): an exam or assignment whose studying is planned; `{ kind: "none" }` for any other task. */
+  study: Study;
+  /** The exam or assignment whose plan generated this study session (D374); null for tasks the user wrote. */
+  generatedFrom: string | null;
   recurrence: Recurrence | null;
   /** Set on an occurrence detached from a series (edited or completed individually). */
   recurrenceParentId: string | null;
@@ -378,6 +383,8 @@ export type Settings = {
   autoPlan: AutoPlanPrefs;
   /** Learned estimates (D373): how far Durations are off, per list, and how far to use that. */
   learn: LearnSettings;
+  /** Study mode (D374): session length, daily cap, lead days, review share and per-subject default hours. */
+  study: StudyPrefs;
 };
 
 export type AutoPlanPrefs = { on: boolean } & Omit<AutoPlanSettings, "horizonDays">;

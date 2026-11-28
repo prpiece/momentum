@@ -8,6 +8,7 @@ import { isInstant, isLocalDate, isZone } from "../domain/dates";
 import { isValidRule } from "../domain/recurrence";
 import { cleanReason, parseChanges, parseSource } from "../domain/changeHistory";
 import { isRecord, oneOf } from "../domain/settings";
+import { parseStudy } from "../domain/study";
 import { parseWaiting } from "../domain/waiting";
 import {
   CAL_PROVIDERS,
@@ -93,6 +94,8 @@ export function parseTask(r: Row): Task | null {
     waiting: ((w) => (w?.kind === "task" && w.taskId === r.id ? null : w))(parseWaiting(json(r.waiting))),
     assigneeId: optStr(r.assignee_id),
     actualMin: parseDuration(r.actual_min),
+    study: parseStudy(r.study),
+    generatedFrom: optStr(r.generated_from),
     recurrence:
       rule && (schedule.kind === "day" || schedule.kind === "timed") && isValidRule(rule)
         ? { rule, exdates: arr(r.exdates).filter((x): x is string => typeof x === "string"), tz: zoneOrNull(r.rrule_tz) }
@@ -134,6 +137,8 @@ export function taskToRow(t: Task): Row {
     waiting: t.waiting ? JSON.stringify(t.waiting) : null,
     assignee_id: t.assigneeId,
     actual_min: t.actualMin,
+    study: t.study.kind === "none" ? null : JSON.stringify(t.study),
+    generated_from: t.generatedFrom,
     rrule: t.recurrence?.rule ?? null,
     exdates: JSON.stringify(t.recurrence?.exdates ?? []),
     rrule_tz: t.recurrence?.tz ?? null,

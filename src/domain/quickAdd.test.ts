@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { durationMinutes, fromLocalDate, setDateOrder, wallKey } from "./dates";
+import { parseFilter } from "./filter";
 import { defaultReminders, parseQuickAdd, tokenPatch, withDefaults, withoutToken, withToken } from "./quickAdd";
 
 // Sunday 25 Oct 2026, 10:00 local (TZ=America/New_York).
@@ -467,5 +468,37 @@ describe("FEAT-12 numeric dates follow the date order", () => {
     } finally {
       setDateOrder("mdy");
     }
+  });
+});
+
+describe("study token (D374)", () => {
+  it("$exam makes a study plan: the date is the exam day, the duration the hours to study", () => {
+    const p = parseQuickAdd("Chem exam $exam Dec 12 10h #school", NOW);
+    expect(p).toMatchObject({ title: "Chem exam", study: "exam", durationMin: 600, tags: ["school"] });
+    expect(p.chips.map((c) => c.kind).sort()).toEqual(["date", "duration", "study", "tag"]);
+    const d = withDefaults(p, {});
+    expect(d).toMatchObject({ deadline: "2026-12-12", schedule: { kind: "day", date: "2026-12-12" }, study: { kind: "plan", mode: "exam", targetMin: 600, weight: 2, leadDays: null, paused: false } });
+    expect(d.durationMin).toBeUndefined();
+  });
+
+  it("an assignment, a by date and no hours (asked for later), and a timed exam keeps its time", () => {
+    const a = withDefaults(parseQuickAdd("Essay $assignment by Dec 20", NOW), {});
+    expect(a).toMatchObject({ deadline: "2026-12-20", study: { mode: "assignment", targetMin: null } });
+    const t = parseQuickAdd("Physics $exam Dec 9 10am 2h", NOW);
+    expect(t.schedule.kind === "timed" && durationMinutes(t.schedule)).toBe(60);
+    expect(withDefaults(t, {}).deadline).toBe("2026-12-09");
+  });
+
+  it("is not a token elsewhere: other words, other sigils, a filter", () => {
+    expect(parseQuickAdd("Pay $examination fee", NOW).study).toBeNull();
+    expect(parseQuickAdd("Cost $exams", NOW).study).toBeNull();
+    expect(parseQuickAdd("Chem $exam", NOW, false).study).toBeNull();
+    expect(parseQuickAdd("Chem $exam", NOW, true, [], "typed", false)).toMatchObject({ study: null, title: "Chem $exam" });
+    expect(parseFilter("$exam", NOW, []).text).toBe("$exam");
+  });
+
+  it("typing it over an existing task sets the plan", () => {
+    const patch = tokenPatch(parseQuickAdd("Chem $exam Dec 12 8h", NOW), { tags: [], parentId: null }, { tagIds: () => [], listId: () => undefined });
+    expect(patch).toMatchObject({ title: "Chem", deadline: "2026-12-12", study: { kind: "plan", targetMin: 480 } });
   });
 });

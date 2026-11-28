@@ -20,7 +20,7 @@ function mk(p: Partial<Task> = {}): Task {
     recurrence: null,
     deadline: null,
     durationMin: null,
-    waiting: null, assigneeId: null, actualMin: null,
+    waiting: null, assigneeId: null, actualMin: null, study: { kind: "none" }, generatedFrom: null,
     recurrenceParentId: null,
     tags: [],
     checklist: [],
