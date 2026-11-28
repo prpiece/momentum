@@ -14,7 +14,6 @@ import { NotificationSection } from "./NotificationSection";
 import { SoundsSection } from "./SoundsSection";
 import { SubscriptionsPanel } from "./SubscriptionsPanel";
 import { UpdatesSection } from "./UpdatesSection";
-import { AgentsPanel } from "./AgentsPanel";
 import { VoiceSection } from "./VoiceSection";
 import { keyLabel, trayName } from "../../lib/platform";
 import { shortcutProblem, shortcutTaken } from "../../lib/os";
@@ -125,7 +124,7 @@ const INDEX: [string, string][] = [
   ["settings-planning", "Auto-plan"], ["settings-planning", "Plan late tasks"], ["settings-planning", "Most planned per day"], ["settings-planning", "All-day events"], ["settings-planning", "Learn from my finished tasks"], ["settings-planning", "Study session length"], ["settings-planning", "Most study per day"],
   [VOICE_SECTION_ID, "Voice model"], [VOICE_SECTION_ID, "Microphone"], [VOICE_SECTION_ID, "Push to talk"],
   ["settings-account", "Sync now"], ["settings-account", "Sign out"],
-  ["settings-connections", "Link a chat"], ["settings-connections", "Linked chats"], ["settings-connections", "Webhook"],
+  ["settings-connections", "Agents"], ["settings-connections", "Add an agent on this computer"], ["settings-connections", "Link a chat"], ["settings-connections", "Linked chats"], ["settings-connections", "Webhook"],
   ["settings-data", "Export backup"], ["settings-data", "Restore from backup"], ["settings-data", "Import calendar"],
   ["settings-about", "Check at launch"], ["settings-about", "Check now"],
 ];
@@ -522,10 +521,6 @@ export function SettingsView() {
         <div className="mt-5 space-y-2 border-t border-border pt-4">
           <span className="font-medium">Calendar subscriptions</span>
           <SubscriptionsPanel />
-        </div>
-        <div className="mt-5 space-y-2 border-t border-border pt-4">
-          <span className="font-medium">AI agents</span>
-          <AgentsPanel />
         </div>
       </Card>
     ),

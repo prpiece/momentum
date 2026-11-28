@@ -5,7 +5,9 @@ import { addList, addTask, replaceAll, setEditGuard, updateList, useData } from 
 import { replaceHabits, setCheckin } from "../stores/habits";
 import { usePlan } from "../stores/plan";
 import { normaliseScopes, type AgentGrant, type AgentScope } from "../domain/agentPermissions";
-import { answerAgentRequest, runAgentRequest as run } from "./agentApi";
+import { answerAgentRequest, runAgentRequest } from "./agentApi";
+import { addLocalAgent, answerLocal, revokeLocalAgent, updateLocalAgent, useAgentAccess } from "../stores/agentAccess";
+import { APPROVAL_MS } from "../domain/agentApprovals";
 import { fetchAttachment, readAttachment } from "./appFiles";
 
 vi.mock("./appFiles", async (orig) => ({ ...(await orig<typeof import("./appFiles")>()), readAttachment: vi.fn(async () => null), fetchAttachment: vi.fn(async () => false) }));
@@ -15,6 +17,8 @@ beforeEach(() => {
   replaceAll({ tasks: [], events: [], lists: [], folders: [], sections: [], tags: [] });
   replaceHabits({ habits: [], groups: [], checkins: [] });
 });
+/** Approvals off unless a test says so: these tests are about the ops themselves. */
+const run = (op: string, args: unknown, grant?: AgentGrant, approvals = false) => runAgentRequest(op, args, grant, approvals);
 const live = () => Object.values(useData.getState().tasks).filter((t) => !t.deletedAt);
 type Res = { task: { id: string; title: string; tags: string[]; planned: string | null }; subtasks: { id: string }[] };
 const call = (op: string, args: unknown) => run(op, args) as Res;
@@ -484,3 +488,79 @@ describe("scopes on every call (D370)", () => {
     expect(live()).toHaveLength(6);
   });
 });
+
+describe("approvals (D379)", () => {
+  const grant: AgentGrant = { id: "g", name: "Claude", kind: "local", scopes: normaliseScopes(["delete"]), confirmDelete: true };
+  beforeEach(() => useAgentAccess.setState({ approvals: [] }));
+  afterEach(() => vi.useRealTimers());
+  const pending = () => useAgentAccess.getState().approvals.filter((a) => a.status === "pending");
+
+  it("decision → pending → approve → the same call runs, once", () => {
+    const t = addTask({ title: "Old" });
+    expect(() => run("delete", { id: t.id }, grant, true)).toThrow(/Waiting for approval in Momentum: Delete “Old”.*retry the same call/);
+    expect(() => run("delete", { id: t.id }, grant, true)).toThrow(/Waiting/);
+    expect(pending()).toHaveLength(1);
+    expect(live()).toHaveLength(1);
+    answerLocal(pending()[0].id, true);
+    run("delete", { id: t.id }, grant, true);
+    expect(live()).toHaveLength(0);
+    // Used up: another delete asks again. The reason isn't part of the request.
+    const u = addTask({ title: "Next" });
+    expect(() => run("delete", { id: u.id, reason: "tidy" }, grant, true)).toThrow(/Delete “Next”/);
+  });
+  it("an approval is for the exact request", () => {
+    const a = addTask({ title: "A" });
+    const b = addTask({ title: "B" });
+    expect(() => run("delete", { id: a.id }, grant, true)).toThrow(/Waiting/);
+    answerLocal(pending()[0].id, true);
+    expect(() => run("delete", { id: b.id }, grant, true)).toThrow(/Delete “B”/);
+    expect(() => run("delete", { id: a.id }, { ...grant, id: "other" }, true)).toThrow(/Waiting/);
+    expect(live()).toHaveLength(2);
+  });
+  it("a decline is remembered, so a retry loop doesn't ask again", () => {
+    const t = addTask({ title: "Old" });
+    expect(() => run("delete", { id: t.id }, grant, true)).toThrow(/Waiting/);
+    answerLocal(pending()[0].id, false);
+    expect(() => run("delete", { id: t.id }, grant, true)).toThrow(/declined.*Don't retry/);
+    expect(pending()).toHaveLength(0);
+    expect(live()).toHaveLength(1);
+  });
+  it("expires after ten minutes", () => {
+    vi.useFakeTimers({ now: Date.parse("2026-11-28T10:00:00Z"), toFake: ["Date"] });
+    const t = addTask({ title: "Old" });
+    expect(() => run("delete", { id: t.id }, grant, true)).toThrow(/Waiting/);
+    const first = pending()[0].id;
+    vi.setSystemTime(Date.now() + APPROVAL_MS);
+    answerLocal(first, true); // too late
+    expect(() => run("delete", { id: t.id }, grant, true)).toThrow(/Waiting/);
+    expect(pending()[0].id).not.toBe(first);
+    expect(live()).toHaveLength(1);
+  });
+  it("the reply carries the approval id and summary", async () => {
+    const nonce = "n";
+    const t = addTask({ title: "Old" });
+    const reply = JSON.parse((await answerAgentRequest({ id: "r1", op: "delete", args: { id: t.id }, nonce }, nonce)) ?? "{}");
+    expect(reply).toMatchObject({ ok: false, approval: { summary: "Delete “Old”", status: "pending" } });
+    expect(reply.error).toContain(reply.approval.id);
+  });
+});
+
+describe("agents on this computer (D379)", () => {
+  const nonce = "n";
+  const ask = async (grant: string | undefined, op = "list") => JSON.parse((await answerAgentRequest({ id: "r", op, args: op === "add" ? { text: "x" } : {}, nonce, grant }, nonce)) ?? "{}");
+  it("each request runs as its grant, read on every call; revoked is refused", async () => {
+    const { grant, token } = await addLocalAgent("Cursor", ["read"]);
+    expect(token).toMatch(/^[0-9a-f]{64}$/);
+    expect(grant.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(grant.hash).not.toBe(token);
+    expect((await ask(grant.id)).ok).toBe(true);
+    expect((await ask(grant.id, "add")).error).toMatch(/can't add tasks/);
+    updateLocalAgent(grant.id, { scopes: ["add"] });
+    expect((await ask(grant.id)).error).toMatch(/can't read/);
+    revokeLocalAgent(grant.id);
+    expect((await ask(grant.id)).error).toMatch(/removed/);
+    // No grant id (an older server): the agent.json token, "This computer's CLI".
+    expect((await ask(undefined)).ok).toBe(true);
+  });
+});
+

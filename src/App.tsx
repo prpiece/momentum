@@ -20,6 +20,7 @@ import { ProgressView } from "./features/progress/ProgressView";
 import { SettingsView } from "./features/settings/SettingsView";
 import { CommandPalette } from "./features/shell/CommandPalette";
 import { ConfirmDialog, ScopeDialog, ShortcutSheet } from "./features/shell/Dialogs";
+import { ApprovalDialog } from "./features/settings/ApprovalDialog";
 import { ImportDialog } from "./features/tasks/ImportDialog";
 import { SnoozeDialog } from "./features/tasks/SnoozeDialog";
 import { ImportExternalDialog } from "./features/tasks/ImportExternalDialog";
@@ -150,6 +151,7 @@ export default function App() {
       <ImportExternalDialog />
       <ScopeDialog />
       <ConfirmDialog />
+      <ApprovalDialog />
       <EventDialog />
       <FriendDialogs />
       <ContextMenu />

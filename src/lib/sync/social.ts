@@ -3,6 +3,7 @@
  * Connections (v1.4). Shared by desktop and the phone. Every reply is checked here (the boundary);
  * the stores and screens trust these types.
  */
+import { grantScopes, normaliseScopes, type AgentScope } from "../../domain/agentPermissions";
 import { isLocalDate } from "../../domain/dates";
 import { isInviteCode } from "../../domain/invite";
 import { failureText, isMissingFunction, SERVER_UPDATE_MESSAGE } from "../../domain/serverStatus";
@@ -23,8 +24,13 @@ export type OutgoingTask = { id: string; recipientId: string; handle: string | n
 export type BuddyHabit = { owner: Profile; habitId: string; name: string; today: number; canNudge: boolean };
 export type MyBuddy = { habitId: string; buddyId: string; handle: string | null; nudges: boolean };
 export type TaskComment = Profile & { commentId: string; body: string; createdAt: string; editedAt: string | null; mine: boolean };
-export type Permission = "add" | "full";
-export type Connection = { id: string; source: "discord" | "slack" | "telegram"; label: string | null; digestTime: string | null; createdAt: string; permission: Permission };
+export type Connection = { id: string; source: "discord" | "slack" | "telegram"; label: string | null; digestTime: string | null; createdAt: string; scopes: AgentScope[]; confirmDelete: boolean };
+/** What a connection may do (D370, D379). */
+export type Access = { scopes: AgentScope[]; confirmDelete: boolean };
+/** An agent signed in to the hosted MCP server (D372). */
+export type RemoteAgent = { id: string; name: string; clientName: string; scopes: AgentScope[]; confirmDelete: boolean; createdAt: string; lastUsedAt: string | null };
+/** A remote agent's or a chat's request waiting for the user (D379). */
+export type Approval = { id: string; source: "remote" | "chat" | "webhook"; name: string; summary: string; createdAt: string; expiresAt: string };
 export type MyInvite = { code: string; kind: "friend" | "share"; shareId: string | null; shareName: string | null; role: "editor" | "viewer" | null; maxUses: number | null; uses: number; expiresAt: string };
 export type InviteInfo = { kind: "friend" | "share"; creator: Profile; shareName: string | null; role: "editor" | "viewer" | null; expiresAt: string };
 
@@ -77,6 +83,9 @@ const MESSAGES: Record<string, string> = {
   bad_checklist: "A checklist can hold up to 100 items.",
   too_many_subtasks: "A task can be sent with up to 50 subtasks.",
   bad_due_date: "That due date isn't one the server can take.",
+  no_such_approval: "That request expired or was already answered.",
+  not_narrower: "A connected agent can only be given less access here. To give it more, connect it again.",
+  no_such_agent: "That agent isn't connected any more.",
 };
 /** What each server call does, for "Couldn't …" toasts (D289). */
 const WHAT: Record<string, string> = {
@@ -91,6 +100,8 @@ const WHAT: Record<string, string> = {
   has_webhook: "check your webhook", my_invites: "load your invite links", my_blocks: "load the people you blocked", unblock_account: "unblock them",
   task_comments: "load the comments", add_task_comment: "post the comment", edit_task_comment: "save the comment", delete_task_comment: "delete the comment",
   set_connection_permission: "change what that chat can do", webhook_permission: "check your webhook", set_webhook_permission: "change what the webhook can do", buddy_decline: "leave as a check-in buddy", create_webhook: "make a webhook", delete_webhook: "delete the webhook",
+  set_connection_scopes: "change what that chat can do", webhook_access: "check your webhook", set_webhook_scopes: "change what the webhook can do",
+  my_agents: "load your agents", rename_agent: "rename the agent", narrow_agent: "change what the agent can do", revoke_agent: "disconnect the agent", answer_approval: "answer the request",
 };
 export class SocialError extends Error {}
 /** `what` says what failed; a function the server lacks means the server is behind the app. */
@@ -272,15 +283,34 @@ export async function createLinkCode(): Promise<string> {
 export const myConnections = async (): Promise<Connection[]> =>
   all(await call("my_connections"), (r) =>
     typeof r.id === "string" && oneOf(r.source, ["discord", "slack", "telegram"] as const)
-      ? { id: r.id, source: r.source, label: str(r.label), digestTime: str(r.digest_time)?.slice(0, 5) ?? null, createdAt: str(r.created_at) ?? "", permission: r.permission === "full" ? "full" : "add" } : null);
+      ? { id: r.id, source: r.source, label: str(r.label), digestTime: str(r.digest_time)?.slice(0, 5) ?? null, createdAt: str(r.created_at) ?? "", scopes: grantScopes(r.scopes, r.permission), confirmDelete: r.confirm_delete !== false } : null);
+export const setConnectionScopes = (id: string, a: Access) => call("set_connection_scopes", { p_id: id, p_scopes: a.scopes, p_confirm_delete: a.confirmDelete }).then(() => undefined);
+export const webhookAccess = async (): Promise<Access | null> => {
+  const a = await call("webhook_access");
+  return rec(a) ? { scopes: normaliseScopes(a.scopes), confirmDelete: a.confirm_delete !== false } : null;
+};
+export const setWebhookScopes = (a: Access) => call("set_webhook_scopes", { p_scopes: a.scopes, p_confirm_delete: a.confirmDelete }).then(() => undefined);
+
+// ---------- agents and approvals (D372, D379) ----------
+
+export const myAgents = async (): Promise<RemoteAgent[]> =>
+  all(await call("my_agents"), (r) =>
+    typeof r.id === "string" ? { id: r.id, name: str(r.name) ?? "Agent", clientName: str(r.client_name) ?? "", scopes: normaliseScopes(r.scopes), confirmDelete: r.confirm_delete !== false, createdAt: str(r.created_at) ?? "", lastUsedAt: str(r.last_used_at) } : null);
+export const renameAgent = (id: string, name: string) => call("rename_agent", { p_id: id, p_name: name }).then(() => undefined);
+/** Narrowing only (D372): the server refuses more access. */
+export const narrowAgent = (id: string, scopes: AgentScope[]) => call("narrow_agent", { p_id: id, p_scopes: scopes }).then(() => undefined);
+export const revokeAgent = (id: string) => call("revoke_agent", { p_id: id }).then(() => undefined);
+/** Unanswered approvals. A server without them (schema < 32) has none: this must not mark the server behind for Friends. */
+export async function myApprovals(): Promise<Approval[]> {
+  const { data, error } = await supabase.rpc("my_approvals");
+  if (error) return [];
+  return all(data, (r) =>
+    typeof r.id === "string" && oneOf(r.source, ["remote", "chat", "webhook"] as const)
+      ? { id: r.id, source: r.source, name: str(r.name) ?? "Agent", summary: str(r.summary) ?? "", createdAt: str(r.created_at) ?? "", expiresAt: str(r.expires_at) ?? "" } : null);
+}
+export const answerApproval = (id: string, approve: boolean) => call("answer_approval", { p_id: id, p_approve: approve }).then(() => undefined);
 export const removeConnection = (id: string) => call("remove_connection", { p_id: id }).then(() => undefined);
 export const setDigest = (id: string, time: string | null) => call("set_digest", { p_id: id, p_time: time }).then(() => undefined);
-export const setConnectionPermission = (id: string, permission: Permission) => call("set_connection_permission", { p_id: id, p_permission: permission }).then(() => undefined);
-export const webhookPermission = async (): Promise<Permission | null> => {
-  const p = await call("webhook_permission");
-  return p === "full" ? "full" : p === "add" ? "add" : null;
-};
-export const setWebhookPermission = (permission: Permission) => call("set_webhook_permission", { p_permission: permission }).then(() => undefined);
 export const hasWebhook = async () => (await call("has_webhook")) === true;
 export async function createWebhook(): Promise<string> {
   const s = await call("create_webhook");

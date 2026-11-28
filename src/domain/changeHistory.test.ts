@@ -207,6 +207,7 @@ describe("Activity view helpers", () => {
     expect(filterEntries(all, "connections")).toEqual([hook]);
     expect(filterEntries(all, "all", "l1")).toEqual([hook]);
     expect(filterEntries(all, "all", "other")).toEqual([]);
+    expect(filterEntries(all, "all", "g1")).toEqual([agent]);
   });
 
   it("shows values as short phrases", () => {

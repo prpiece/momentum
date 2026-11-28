@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Alert, ScrollView, Share, StyleSheet, View } from "react-native";
 import { hhmm } from "@core/domain/dates";
+import { accessLabel, levelOf, LEVELS, withLevel, withToggle, type AgentGrant } from "@core/domain/agentPermissions";
 import { useSync } from "@core/lib/sync/engine";
 import * as api from "@core/lib/sync/social";
 import { toast } from "@core/stores/toast";
@@ -12,6 +13,13 @@ import { run } from "@/social/actions";
 
 const CODE_MS = 10 * 60_000;
 const SOURCE = { discord: "Discord", slack: "Slack", telegram: "Telegram" } as const;
+/** The access choices on a sheet (D379): the presets that aren't current, then the Calendar and Delete toggles. */
+const accessChoices = (a: api.Access, kind: AgentGrant["kind"]) => [
+  ...LEVELS.filter((l) => l.value !== levelOf(a.scopes)).map((l) => ({ value: { scopes: withLevel(a.scopes, l.value, kind), confirmDelete: a.confirmDelete }, label: l.label, icon: "lock" as const })),
+  { value: { scopes: withToggle(a.scopes, "calendar", !a.scopes.includes("calendar")), confirmDelete: a.confirmDelete }, label: a.scopes.includes("calendar") ? "Stop seeing the calendar" : "Allow seeing the calendar", icon: "calendar" as const },
+  { value: { scopes: withToggle(a.scopes, "delete", !a.scopes.includes("delete")), confirmDelete: a.confirmDelete }, label: a.scopes.includes("delete") ? "Stop deleting" : "Allow deleting (asks first)", icon: "trash" as const },
+];
+
 const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor((ms % 60_000) / 1000)).padStart(2, "0")}`;
 
 /** Settings → Connections (v1.4, D263): link a chat with a one-time code, set each chat's Digest, and the webhook. */
@@ -21,13 +29,15 @@ export default function Connections() {
   const [chats, setChats] = useState<api.Connection[]>([]);
   const [webhook, setWebhook] = useState<boolean | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
-  const [access, setAccess] = useState<api.Permission | null>(null);
+  const [access, setAccess] = useState<api.Access | null>(null);
+  const [agents, setAgents] = useState<api.RemoteAgent[]>([]);
   const [code, setCode] = useState<{ value: string; until: number } | null>(null);
   const [now, setNow] = useState(Date.now());
 
   const reload = useCallback(async () => {
-    const [list, has, perm] = await Promise.all([run(api.myConnections), run(api.hasWebhook), run(api.webhookPermission)]);
+    const [list, has, perm, mine] = await Promise.all([run(api.myConnections), run(api.hasWebhook), run(api.webhookAccess), run(api.myAgents)]);
     if (list) setChats(list);
+    if (mine) setAgents(mine);
     if (perm !== undefined) setAccess(perm);
     if (has !== undefined) setWebhook(has);
   }, []);
@@ -47,7 +57,7 @@ export default function Connections() {
     return (
       <View style={{ padding: GUTTER }}>
         <Text variant="secondary" style={{ color: c.fg2 }}>
-          Sign in under Account to connect Discord, Slack or Telegram.
+          Sign in under Account to connect Discord, Slack, Telegram or an agent. Agents on a computer are set up in the desktop app.
         </Text>
       </View>
     );
@@ -59,15 +69,30 @@ export default function Connections() {
       setCode({ value, until: Date.now() + CODE_MS });
     }
   };
+  const agent = async (x: api.RemoteAgent) => {
+    const a = await choose(x.name, [
+      ...(x.scopes.includes("delete") ? [{ value: "nodelete", label: "Stop deleting", icon: "trash" } as const] : []),
+      ...(x.scopes.includes("write") ? [{ value: "read", label: "Read only", icon: "lock" } as const] : []),
+      { value: "revoke", label: "Disconnect", icon: "x-circle", danger: true },
+    ]);
+    const narrowed = a === "nodelete" ? withToggle(x.scopes, "delete", false) : a === "read" ? withLevel(x.scopes, "read", "remote") : null;
+    if (narrowed && (await run(() => api.narrowAgent(x.id, narrowed).then(() => true)))) void reload();
+    if (a === "revoke")
+      Alert.alert(`Disconnect ${x.name}?`, "Its next call is refused. Connect it again from the agent to use it.", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Disconnect", style: "destructive", onPress: () => void run(() => api.revokeAgent(x.id).then(() => true)).then((ok) => void (ok && reload())) },
+      ]);
+  };
   const chat = async (x: api.Connection) => {
-    const a = await choose(`${SOURCE[x.source]}${x.label ? ` · ${x.label}` : ""}`, [
-      { value: "access", label: x.permission === "full" ? "Make add-only" : "Allow full access", icon: "lock" },
-      ...(x.permission === "full" ? [{ value: "time", label: x.digestTime ? "Change Digest time" : "Turn on Digest", icon: "sun" } as const] : []),
-      ...(x.permission === "full" && x.digestTime ? [{ value: "off", label: "Turn off Digest", icon: "bell-off" } as const] : []),
+    const reads = x.scopes.includes("read");
+    const a = await choose<api.Access | "time" | "off" | "remove">(`${SOURCE[x.source]}${x.label ? ` · ${x.label}` : ""}`, [
+      ...accessChoices(x, "chat"),
+      ...(reads ? [{ value: "time", label: x.digestTime ? "Change Digest time" : "Turn on Digest", icon: "sun" } as const] : []),
+      ...(reads && x.digestTime ? [{ value: "off", label: "Turn off Digest", icon: "bell-off" } as const] : []),
       { value: "remove", label: "Remove", icon: "trash-2", danger: true },
     ]);
-    if (a === "access") {
-      if (await run(() => api.setConnectionPermission(x.id, x.permission === "full" ? "add" : "full").then(() => true))) void reload();
+    if (a && typeof a === "object") {
+      if (await run(() => api.setConnectionScopes(x.id, a).then(() => true))) void reload();
     } else if (a === "time") {
       const [h, m] = (x.digestTime ?? "08:00").split(":").map(Number);
       const d = new Date();
@@ -115,9 +140,19 @@ export default function Connections() {
         <Button label={code ? "New code" : "Get a code"} icon="link" kind={code ? "secondary" : "primary"} onPress={link} />
       </View>
 
+      <Label inset>Agents</Label>
+      {agents.map((x) => (
+        <NavRow key={x.id} icon="cpu" title={x.name} sub={`${accessLabel(x.scopes)} · ${x.lastUsedAt ? `Last used ${new Date(x.lastUsedAt).toLocaleDateString()}` : "Not used yet"}`} chevron="more-horizontal" onPress={() => void agent(x)} />
+      ))}
+      {agents.length ? null : (
+        <Text variant="meta" style={{ color: c.muted, paddingHorizontal: GUTTER }}>
+          No agents signed in to your account.
+        </Text>
+      )}
+
       <Label inset>Linked chats</Label>
       {chats.map((x) => (
-        <NavRow key={x.id} icon="message-circle" title={`${SOURCE[x.source]}${x.label ? ` · ${x.label}` : ""}`} sub={`${x.permission === "full" ? "Full access" : "Add only"} · ${x.digestTime ? `Digest at ${x.digestTime}` : "Digest off"}`} chevron="more-horizontal" onPress={() => void chat(x)} />
+        <NavRow key={x.id} icon="message-circle" title={`${SOURCE[x.source]}${x.label ? ` · ${x.label}` : ""}`} sub={`${accessLabel(x.scopes)} · ${x.digestTime ? `Digest at ${x.digestTime}` : "Digest off"}`} chevron="more-horizontal" onPress={() => void chat(x)} />
       ))}
       {chats.length ? null : (
         <Text variant="meta" style={{ color: c.muted, paddingHorizontal: GUTTER }}>
@@ -156,10 +191,13 @@ export default function Connections() {
             {secret ? null : <Text variant="meta" style={{ color: c.muted }}>The webhook is on. Regenerate it to see a new secret; the old one stops working.</Text>}
             {access ? (
               <Button
-                label={access === "full" ? "Access: full (tap for add-only)" : "Access: add only (tap for full)"}
+                label={`Access: ${accessLabel(access.scopes)}`}
                 icon="lock"
                 kind="outline"
-                onPress={() => void run(() => api.setWebhookPermission(access === "full" ? "add" : "full").then(() => true)).then((ok) => ok && setAccess(access === "full" ? "add" : "full"))}
+                onPress={async () => {
+                  const next = await choose("Webhook access", accessChoices(access, "webhook"));
+                  if (next && (await run(() => api.setWebhookScopes(next).then(() => true)))) setAccess(next);
+                }}
               />
             ) : null}
             <Button label="Regenerate" icon="refresh-cw" kind="outline" onPress={makeWebhook} />

@@ -49,6 +49,7 @@
     "allow-quit-app",
     "allow-agent-reply",
     "allow-agent-ready",
+    "allow-agent-tokens",
     "allow-agent-cli-info",
     "allow-agent-cli-path",
     "allow-secret-get",

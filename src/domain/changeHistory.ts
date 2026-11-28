@@ -277,7 +277,8 @@ export function attribute(entries: readonly Activity[], me: string | null, handl
 export function filterEntries(entries: readonly Activity[], filter: SourceFilter, linkId: string | null = null): Activity[] {
   return entries.filter((e) => {
     const s = e.log?.source;
-    if (linkId) return s?.kind === "connection" && s.linkId === linkId;
+    // A chat's link id, or an agent's grant id (Settings → Connections → Recent changes, D379).
+    if (linkId) return (s?.kind === "connection" && s.linkId === linkId) || (s?.kind === "agent" && s.grantId === linkId);
     if (filter === "all") return true;
     if (!s) return false;
     return filter === "you" ? s.kind === "you" : filter === "agents" ? s.kind === "agent" : filter === "friends" ? s.kind === "friend" : s.kind === "connection" || s.kind === "calendar-sync";

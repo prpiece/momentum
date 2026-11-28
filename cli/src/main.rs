@@ -103,7 +103,16 @@ fn endpoint() -> Option<Endpoint> {
     if !live_pid(&v) {
         return None;
     }
-    Some(Endpoint { port: v["port"].as_u64()?, token: v["token"].as_str()?.to_string() })
+    let file = v["token"].as_str()?;
+    Some(Endpoint { port: v["port"].as_u64()?, token: token_from(std::env::var(TOKEN_ENV).ok(), file) })
+}
+
+/// An agent's own token (Settings → Connections → Add an agent on this computer, D379) goes in this variable.
+const TOKEN_ENV: &str = "MOMENTUM_TOKEN";
+
+/// The variable's token when set, else the one in agent.json ("This computer's CLI").
+fn token_from(env: Option<String>, file: &str) -> String {
+    env.map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).unwrap_or_else(|| file.to_string())
 }
 
 /// True unless agent.json names a process that no longer exists.
@@ -966,6 +975,13 @@ mod tests {
         assert_eq!(to_op(&parsed(&["lists"])).ok().unwrap(), ("lists", json!({})));
         assert_eq!(to_op(&parsed(&["tags"])).ok().unwrap(), ("tags", json!({})));
         assert_eq!(to_op(&parsed(&["search", "x", "--status", "done"])).ok().unwrap(), ("search", json!({ "text": "x", "status": "done" })));
+    }
+
+    #[test]
+    fn the_token_variable_wins_over_the_file() {
+        assert_eq!(token_from(Some("mine".into()), "file"), "mine");
+        assert_eq!(token_from(Some("  ".into()), "file"), "file");
+        assert_eq!(token_from(None, "file"), "file");
     }
 
     #[test]

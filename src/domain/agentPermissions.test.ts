@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseRequest } from "./agentOps";
-import { CHAT_COMMAND_SCOPE, decide, gate, grantScopes, legacyScopes, normaliseScopes, OP_SCOPE, THIS_COMPUTER_CLI, TOOL_OP, toolOps, type AgentGrant, type AgentScope } from "./agentPermissions";
+import { accessLabel, CHAT_COMMAND_SCOPE, CLI_GRANT, decide, levelOf, narrower, parseLocalGrants, withLevel, withToggle, gate, grantScopes, legacyScopes, normaliseScopes, OP_SCOPE, THIS_COMPUTER_CLI, TOOL_OP, toolOps, type AgentGrant, type AgentScope } from "./agentPermissions";
 
 const grant = (scopes: AgentScope[], confirmDelete = true): AgentGrant => ({ id: "g", name: "Test", kind: "local", scopes: normaliseScopes(scopes), confirmDelete });
 const READ = grant(["read"]);
@@ -152,5 +152,45 @@ describe("chat commands", () => {
     expect(CHAT_COMMAND_SCOPE.delete).toBe("delete");
     expect(CHAT_COMMAND_SCOPE.done).toBe("write");
     expect(CHAT_COMMAND_SCOPE.today).toBe("read");
+  });
+});
+
+describe("the access picker (D379)", () => {
+  it("presets keep Calendar, and Delete only while editing", () => {
+    expect(withLevel([], "read", "local")).toEqual(["read"]);
+    expect(withLevel(["read", "calendar"], "add", "local")).toEqual(["read", "add", "calendar"]);
+    expect(withLevel(["read"], "edit", "remote")).toEqual(["read", "add", "write"]);
+    expect(withLevel(normaliseScopes(["delete", "calendar"]), "add", "local")).toEqual(["read", "add", "calendar"]);
+    // A chat or webhook that adds reads nothing (D370).
+    expect(withLevel(["read"], "add", "chat")).toEqual(["add"]);
+    expect(withLevel(["read"], "add", "webhook")).toEqual(["add"]);
+    expect(levelOf(["add"])).toBe("add");
+    expect(levelOf(normaliseScopes(["delete"]))).toBe("edit");
+    expect(levelOf(["calendar"])).toBe("read");
+  });
+  it("toggles: Delete brings editing, and off keeps editing", () => {
+    expect(withToggle(["read"], "delete", true)).toEqual(["read", "add", "write", "delete"]);
+    expect(withToggle(normaliseScopes(["delete"]), "delete", false)).toEqual(["read", "add", "write"]);
+    expect(withToggle(["read"], "calendar", true)).toEqual(["read", "calendar"]);
+    expect(withToggle(["read", "calendar"], "calendar", false)).toEqual(["read"]);
+  });
+  it("labels and narrowing", () => {
+    expect(accessLabel(["read"])).toBe("Read only");
+    expect(accessLabel(["add"])).toBe("Add tasks");
+    expect(accessLabel(normaliseScopes(["delete", "calendar"]))).toBe("Edit tasks, calendar, delete");
+    expect(accessLabel(["calendar"])).toBe("Calendar");
+    expect(accessLabel([])).toBe("No access");
+    expect(narrower(["read"], ["read", "add"])).toBe(true);
+    expect(narrower(["read", "calendar"], ["read", "add"])).toBe(false);
+  });
+  it("reads local grants from storage, the CLI's by default", () => {
+    expect(parseLocalGrants(null)).toEqual([CLI_GRANT]);
+    const hash = "a".repeat(64);
+    expect(parseLocalGrants([{ id: "x", name: "Cursor", scopes: ["write", "admin"], hash, createdAt: "2026-11-28", lastUsedAt: null }, { id: "y", name: "No hash" }, "junk", { id: "cli", name: "This computer's CLI", scopes: ["read"], confirmDelete: false }])).toEqual([
+      { id: "x", name: "Cursor", kind: "local", scopes: ["read", "add", "write"], confirmDelete: true, hash, createdAt: "2026-11-28", lastUsedAt: null },
+      { id: "cli", name: "This computer's CLI", kind: "local", scopes: ["read"], confirmDelete: false, hash: null, createdAt: "", lastUsedAt: null },
+    ]);
+    // The CLI's entry removed stays removed.
+    expect(parseLocalGrants([])).toEqual([]);
   });
 });

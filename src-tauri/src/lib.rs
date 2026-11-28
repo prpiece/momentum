@@ -437,6 +437,7 @@ pub fn run() {
             quit_app,
             agent::agent_reply,
             agent::agent_ready,
+            agent::agent_tokens,
             agent::agent_cli_info,
             agent::agent_cli_path,
             secrets::secret_get,

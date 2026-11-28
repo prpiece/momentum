@@ -9,6 +9,8 @@ import { taskIdsIn, withOrigins } from "../domain/agentTools";
 import { createdEntries } from "../db/repo";
 import { withUndoSource } from "../stores/undo";
 import { decide, gate, THIS_COMPUTER_CLI, toolOps, type AgentGrant, type Impact } from "../domain/agentPermissions";
+import { askMessage, requestKey } from "../domain/agentApprovals";
+import { askLocal, loadAgentGrants, localGrant, setTokenSink, touchLocalAgent } from "../stores/agentAccess";
 import { addDaysLocal, atLocalTime, daysBetween, durationMinutes, hhmm, scheduleDate, timed, todayLocal, toLocalDate } from "../domain/dates";
 import { attachmentRefs, imageType, isAttachmentName } from "../domain/attachments";
 import { currentBlocks, doesntFit, splitKey } from "../domain/autoPlan";
@@ -465,18 +467,27 @@ function impactOf(r: AgentRequest): Impact | undefined {
   return { touches: 1 + (r.op === "delete" && r.withSubtasks ? liveDescendants(t.id).length : 0), title: t.title, series: !!t.recurrence };
 }
 
-/** The grant a request runs under. ponytail: one local token, so one grant; per-agent tokens pass their grant id (D370). */
-const grantOf = (): AgentGrant => THIS_COMPUTER_CLI;
+/** A request that waits for the user, or that the user declined (D379). The reply carries the approval too. */
+export class ApprovalWait extends AgentError {
+  constructor(message: string, readonly approval: { id: string; summary: string; status: "pending" | "declined" }) {
+    super(message);
+  }
+}
 
 /** Runs one request. Throws `AgentError` for anything the caller got wrong. `get` answers with a promise (it reads note images). */
-export function runAgentRequest(op: unknown, args: unknown, grant: AgentGrant = grantOf(), approvalsLive?: boolean): unknown {
+export function runAgentRequest(op: unknown, args: unknown, grant: AgentGrant = THIS_COMPUTER_CLI, approvalsLive?: boolean): unknown {
   if (!useData.getState().ready) throw new AgentError("Momentum is still loading; try again in a moment.");
   const r = parseRequest(op, args);
   // Scopes first, so a refused agent learns nothing about the task; then what it would touch.
   const scoped = decide(grant, r);
   const g = gate(scoped.kind === "deny" ? scoped : decide(grant, r, impactOf(r)), approvalsLive);
-  if (!g.run) throw new AgentError(g.message);
-  if (g.wouldAsk) console.info(`[agent] would ask before: ${g.wouldAsk}`); // approvals off: runs as today (D287)
+  if (!g.run && !g.pending) throw new AgentError(g.message);
+  if (!g.run && g.pending) {
+    // Bound to this grant and the exact parsed request; an approval runs it once (D379).
+    const a = askLocal(grant, requestKey(grant.id, r), g.pending);
+    if (a.step !== "run") throw new ApprovalWait(askMessage(a.step, a.approval.summary, a.approval.id), { id: a.approval.id, summary: a.approval.summary, status: a.step });
+  }
+  if (g.run && g.wouldAsk) console.info(`[agent] would ask before: ${g.wouldAsk}`); // approvals off: runs as today (D287)
   // The store silently drops writes to view-only lists, so refuse them here instead of reporting a success that changed nothing.
   if (targetLists(r).some((id) => id && !mayEdit(id))) throw new AgentError("This list is shared with you as view-only.");
   // Every task this call changes is logged as this agent's, in one batch, with its reason (D371).
@@ -516,7 +527,8 @@ async function labelOrigins(data: unknown): Promise<unknown> {
   return withOrigins(data, (id) => originLabel(entries.filter((e) => e.taskId === id), tasks[id]?.createdAt ?? "", me));
 }
 
-type Request = { id: string; op: unknown; args: unknown; nonce?: unknown };
+/** `grant` is the id the localhost server authenticated the token to; older servers send none (the agent.json token). */
+type Request = { id: string; op: unknown; args: unknown; nonce?: unknown; grant?: unknown };
 let unlisten: (() => void) | null = null;
 
 /**
@@ -525,15 +537,19 @@ let unlisten: (() => void) | null = null;
  */
 export async function answerAgentRequest(p: Request, nonce: string | null): Promise<string | null> {
   if (!nonce || p.nonce !== nonce) return null;
-  let reply: { ok: true; data: unknown; revision: number } | { ok: false; error: string };
+  let reply: { ok: true; data: unknown; revision: number } | { ok: false; error: string; approval?: ApprovalWait["approval"] };
   try {
+    // Checked on every request: a revoked agent is refused on its next call, a narrowed one is narrowed (D379).
+    const grant = localGrant(typeof p.grant === "string" ? p.grant : THIS_COMPUTER_CLI.id);
+    if (!grant) throw new AgentError("This connection was removed in Momentum. To connect again, add it under Settings → Connections.");
+    touchLocalAgent(grant.id);
     // Handles come from the share's people, which only the server knows: refresh them before a request that names one.
     if (typeof p.args === "object" && p.args !== null && "assignee" in p.args) await loadMembers().catch(() => undefined);
-    const data = await labelOrigins(await runAgentRequest(p.op, p.args));
+    const data = await labelOrigins(await runAgentRequest(p.op, p.args, grant));
     reply = { ok: true, data, revision };
   } catch (err) {
     if (!(err instanceof AgentError)) console.error("Agent request failed", err);
-    reply = { ok: false, error: err instanceof AgentError ? err.message : "Something went wrong inside Momentum." };
+    reply = { ok: false, error: err instanceof AgentError ? err.message : "Something went wrong inside Momentum.", ...(err instanceof ApprovalWait ? { approval: err.approval } : {}) };
   }
   return JSON.stringify(reply);
 }
@@ -547,6 +563,9 @@ export async function initAgentApi() {
     const result = await answerAgentRequest(e.payload, nonce);
     if (result !== null) void invoke("agent_reply", { id: e.payload.id, result });
   });
+  // The agents on this computer, before any request is answered; their token hashes go to the server (D379).
+  await loadAgentGrants();
+  setTokenSink((hashes) => void invoke("agent_tokens", { hashes }).catch((e) => console.error("agent_tokens failed", e)));
   // Until now requests are answered "starting" instead of waiting for a listener that isn't there.
   // The server's own start-up failure (it can't say so before the window exists) shows once here (AGENT-07).
   const ready = await invoke<{ failed: string | null; nonce: string } | null>("agent_ready");

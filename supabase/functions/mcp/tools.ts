@@ -508,6 +508,18 @@ function impactOf(s: Snap, r: AgentRequest): core.Impact | undefined {
 
 const NEEDS_TASKS: ReadonlySet<string> = new Set(["list", "search", "get", "add", "update", "delete", "restore", "trash", "complete", "reopen", "lists", "tags", "plan"]);
 
+/**
+ * A request that asks first (D379): runs once the user approved this exact request on a device, else tells the
+ * agent it waits (with the approval's id) or was declined. `agent_ask` files it and pings the devices.
+ */
+async function askFirst(c: Ctx, r: AgentRequest, summary: string) {
+  const { data, error } = await c.db.rpc("agent_ask", { p_account: c.account, p_source: "remote", p_grant: c.grant.id, p_name: c.grant.name, p_key: core.requestKey(c.grant.id, r), p_summary: summary });
+  if (error) throw new Error(`agent_ask: ${error.message}`);
+  const row = (Array.isArray(data) ? data[0] : null) as { id?: string; status?: string } | null;
+  if (row?.status === "approved") return;
+  throw new AgentError(core.askMessage(row?.status === "declined" ? "declined" : "pending", summary, row?.id ?? ""));
+}
+
 /** Runs one tool call for a grant. Throws AgentError for anything the agent got wrong or may not do. */
 export async function runTool(c: Ctx, op: Exclude<AgentRequest["op"], "tools">, args: unknown): Promise<unknown> {
   const r = core.parseRequest(op, args);
@@ -516,8 +528,9 @@ export async function runTool(c: Ctx, op: Exclude<AgentRequest["op"], "tools">, 
   if (scoped.kind === "deny") throw new AgentError(core.denyMessage(scoped.missing));
   const s = NEEDS_TASKS.has(r.op) ? await snapshot(c) : null;
   const g = core.gate(s ? core.decide(c.grant, r, impactOf(s, r)) : scoped);
-  if (!g.run) throw new AgentError(g.message);
-  if (g.wouldAsk) console.info(`[mcp] grant ${c.grant.id} would ask before: ${g.wouldAsk}`);
+  if (!g.run && !g.pending) throw new AgentError(g.message);
+  if (!g.run && g.pending) await askFirst(c, r, g.pending);
+  if (g.run && g.wouldAsk) console.info(`[mcp] grant ${c.grant.id} would ask before: ${g.wouldAsk}`);
   const b: Batch = { id: uid().replace(/-/g, ""), reason: core.reasonOf(op, args) };
   const result = await dispatch(c, s, b, r);
   return s ? labelled(c, s, result) : result;
