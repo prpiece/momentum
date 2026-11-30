@@ -5762,9 +5762,15 @@ const ACCENT_PRESETS = [
 /**
 * The theme accent (D198): a preset id that tokens.css styles per theme through html[data-accent].
 * light/dark repeat each preset's --accent there (tokens.test.ts keeps them equal) for swatches,
-* the app icon and quadrant colours. The first nine follow ACCENT_PRESETS' order, which v0.9 stored as hexes.
+* the app icon and quadrant colours. Marigold, the Night editorial yellow, is the default (D382).
 */
 const ACCENTS = [
+	{
+		id: "marigold",
+		name: "Marigold",
+		light: "#e5a800",
+		dark: "#ffe066"
+	},
 	{
 		id: "indigo",
 		name: "Indigo",
@@ -5830,8 +5836,8 @@ const ACCENTS = [
 function parseAccent(v) {
 	if (typeof v !== "string") return null;
 	const s = v.toLowerCase();
-	const legacy = ACCENT_PRESETS.findIndex((p) => p.hex === s);
-	return ACCENTS.find((a) => a.id === s)?.id ?? (legacy >= 0 ? ACCENTS[legacy].id : null);
+	const legacy = ACCENT_PRESETS.find((p) => p.hex === s)?.name;
+	return ACCENTS.find((a) => a.id === s || a.name === legacy)?.id ?? null;
 }
 const HEX = /^#([0-9a-f]{6})$/i;
 function isHex(v) {
@@ -6300,7 +6306,7 @@ const FEATURES = [
 		howTo: "+ Section at the end of a list; right-click a task → Move to section. Click a section's header to fold it. The board shows the same sections as columns.",
 		icon: "list",
 		group: "Views",
-		since: "1.3.2",
+		since: "1.4.0",
 		core: false,
 		commands: []
 	},
@@ -6412,7 +6418,7 @@ const FEATURES = [
 		howTo: "With auto-plan on, plan blocks show in the calendar as dashed outlines, and Today and Upcoming show a task's planned time. Drag a plan block to a time to place the task there yourself; Undo brings it back. A task that doesn't fit before its deadline is listed under Doesn't fit in Plan my day and in the calendar's Arrange panel, with how many minutes are missing.",
 		icon: "calendar",
 		group: "Views",
-		since: "1.3.2",
+		since: "1.4.0",
 		core: false,
 		commands: []
 	},
@@ -6422,7 +6428,7 @@ const FEATURES = [
 		howTo: "Re-plan now rebuilds the plan from the calendar's toolbar or the palette whenever you like. On its own the plan rebuilds when you open the app or change a task's Duration, Deadline, status or Planned date, at most 6 times a day, and it never moves a block starting within 2 hours. A note says what moved, with Undo.",
 		icon: "calendar",
 		group: "Views",
-		since: "1.3.2",
+		since: "1.4.0",
 		core: false,
 		commands: [palette("replan", "Re-plan now")]
 	},
@@ -6502,7 +6508,7 @@ const FEATURES = [
 		howTo: "Activity lists recent changes to your tasks, newest first, with who or what made each one: you, an agent, a friend, a Connection, calendar sync or replanning. Undo puts one change, or a whole group, back. Filter by source at the top.",
 		icon: "undo",
 		group: "Tasks",
-		since: "1.5.0",
+		since: "1.4.0",
 		core: false,
 		commands: [palette("show-activity", "Show recent changes")]
 	},
@@ -6689,7 +6695,7 @@ const FEATURES = [
 		howTo: "Settings → Connections → Add an agent on this computer gives an agent its own access: Read only, Add tasks or Edit tasks, plus Calendar and Delete. Change, rename or revoke any agent or chat there.",
 		icon: "window",
 		group: "Keyboard",
-		since: "1.3.2",
+		since: "1.4.0",
 		core: false,
 		commands: []
 	},
@@ -6699,7 +6705,7 @@ const FEATURES = [
 		howTo: "When an agent or chat wants to delete a task or change more than five at once, Momentum asks first, on your computer or phone. Approve it and the agent tries again.",
 		icon: "window",
 		group: "Keyboard",
-		since: "1.3.2",
+		since: "1.4.0",
 		core: false,
 		commands: []
 	},
@@ -6747,7 +6753,7 @@ const FEATURES = [
 		howTo: "In a shared list, open a task and choose Assign to. Type @me in the filter to see your own, or @unassigned for tasks nobody has.",
 		icon: "users",
 		group: "Friends & sharing",
-		since: "1.3.2",
+		since: "1.4.0",
 		core: false,
 		commands: [token("@me", "Filter to tasks assigned to you"), token("@unassigned", "Filter to tasks nobody has")]
 	},
@@ -6757,7 +6763,7 @@ const FEATURES = [
 		howTo: "Open an exam or assignment and choose Plan studying. It adds study sessions as subtasks and the auto-plan places them.",
 		icon: "target",
 		group: "Tasks",
-		since: "1.3.2",
+		since: "1.4.0",
 		core: false,
 		commands: []
 	},
@@ -6767,7 +6773,7 @@ const FEATURES = [
 		howTo: "Open a task and expand Activity. Each change shows who made it, and Undo where it can be undone.",
 		icon: "undo",
 		group: "Tasks",
-		since: "1.3.2",
+		since: "1.4.0",
 		core: false,
 		commands: []
 	}
@@ -6994,7 +7000,7 @@ function parseTemplates(raw) {
 // src/domain/settings.ts
 const DEFAULT_SETTINGS = {
 	theme: "system",
-	accent: "indigo",
+	accent: "marigold",
 	density: "comfortable",
 	motion: "system",
 	scale: 1,

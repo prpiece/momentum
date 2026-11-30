@@ -5,6 +5,22 @@ Each top-level bullet is one item. For a bigger release, give items a screenshot
 `  ![Alt text](whats-new/0.5.0/name.png)`, with the image in `public/whats-new/`. "What's new" then becomes a
 step-by-step tour. Screenshot lines are left out of the GitHub notes.
 
+## v1.4.0
+
+- **A new look.** Momentum now has its own style: ink-dark surfaces, one marigold yellow, serif titles and a little ASCII rocket as the logo, on desktop and phone. The light theme gets the same treatment on lavender paper. New installs start in Marigold; if you'd like the new colour, pick it in Settings → Appearance → Accent. Indigo and the other accents are still there.
+- **Auto-plan.** Give tasks a Duration and a Deadline, and Momentum fits them into the free time in your working hours, around your events. Planned time shows as dashed blocks in the calendar. Drag a block to fix a task at that time. Tasks that don't fit are listed with the reason. Turn it on in Settings → Planning.
+- **Plan studying.** Open an exam or assignment and choose Plan studying. Momentum adds study sessions as subtasks before the deadline, and auto-plan places them.
+- **Estimates that learn.** Momentum compares how long tasks in each list really take with what you guessed, and can suggest or use a better length. Progress shows how close your estimates are.
+- **Sections.** Type + Section at the end of a list to group it. Click a section's header to fold it. The board shows sections as columns.
+- **Assign tasks in shared lists.** Open a task in a shared list and choose Assign to. Type @me in the filter for your own tasks, or @unassigned for the ones nobody has.
+- **Activity.** A new view (under More) lists every change to your tasks with who made it: you, an agent, a friend, a chat connection or the planner. Each shows what changed, and Undo puts it back. A task's own Activity shows the same for just that task.
+- **Agents get their own access.** In Settings → Connections, add each agent with what it may do: Read only, Add tasks or Edit tasks, plus Calendar and Delete. Rename or revoke an agent any time.
+- **You approve deletes and big changes.** When an agent or a chat wants to delete a task or change more than five at once, Momentum asks you first, on your computer or phone.
+- **Connect agents without the app open.** Once you're signed in, Claude and other agents can connect to Momentum online. You sign in and choose what the agent may do on an approval page.
+- **Faster sign-in.** After you enter the code you're signed in straight away, and a progress bar shows the first sync. A code that's wrong or expired now says which.
+- **Offline edits merge better.** If one device deletes a task while another edits it offline, the edit wins and the task comes back out of the Trash.
+- **Quick add fix.** "12 Dec" is read as 12 December even when other words follow it.
+
 ## v1.3.1
 
 - **Quick add understands more.** "every other Monday", "every 1st and 15th" and "in 2 hours 15 min" now work as you'd expect.
