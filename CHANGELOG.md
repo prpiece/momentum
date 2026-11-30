@@ -5,6 +5,10 @@ Each top-level bullet is one item. For a bigger release, give items a screenshot
 `  ![Alt text](whats-new/0.5.0/name.png)`, with the image in `public/whats-new/`. "What's new" then becomes a
 step-by-step tour. Screenshot lines are left out of the GitHub notes.
 
+## v1.4.1
+
+- **Updates install with an AI agent connected.** On Windows, the update to 1.4.0 stopped with "Can't write momentum-cli.exe" if Claude or another agent was connected to Momentum. The installer now closes the agent's connection first, and the agent reconnects by itself.
+
 ## v1.4.0
 
 - **A new look.** Momentum now has its own style: ink-dark surfaces, one marigold yellow, serif titles and a little ASCII rocket as the logo, on desktop and phone. The light theme gets the same treatment on lavender paper. New installs start in Marigold; if you'd like the new colour, pick it in Settings → Appearance → Accent. Indigo and the other accents are still there.
