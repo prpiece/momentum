@@ -35,7 +35,7 @@ export function ReportAccountDialog({ friend, onClose }: { friend: api.Friend; o
         }}
       >
         <div>
-          <h2 className="text-lg font-semibold">Report @{friend.handle}</h2>
+          <h2 className="t-heading">Report @{friend.handle}</h2>
           <p className="mt-0.5 text-[length:var(--fs-sm)] text-muted">Tell us what happened in a sentence or two. We read every report.</p>
         </div>
         <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={4} maxLength={1000} aria-label="What happened" className="input h-auto py-2" />

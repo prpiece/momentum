@@ -65,7 +65,7 @@ export function HabitDialog({ habit, onClose }: { habit?: Habit; onClose: () => 
           save();
         }}
       >
-        <h2 className="text-lg font-semibold">{habit ? "Edit habit" : "New habit"}</h2>
+        <h2 className="t-heading">{habit ? "Edit habit" : "New habit"}</h2>
         <div className="input-wrap h-[var(--control-lg)]">
           <AppIcon name={icon} size={20} color={color} />
           <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={PLACEHOLDER[kind]} aria-label="Name" />

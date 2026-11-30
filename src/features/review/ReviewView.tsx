@@ -38,8 +38,8 @@ export function ReviewView() {
         <Section title="Inbox, untouched for 7 days or more" items={r.staleInbox} empty="Inbox is fresh." actions={["done", "tomorrow", "someday", "del"]} act={act} />
         <Section title="Someday" items={r.someday} empty="Nothing parked." actions={["done", "tomorrow", "del"]} act={act} hint="Anything worth doing now?" />
         <section className="card flex items-baseline gap-3">
-          <h3 className="text-[length:var(--fs-lg)] font-semibold">Last week</h3>
-          <span className="t-count text-[length:var(--fs-xl)] font-semibold tabular-nums">{r.lastWeekDone}</span>
+          <h3 className="t-serif text-[1.375rem] leading-7">Last week</h3>
+          <span className="t-count t-serif text-[length:var(--fs-title)] leading-[var(--lh-title)] tabular-nums">{r.lastWeekDone}</span>
           <span className="text-fg-2">{r.lastWeekDone === 1 ? "task done" : "tasks done"}</span>
           <span className="ml-auto text-[length:var(--fs-sm)] text-muted">{week}</span>
         </section>

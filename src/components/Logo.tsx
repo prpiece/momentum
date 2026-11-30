@@ -1,11 +1,8 @@
-/** The app mark. */
+/** The app mark (D382): the launch site's four-line ASCII rocket, in the accent. `size` is its height in px. */
 export function Logo({ size = 28, className }: { size?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className={className}>
-      <rect x="1.25" y="1.25" width="29.5" height="29.5" rx="6.9" fill="var(--accent)" />
-      <path d="M7.25 22.6c5.4 0 9.25-3.55 11.9-10.75" fill="none" stroke="var(--accent-fg)" strokeWidth="3" strokeLinecap="round" />
-      <path d="M14.9 12.5l4.6-3.25 1.8 5.45" fill="none" stroke="var(--accent-fg)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="24.25" cy="21.9" r="2" fill="var(--accent-fg)" opacity="0.78" />
-    </svg>
+    <pre aria-hidden="true" className={`m-0 select-none text-accent-text ${className ?? ""}`} style={{ font: `700 ${size / 4}px/1 var(--font-timer)` }}>
+      {" /\\\n|()|\n|  |\n/||\\"}
+    </pre>
   );
 }

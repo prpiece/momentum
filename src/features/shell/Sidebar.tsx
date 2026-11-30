@@ -364,7 +364,7 @@ export function Sidebar() {
         <div data-tauri-drag-region className={`flex select-none items-center ${collapsed ? "flex-col gap-2" : "h-11 justify-between pl-2"}`}>
           <div className="pointer-events-none flex items-center gap-2.5">
             <Logo size={30} />
-            {!collapsed && <span className="text-[length:var(--fs-lg)] font-semibold tracking-tight">Momentum</span>}
+            {!collapsed && <span className="t-serif text-[1.375rem] leading-none">Momentum</span>}
           </div>
           {!narrow && (
             <Tip label={`${collapsed ? "Expand" : "Collapse"} sidebar (${keyLabel("[")})`} side={side === "left" ? "right" : "left"}>

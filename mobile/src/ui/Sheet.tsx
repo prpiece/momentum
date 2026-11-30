@@ -140,7 +140,7 @@ const s = StyleSheet.create({
   title: { paddingHorizontal: GUTTER, paddingTop: 4, paddingBottom: 8 },
   option: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 52, paddingHorizontal: GUTTER },
   dot: { width: 10, height: 10, borderRadius: 5, marginHorizontal: 5 },
-  input: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 12, minHeight: 48, fontSize: 16, fontFamily: FONTS[400] },
-  confirm: { minHeight: 48, borderRadius: 6, alignItems: "center", justifyContent: "center", marginBottom: 4 },
+  input: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, minHeight: 48, fontSize: 16, fontFamily: FONTS[400] },
+  confirm: { minHeight: 48, borderRadius: 8, alignItems: "center", justifyContent: "center", marginBottom: 4 },
 });
 

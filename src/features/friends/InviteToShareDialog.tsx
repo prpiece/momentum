@@ -34,7 +34,7 @@ export function InviteToShareDialog({ friend, onClose }: { friend: api.Friend; o
   return (
     <Dialog label="Invite to a share" onClose={onClose} width="max-w-md">
       <div className="space-y-4 p-6">
-        <h2 className="text-lg font-semibold">Invite @{friend.handle}</h2>
+        <h2 className="t-heading">Invite @{friend.handle}</h2>
         {mine.length === 0 ? (
           <p className="text-fg-2">You don't share anything yet. Right-click a list or folder and choose Share…, then invite from here.</p>
         ) : (

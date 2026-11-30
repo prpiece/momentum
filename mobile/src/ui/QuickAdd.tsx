@@ -159,8 +159,8 @@ const s = StyleSheet.create({
   body: { paddingHorizontal: 16, paddingTop: 4 },
   input: { fontSize: 18, lineHeight: 26, minHeight: 52, paddingHorizontal: 4, fontFamily: FONTS[400] },
   chips: { gap: 8, paddingVertical: 8 },
-  chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 36, paddingHorizontal: 10, borderRadius: 6 },
+  chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 36, paddingHorizontal: 10, borderRadius: 8 },
   tools: { flexDirection: "row", alignItems: "center", borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 8, paddingTop: 4, marginTop: 4 },
-  tool: { width: 44, height: 44, borderRadius: 6, alignItems: "center", justifyContent: "center" },
+  tool: { width: 44, height: 44, borderRadius: 8, alignItems: "center", justifyContent: "center" },
   send: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", marginRight: 8 },
 });

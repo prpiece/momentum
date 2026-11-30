@@ -20,6 +20,9 @@ const HABITS: { name: string; sub: string; goal: HabitGoal; frequency: HabitFreq
   { name: "Less social media", sub: "At most 30 minutes a day", goal: { kind: "limit", cap: 30, unit: "min" }, frequency: { kind: "daily" }, color: HABIT_HEX.amber },
 ];
 
+/** The four-line ASCII rocket, the app mark (D382). */
+const MARK = [" /\\", "|()|", "|  |", "/||\\"].join("\n");
+
 /** First run (S14): welcome, a first task that teaches the parser, an optional starter habit, then Today. No account, no permission asks. */
 export default function Welcome() {
   const c = useColors();
@@ -42,8 +45,11 @@ export default function Welcome() {
     return (
       <View style={[s.page, { paddingTop: insets.top + 48, paddingBottom: insets.bottom + 24 }]}>
         <View style={{ flex: 1, justifyContent: "center", gap: 16 }}>
-          <Text variant="display" style={{ fontSize: 40, lineHeight: 46 }} accessibilityRole="header">
-            Plan the day. Keep the habit.
+          <Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ fontFamily: FONTS.mono, fontSize: 14, lineHeight: 14, color: c.accentText }}>
+            {MARK}
+          </Text>
+          <Text variant="display" style={{ fontSize: 44, lineHeight: 48 }} accessibilityRole="header">
+            Plan the day. Keep the <Text style={{ fontFamily: FONTS.titleItalic, color: c.accentText }}>habit.</Text>
           </Text>
           <Text variant="secondary" style={{ color: c.fg2, fontSize: 17, lineHeight: 25 }}>
             Tasks, calendar, habits and a focus timer in one place. Everything stays on this phone and works offline. Sync is optional.
@@ -160,9 +166,9 @@ const s = StyleSheet.create({
   bar: { flexDirection: "row", justifyContent: "flex-end", minHeight: 44 },
   skip: { minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
   link: { minHeight: 44, justifyContent: "center" },
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, minHeight: 56, fontSize: 18, fontFamily: FONTS[400], marginTop: 8 },
+  input: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, minHeight: 56, fontSize: 18, fontFamily: FONTS[400], marginTop: 8 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32, paddingHorizontal: 10, borderRadius: 6 },
-  example: { minHeight: 44, justifyContent: "center", paddingHorizontal: 12, borderRadius: 6, borderWidth: 1 },
-  option: { flexDirection: "row", alignItems: "center", minHeight: 64, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
+  chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32, paddingHorizontal: 10, borderRadius: 8 },
+  example: { minHeight: 44, justifyContent: "center", paddingHorizontal: 12, borderRadius: 8, borderWidth: 1 },
+  option: { flexDirection: "row", alignItems: "center", minHeight: 64, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, borderWidth: 1 },
 });

@@ -28,7 +28,7 @@ export function AddAgentDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog label="Add an agent on this computer" onClose={onClose} width="max-w-lg" modal={!!made}>
       <div className="space-y-4 p-5">
-        <h2 className="text-[length:var(--fs-lg)] font-semibold">{made ? `Set up ${made.name}` : "Add an agent on this computer"}</h2>
+        <h2 className="t-heading">{made ? `Set up ${made.name}` : "Add an agent on this computer"}</h2>
         {made ? (
           <>
             <p className="text-fg-2">This is the only time its key is shown. Copy a setup now; if you lose it, revoke the agent and add it again.</p>

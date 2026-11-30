@@ -372,7 +372,7 @@ export function Tour() {
           {i === 0 && <Logo size={36} />}
           <div className="min-w-0 flex-1">
             <div className="t-label text-muted">{i === 0 ? "Quick tour" : `${i} of ${last}`}</div>
-            <h2 className="text-[length:var(--fs-lg)] font-semibold leading-[var(--lh-lg)]">{step.title}</h2>
+            <h2 className="t-heading">{step.title}</h2>
           </div>
           <button type="button" onClick={close} aria-label="Skip the tour" title="Skip the tour" className="-mr-1.5 -mt-1 btn btn-ghost btn-sm icon-btn text-muted">
             <X size={16} strokeWidth={1.75} />

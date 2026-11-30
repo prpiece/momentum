@@ -17,7 +17,7 @@ export function ScopeDialog() {
   return (
     <Dialog label={`${verb} recurring task`} onClose={() => ask.resolve(null)} width="max-w-sm">
       <div className="space-y-3 p-5">
-        <h2 className="text-[length:var(--fs-lg)] font-semibold">{verb} recurring task</h2>
+        <h2 className="t-heading">{verb} recurring task</h2>
         {opt("This occurrence", "Only the one you selected.", () => ask.resolve("this"))}
         {opt("This and following", "This one and every later occurrence.", () => ask.resolve("following"))}
         {opt("All occurrences", "The whole series, past and future.", () => ask.resolve("all"))}
@@ -35,7 +35,7 @@ export function ConfirmDialog() {
   return (
     <Dialog label={ask.title} onClose={() => ask.resolve(false)} width="max-w-sm">
       <div className="p-5">
-        <h2 className="text-[length:var(--fs-lg)] font-semibold">{ask.title}</h2>
+        <h2 className="t-heading">{ask.title}</h2>
         <p className="mt-2 text-fg-2">{ask.body}</p>
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="secondary" onClick={() => ask.resolve(false)}>
@@ -66,7 +66,7 @@ export function ShortcutSheet() {
   return (
     <Dialog label="Keyboard shortcuts" onClose={() => setShortcuts(false)} width="max-w-[760px]">
       <div className="flex items-center gap-4 border-b border-border py-3.5 pl-5 pr-3.5">
-        <h2 className="text-[length:var(--fs-lg)] font-semibold">Keyboard shortcuts</h2>
+        <h2 className="t-heading">Keyboard shortcuts</h2>
       </div>
       <div className="grid gap-x-8 gap-y-5 p-5 sm:grid-cols-2">
         {sections.map(({ group, rows }) => (

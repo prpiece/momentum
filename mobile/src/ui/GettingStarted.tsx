@@ -61,9 +61,9 @@ export function GettingStarted() {
 }
 
 const s = StyleSheet.create({
-  card: { marginHorizontal: INSET, marginTop: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, paddingHorizontal: 14, paddingBottom: 6 },
+  card: { marginHorizontal: INSET, marginTop: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, paddingHorizontal: 14, paddingBottom: 6 },
   head: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 },
   close: { width: 44, height: 44, alignItems: "center", justifyContent: "center", marginRight: -12 },
   item: { flexDirection: "row", gap: 12, alignItems: "flex-start", paddingVertical: 8, minHeight: 44 },
-  check: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, alignItems: "center", justifyContent: "center", marginTop: 1 },
+  check: { width: 20, height: 20, borderRadius: 14, borderWidth: 2, alignItems: "center", justifyContent: "center", marginTop: 1 },
 });

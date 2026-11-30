@@ -197,16 +197,16 @@ export function GroupHeader({ label, count, collapsed, onToggle, action }: { lab
 }
 
 const s = StyleSheet.create({
-  iconButton: { width: 44, height: 44, borderRadius: 6, alignItems: "center", justifyContent: "center" },
-  button: { minHeight: 48, borderRadius: 6, paddingHorizontal: 16, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center" },
-  field: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 12, minHeight: 48, fontSize: 16, fontFamily: FONTS[400] },
+  iconButton: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  button: { minHeight: 48, borderRadius: 24, paddingHorizontal: 16, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center" },
+  field: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, minHeight: 48, fontSize: 16, fontFamily: FONTS[400] },
   label: { marginTop: 20, marginBottom: 8 },
   navRow: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 48, paddingRight: GUTTER, paddingVertical: 6 },
   dot: { width: 10, height: 10, borderRadius: 5, marginHorizontal: 5 },
-  card: { marginHorizontal: INSET, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, overflow: "hidden" },
+  card: { marginHorizontal: INSET, borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, overflow: "hidden" },
   fieldRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingHorizontal: 14, paddingVertical: 8 },
-  seg: { flexDirection: "row", borderRadius: 8, padding: 3 },
-  segItem: { flex: 1, minHeight: 38, borderRadius: 6, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
+  seg: { flexDirection: "row", borderRadius: 22, padding: 3 },
+  segItem: { flex: 1, minHeight: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
   headerBar: { flexDirection: "row", alignItems: "center", paddingHorizontal: 8, minHeight: 44 },
   back: { flexDirection: "row", alignItems: "center", minHeight: 44, paddingRight: 8 },
   group: { flexDirection: "row", alignItems: "center", paddingLeft: GUTTER, paddingRight: 8, paddingTop: 16, minHeight: 44 },

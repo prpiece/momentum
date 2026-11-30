@@ -1,18 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#4880ef"/>
-      <stop offset="1" stop-color="#2353b2"/>
-    </linearGradient>
-    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.18"/>
-      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0"/>
-    </linearGradient>
-  </defs>
-  <!-- Momentum mark: an arc that climbs and breaks forward, with a trailing dot (the step you took). -->
-  <rect x="40" y="40" width="944" height="944" rx="220" fill="url(#bg)"/>
-  <rect x="40" y="40" width="944" height="944" rx="220" fill="url(#shine)"/>
-  <path d="M232 724 C 404 724 528 610 612 380" fill="none" stroke="#ffffff" stroke-width="96" stroke-linecap="round"/>
-  <path d="M478 400 L 624 296 L 682 470" fill="none" stroke="#ffffff" stroke-width="96" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="776" cy="700" r="64" fill="#ffffff" fill-opacity="0.78"/>
+  <!-- Momentum mark (D382): the four-line ASCII rocket " /\ |()| |  | /||\" drawn as strokes, yellow on ink.
+       src/lib/os.ts swaps #FFE066 for the chosen accent at runtime. -->
+  <rect x="40" y="40" width="944" height="944" rx="220" fill="#0D0C24"/>
+  <g fill="none" stroke="#FFE066" stroke-width="44" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M428 342 L500 212"/>
+    <path d="M524 212 L596 342"/>
+    <path d="M368 392 L368 512"/>
+    <path d="M462 382 Q420 452 462 522"/>
+    <path d="M562 382 Q604 452 562 522"/>
+    <path d="M656 392 L656 512"/>
+    <path d="M368 552 L368 672"/>
+    <path d="M656 552 L656 672"/>
+    <path d="M338 832 L398 712"/>
+    <path d="M464 712 L464 832"/>
+    <path d="M560 712 L560 832"/>
+    <path d="M626 712 L686 832"/>
+  </g>
 </svg>

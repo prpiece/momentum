@@ -53,7 +53,7 @@ export function FocusBar() {
 }
 
 const s = StyleSheet.create({
-  bar: { flexDirection: "row", alignItems: "center", gap: 10, height: FOCUS_BAR, marginHorizontal: 8, marginBottom: 6, paddingLeft: 14, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, ...SHADOW_FLOAT },
+  bar: { flexDirection: "row", alignItems: "center", gap: 10, height: FOCUS_BAR, marginHorizontal: 8, marginBottom: 6, paddingLeft: 14, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, ...SHADOW_FLOAT },
   button: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
 });
 

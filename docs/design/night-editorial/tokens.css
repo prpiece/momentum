@@ -1,0 +1,69 @@
+/* Momentum · Night editorial. Tokens for the launch site and anything in its style.
+   Fonts: Instrument Serif (display), Inter (text), JetBrains Mono (labels, code, the ASCII rocket). */
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap');
+
+:root {
+  /* Surfaces, darkest to lightest */
+  --ink-deep: #08071A;      /* code blocks, insets */
+  --ink: #0D0C24;           /* page */
+  --card: #141236;          /* cards, keycaps sit on ink */
+  --card-hover: #1A1840;    /* ghost button hover */
+  --line: #2B2860;          /* card borders */
+  --line-strong: #3A3672;   /* ghost buttons, keycaps */
+  --trail: #2E2A66;         /* the flight path still ahead */
+
+  /* Text */
+  --text: #F4F1FF;          /* headings, body on ink */
+  --text-2: #ADA8D8;        /* ledes, captions, card copy */
+  --text-nav: #E7E3FF;      /* nav links */
+  --text-faint: #8A84B0;    /* prompts in code */
+
+  /* Accent: one yellow. Emphasis in headlines, primary buttons, section numbers, the flown trail. */
+  --yellow: #FFE066;
+  --yellow-hover: #FFF0A8;
+  --on-yellow: #17153B;     /* text on yellow */
+  --on-yellow-2: #3B3566;   /* secondary text on yellow */
+
+  /* Rocket */
+  --rocket: #CFC8FF;
+  --flame: #FFB547;
+
+  /* Syntax, only inside code */
+  --code-ok: #4ADE80;
+  --code-info: #4CC9F0;
+  --code-red: #FF8A80;
+  --code-blue: #8FB8FF;
+
+  /* Type */
+  --font-display: 'Instrument Serif', Georgia, serif;
+  --font-text: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --fs-hero: 112px;         /* 72px below 960px */
+  --fs-end: 96px;           /* closing headline */
+  --fs-num: 88px;           /* section numbers */
+  --fs-h2: 64px;
+  --fs-h3-lg: 40px;
+  --fs-h3: 30px;
+  --fs-lede: 20px;
+  --fs-body: 16px;
+  --fs-small: 15px;
+  --fs-label: 13px;         /* mono, uppercase, tracking .1em */
+
+  /* Shape */
+  --r-pill: 999px;          /* buttons */
+  --r-card: 20px;
+  --r-inset: 12px;          /* panels inside cards */
+  --r-key: 8px;
+
+  /* Space */
+  --container: 1200px;
+  --gutter: 32px;
+  --section: 160px;         /* space above each numbered section */
+  --gap: 16px;              /* between cards */
+  --pad-card: 28px;
+
+  /* Flight trail */
+  --trail-width: 4px;
+  --trail-dash: 16 14;
+  --trail-flown-opacity: .75;
+}

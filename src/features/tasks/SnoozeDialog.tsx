@@ -45,7 +45,7 @@ function SnoozeForm({ id, occurrence }: { id: string; occurrence: string | null 
           snooze();
         }}
       >
-        <h2 className="text-[length:var(--fs-lg)] font-semibold">Snooze “{t.title}”</h2>
+        <h2 className="t-heading">Snooze “{t.title}”</h2>
         <div className="flex flex-wrap gap-1.5">
           {[today, addDaysLocal(today, 1), addDaysLocal(today, 2), addDaysLocal(today, 7)].map((d) => (
             <button key={d} type="button" aria-pressed={date === d} onClick={() => setDate(d)} className={`chip ${date === d ? "bg-accent text-accent-fg" : ""}`}>

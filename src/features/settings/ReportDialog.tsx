@@ -48,7 +48,7 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
     <Dialog onClose={onClose} label="Report a problem" width="max-w-lg">
       {state === "sent" ? (
         <div className="space-y-4 p-5">
-          <h2 className="text-[length:var(--fs-lg)] font-semibold">Report sent</h2>
+          <h2 className="t-heading">Report sent</h2>
           <p className="text-fg-2">Thanks. We'll reply to {email.trim()} if we need more detail.</p>
           <div className="flex justify-end">
             <Button variant="primary" onClick={onClose}>Close</Button>
@@ -62,7 +62,7 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
             if (!invalid && state === "form") void send();
           }}
         >
-          <h2 className="text-[length:var(--fs-lg)] font-semibold">Report a problem</h2>
+          <h2 className="t-heading">Report a problem</h2>
           <input className="input w-full" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name (optional)" aria-label="Name" maxLength={100} autoComplete="name" />
           <input className="input w-full" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email, so we can reply" aria-label="Email" autoComplete="email" />
           <textarea className="input min-h-32 w-full py-2" value={body} onChange={(e) => setBody(e.target.value)} placeholder="What happened? What did you expect?" aria-label="Description" maxLength={5000} />

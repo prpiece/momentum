@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
-/** A page's title block under the toolbar (D198): the title in Bricolage (.t-title), a muted line under it, and anything to its right. */
-export function PageHead({ title, lead, sub, children }: { title: string; lead?: ReactNode; sub?: ReactNode; children?: ReactNode }) {
+/** A page's title block under the toolbar (D198): the title in the serif (.t-title, D382), a muted line under it, and anything to its right. */
+export function PageHead({ title, lead, sub, children }: { title: ReactNode; lead?: ReactNode; sub?: ReactNode; children?: ReactNode }) {
   return (
     <header className="flex items-end justify-between gap-4">
       <div className="min-w-0">
