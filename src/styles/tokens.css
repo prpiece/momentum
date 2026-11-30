@@ -152,7 +152,7 @@
   --accent: #E5A800;          /* marigold: fills only, ink text on it */
   --accent-hover: #EDB621;
   --accent-press: #D49B00;
-  --accent-soft: #FFF4C7;     /* selection; text on it stays --fg */
+  --accent-soft: #FFF7DA;     /* selection; text on it stays --fg */
   --accent-fg: #17153B;
   --accent-text: #765300;     /* icons, links, focus ring */
 

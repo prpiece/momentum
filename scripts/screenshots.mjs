@@ -10,7 +10,7 @@ const browser = await chromium.launch({ channel: "msedge" });
 
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.5 });
-  await page.goto(`http://localhost:${PORT}/`);
+  await page.goto(`http://localhost:${PORT}/`, { timeout: 120_000 }); // a cold dependency scan alone can take 30s
   await page.waitForSelector("main");
 
   // Drive the app through its own stores; Vite serves the same module instances the app uses.

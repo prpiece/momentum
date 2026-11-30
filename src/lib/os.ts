@@ -8,7 +8,8 @@ import { focusPhaseLabel } from "../features/focus/FocusView";
 import { contextForView, parseQuickAddCreate, patchForContext, type QuickAddContext } from "../domain/quickAddContext";
 import { QUICK_ADD_POPUP_EVENT } from "../features/tasks/QuickAdd";
 import { createFromText } from "../stores/quickAddSubmit";
-import { accentForeground, accentHex, type AccentId } from "../domain/color";
+import iconSvg from "../../assets/app-icon.svg?raw";
+import { accentHex, type AccentId } from "../domain/color";
 import { todayLocal } from "../domain/dates";
 import type { NotifySettings } from "../domain/types";
 import { isBuild, isDone, targetOf } from "../domain/habits";
@@ -119,15 +120,9 @@ export function testNotification() {
   deliver({ key: `test:${Date.now()}`, at: new Date().toISOString(), title: "Momentum notifications work", body: "This is how reminders will look.", target: { kind: "digest" } });
 }
 
-/** The app mark (assets/app-icon.svg) tinted with the accent, as PNG bytes for the taskbar and tray. */
+/** The app mark (assets/app-icon.svg, D382) with the accent for its yellow, as PNG bytes for the taskbar and tray. */
 async function appIconPng(accent: string): Promise<Uint8Array> {
-  const mix = (to: number, t: number) => `#${[1, 3, 5].map((i) => Math.round(parseInt(accent.slice(i, i + 2), 16) * (1 - t) + to * t).toString(16).padStart(2, "0")).join("")}`;
-  const fg = accentForeground(accent);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 1024 1024">
-    <rect x="40" y="40" width="944" height="944" rx="220" fill="${mix(0, 0.12)}"/>
-    <path d="M232 724 C 404 724 528 610 612 380" fill="none" stroke="${fg}" stroke-width="96" stroke-linecap="round"/>
-    <path d="M478 400 L 624 296 L 682 470" fill="none" stroke="${fg}" stroke-width="96" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="776" cy="700" r="64" fill="${fg}" fill-opacity="0.78"/></svg>`;
+  const svg = iconSvg.replace('width="1024" height="1024"', 'width="256" height="256"').replace(/#FFE066/g, accent);
   const img = new Image();
   img.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
   await img.decode();
@@ -465,7 +460,7 @@ export async function initOs() {
   // The taskbar and tray icons take the accent color (D55).
   const syncIcon = async (accent: AccentId) => {
     try {
-      const png = await appIconPng(accentHex(accent, "light"));
+      const png = await appIconPng(accentHex(accent, "dark"));
       await getCurrentWindow().setIcon(png);
       await (await TrayIcon.getById("momentum"))?.setIcon(png);
     } catch (err) {

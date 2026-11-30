@@ -14,7 +14,7 @@ export const TOKENS = {
     "accent": "#E5A800",
     "accent-hover": "#EDB621",
     "accent-press": "#D49B00",
-    "accent-soft": "#FFF4C7",
+    "accent-soft": "#FFF7DA",
     "accent-fg": "#17153B",
     "accent-text": "#765300",
     "danger": "#C42F3A",
@@ -282,7 +282,7 @@ export const TOKENS = {
         "accent": "#E5A800",
         "accent-hover": "#EDB621",
         "accent-press": "#D49B00",
-        "accent-soft": "#FFF4C7",
+        "accent-soft": "#FFF7DA",
         "accent-fg": "#17153B",
         "accent-text": "#765300"
       },
