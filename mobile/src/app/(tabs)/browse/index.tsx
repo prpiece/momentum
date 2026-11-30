@@ -108,7 +108,7 @@ export default function Browse() {
 }
 
 const s = StyleSheet.create({
-  search: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: INSET, marginBottom: 8, paddingHorizontal: 12, height: 44, borderRadius: 10 },
+  search: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: INSET, marginBottom: 8, paddingHorizontal: 12, height: 44, borderRadius: 14 },
   listsHead: { flexDirection: "row", alignItems: "flex-end", paddingRight: 8 },
   folder: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 48, paddingRight: GUTTER },
   divider: { height: StyleSheet.hairlineWidth, marginHorizontal: GUTTER, marginVertical: 12 },

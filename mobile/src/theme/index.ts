@@ -1,7 +1,7 @@
 /*
  * Momentum's colours on the phone, from the desktop's tokens (tokens.ts is generated from
  * src/styles/tokens.css). Follows the user's synced Theme and Accent settings, like desktop.
- * Type roles, spacing and motion are the phone's own (docs/design/mobile/04-system.md).
+ * Type roles, spacing and motion are the phone's own (docs/design/mobile/04-system.md), in the Night editorial look (D382).
  */
 import { useColorScheme, type TextStyle } from "react-native";
 import type { AccentId } from "@core/domain/color";
@@ -34,7 +34,9 @@ const base = (mode: Mode, accent: AccentId) => {
     success: v.success,
     successSoft: v["success-soft"],
     streak: v.streak,
-    scrim: mode === "dark" ? "rgba(0,0,0,0.5)" : "rgba(31,29,26,0.32)",
+    scrim: mode === "dark" ? "rgba(8,7,26,0.62)" : "rgba(13,12,36,0.36)",
+    rocket: v.rocket,
+    flame: v.flame,
     /** Any token by name, for `var(--x)` colours stored in data (priority, list and habit presets). */
     token: v,
   };
@@ -60,20 +62,21 @@ export const FONTS = {
   400: "Inter_400Regular",
   500: "Inter_500Medium",
   600: "Inter_600SemiBold",
-  title: "BricolageGrotesque_600SemiBold",
+  title: "InstrumentSerif_400Regular",
+  titleItalic: "InstrumentSerif_400Regular_Italic",
   mono: "JetBrainsMono_500Medium",
 } as const;
 
 /** The type roles (04 §1). Sizes scale with the system text size; see `T` for the caps. */
 export const TYPE = {
-  display: { fontFamily: FONTS.title, fontSize: 34, lineHeight: 40, letterSpacing: -0.3 },
-  title: { fontFamily: FONTS.title, fontSize: 24, lineHeight: 30 },
-  heading: { fontFamily: FONTS[600], fontSize: 20, lineHeight: 28 },
+  display: { fontFamily: FONTS.title, fontSize: 42, lineHeight: 46, letterSpacing: -0.4 },
+  title: { fontFamily: FONTS.title, fontSize: 32, lineHeight: 36, letterSpacing: -0.3 },
+  heading: { fontFamily: FONTS.title, fontSize: 24, lineHeight: 30 },
   body: { fontFamily: FONTS[400], fontSize: 16, lineHeight: 22 },
   bodyStrong: { fontFamily: FONTS[500], fontSize: 16, lineHeight: 22 },
   secondary: { fontFamily: FONTS[400], fontSize: 15, lineHeight: 22 },
   meta: { fontFamily: FONTS[400], fontSize: 13, lineHeight: 18 },
-  label: { fontFamily: FONTS[600], fontSize: 12, lineHeight: 16, letterSpacing: 0.7, textTransform: "uppercase" },
+  label: { fontFamily: FONTS.mono, fontSize: 11, lineHeight: 16, letterSpacing: 1, textTransform: "uppercase" },
   tab: { fontFamily: FONTS[500], fontSize: 12, lineHeight: 16 },
   timer: { fontFamily: FONTS.mono, fontSize: 88, lineHeight: 100, fontVariant: ["tabular-nums"] },
 } satisfies Record<string, TextStyle>;
@@ -84,4 +87,4 @@ export const GUTTER = 20;
 export const INSET = 16;
 
 /** The one floating-layer shadow, the phone's take on the desktop `--shadow-float` (its 0 8 24 layer; RN's radius is half the CSS blur). */
-export const SHADOW_FLOAT = { elevation: 8, shadowColor: "#1F1D1A", shadowOpacity: 0.14, shadowRadius: 12, shadowOffset: { width: 0, height: 8 } } as const;
+export const SHADOW_FLOAT = { elevation: 8, shadowColor: "#08071A", shadowOpacity: 0.14, shadowRadius: 12, shadowOffset: { width: 0, height: 8 } } as const;
