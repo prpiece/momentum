@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Momentum · Night editorial design system</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--ink);color:var(--text);font:400 var(--fs-body)/1.6 var(--font-text)}
+h1,h2,h3,p,ul,pre,dl,dd,figure{margin:0}
+ul{padding:0;list-style:none}
+a{color:var(--yellow)}a:hover{color:#fff}
+.wrap{max-width:var(--container);margin:0 auto;padding:0 var(--gutter)}
+.serif{font-family:var(--font-display);font-weight:400}
+.mono{font-family:var(--font-mono)}
+.label{font:500 var(--fs-label)/1 var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--yellow)}
+.muted{color:var(--text-2)}
+.sec{padding-top:120px}
+.head{display:grid;grid-template-columns:120px minmax(0,1fr);gap:24px;align-items:start;margin-bottom:40px}
+.num{font:400 var(--fs-num)/.8 var(--font-display);color:var(--yellow)}
+.head h2{font:400 var(--fs-h2)/1 var(--font-display);letter-spacing:-.01em}
+.head p{margin-top:14px;color:var(--text-2);font-size:18px;max-width:640px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card)}
+.grid{display:grid;gap:var(--gap)}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sw{overflow:hidden}
+.sw .chip{height:96px;border-bottom:1px solid var(--line)}
+.sw div.meta{padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.sw b{font-weight:600}
+.sw .hex{font:500 13px/1 var(--font-mono);color:var(--text-2)}
+.sw .use{font-size:13px;color:var(--text-2);line-height:1.45}
+.spec{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;align-items:baseline;padding:28px 0;border-top:1px solid var(--line)}
+.spec:first-child{border-top:0}
+.spec .k{font:500 12px/1.5 var(--font-mono);color:var(--text-2)}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:52px;padding:0 24px;border-radius:var(--r-pill);font:500 16px/1 var(--font-text);text-decoration:none;white-space:nowrap;border:0;cursor:pointer}
+.btn-y{background:var(--yellow);color:var(--on-yellow)}.btn-y:hover{background:var(--yellow-hover);color:var(--on-yellow)}
+.btn-g{background:none;border:1px solid var(--line-strong);color:var(--text)}.btn-g:hover{background:var(--card-hover);color:#fff}
+.btn:focus-visible,input:focus-visible{outline:2px solid var(--yellow);outline-offset:3px}
+kbd{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:30px;padding:0 8px;border:1px solid var(--line-strong);border-radius:var(--r-key);background:var(--ink);font:500 13px/1 var(--font-mono);color:var(--text)}
+kbd+kbd{margin-left:4px}
+.demo{padding:28px;display:flex;flex-direction:column;gap:14px}
+.demo>.k{font:500 12px/1 var(--font-mono);color:var(--text-2);text-transform:uppercase;letter-spacing:.08em}
+.stage{display:flex;align-items:center;justify-content:center;min-height:280px;background:var(--ink-deep);border-radius:var(--r-inset);overflow:hidden}
+.rule li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;padding:12px 0;border-top:1px solid var(--line);font-size:15px}
+.rule li:first-child{border-top:0}
+.rule li::before{content:'→';color:var(--yellow);font-family:var(--font-mono)}
+.do li::before{content:'✓'}.dont li::before{content:'✕';color:var(--code-red)}
+input[type=range]{width:100%;accent-color:#FFE066}
+@media (max-width:960px){.g4,.g3,.g2{grid-template-columns:minmax(0,1fr)}.head,.spec{grid-template-columns:minmax(0,1fr)}.hero-t{font-size:72px!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header style="display:flex;align-items:center;gap:12px;height:84px">
+    <pre aria-hidden="true" style="font:700 6px/1 var(--font-mono);color:var(--yellow)"> /\
+|()|
+|  |
+/||\</pre>
+    <span class="serif" style="font-size:28px;line-height:1">Momentum</span>
+    <span class="label" style="margin-left:auto;color:var(--text-2)">Design system · Night editorial · v1</span>
+  </header>
+
+  <section style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:32px;align-items:center;padding:56px 0 24px">
+    <div>
+      <span class="label">Launch site style</span>
+      <h1 class="serif hero-t" style="font-size:var(--fs-hero);line-height:.9;letter-spacing:-.02em;margin-top:20px">Night <em style="color:var(--yellow)">editorial.</em></h1>
+      <p class="muted" style="font-size:var(--fs-lede);margin-top:24px;max-width:560px">Ink-dark pages, big serif headlines with one yellow italic phrase, numbered sections, and an ASCII rocket that flies a dashed trail through the page.</p>
+      <p class="mono muted" style="margin-top:20px;font-size:13px">tokens.css · rocket/ascii-rocket.js · rocket/rocket-poses.txt · rocket/rocket-spin.json</p>
+    </div>
+    <div id="hero-rocket" aria-hidden="true"></div>
+  </section>
+
+  <section class="sec" id="colour">
+    <div class="head"><span class="num">01</span><div><h2>Colour</h2><p>One ink, one yellow. Everything else is a step of lavender on the ink. Yellow marks the one thing to look at: the primary button, the italic phrase, the section number, the trail already flown.</p></div></div>
+    <div class="grid g4">
+      <div class="card sw"><div class="chip" style="background:#08071A"></div><div class="meta"><b>Ink deep</b><span class="hex">#08071A · --ink-deep</span><span class="use">Code blocks and insets</span></div></div>
+      <div class="card sw"><div class="chip" style="background:#0D0C24"></div><div class="meta"><b>Ink</b><span class="hex">#0D0C24 · --ink</span><span class="use">The page</span></div></div>
+      <div class="card sw"><div class="chip" style="background:#141236"></div><div class="meta"><b>Card</b><span class="hex">#141236 · --card</span><span class="use">Cards and keycap rows</span></div></div>
+      <div class="card sw"><div class="chip" style="background:#2B2860"></div><div class="meta"><b>Line</b><span class="hex">#2B2860 · --line</span><span class="use">Card borders, dividers</span></div></div>
+      <div class="card sw"><div class="chip" style="background:#3A3672"></div><div class="meta"><b>Line strong</b><span class="hex">#3A3672 · --line-strong</span><span class="use">Ghost buttons, keycaps</span></div></div>
+      <div class="card sw"><div class="chip" style="background:#F4F1FF"></div><div class="meta"><b>Text</b><span class="hex">#F4F1FF · --text</span><span class="use">Headings and body, 17:1 on ink</span></div></div>
+      <div class="card sw"><div class="chip" style="background:#ADA8D8"></div><div class="meta"><b>Text 2</b><span class="hex">#ADA8D8 · --text-2</span><span class="use">Ledes, captions, card copy, 8:1 on ink</span></div></div>
+      <div class="card sw"><div class="chip" style="background:#FFE066"></div><div class="meta"><b>Yellow</b><span class="hex">#FFE066 · --yellow</span><span class="use">Accent. Text on it is #17153B</span></div></div>
+      <div class="card sw"><div class="chip" style="background:#CFC8FF"></div><div class="meta"><b>Rocket</b><span class="hex">#CFC8FF · --rocket</span><span class="use">The ASCII rocket body</span></div></div>
+      <div class="card sw"><div class="chip" style="background:#FFB547"></div><div class="meta"><b>Flame</b><span class="hex">#FFB547 · --flame</span><span class="use">Rocket exhaust only</span></div></div>
+      <div class="card sw"><div class="chip" style="background:#2E2A66"></div><div class="meta"><b>Trail</b><span class="hex">#2E2A66 · --trail</span><span class="use">Flight path still ahead</span></div></div>
+      <div class="card sw"><div class="chip" style="display:grid;grid-template-columns:repeat(4,1fr)"><span style="background:#4ADE80"></span><span style="background:#4CC9F0"></span><span style="background:#FF8A80"></span><span style="background:#8FB8FF"></span></div><div class="meta"><b>Code</b><span class="hex">#4ADE80 #4CC9F0 #FF8A80 #8FB8FF</span><span class="use">Only inside terminal blocks</span></div></div>
+    </div>
+  </section>
+
+  <section class="sec" id="type">
+    <div class="head"><span class="num">02</span><div><h2>Type</h2><p>Instrument Serif for anything you read from across the room, Inter for reading, JetBrains Mono for labels, code and the rocket. Put one phrase per headline in yellow italics, never more.</p></div></div>
+    <div class="card" style="padding:8px 32px">
+      <div class="spec"><span class="k">Hero · Instrument Serif 112/0.9<br>−2% tracking · 72 on phones</span><span class="serif" style="font-size:88px;line-height:.9;letter-spacing:-.02em">Get your day <em style="color:var(--yellow)">off the ground.</em></span></div>
+      <div class="spec"><span class="k">Section number · Serif 88/0.8<br>yellow</span><span style="display:flex;align-items:flex-start;gap:24px"><span class="num">01</span><span class="serif" style="font-size:64px;line-height:1">One cockpit for the <em>whole</em> day</span></span></div>
+      <div class="spec"><span class="k">H2 · Serif 64/1</span><span class="serif" style="font-size:64px;line-height:1">Every switch is <em>in reach</em></span></div>
+      <div class="spec"><span class="k">H3 · Serif 30/1.1 (40 on the yellow card)</span><span class="serif" style="font-size:30px;line-height:1.1">Tasks on your calendar</span></div>
+      <div class="spec"><span class="k">Lede · Inter 20/1.6 · text-2</span><span class="muted" style="font-size:20px">Tasks, your calendar, habits and focus sessions in one planner.</span></div>
+      <div class="spec"><span class="k">Body · Inter 16/1.6</span><span>Give a task a time and it sits next to your events in the week view, so you see where the work fits.</span></div>
+      <div class="spec"><span class="k">Label · JetBrains Mono 13<br>uppercase, +0.1em, yellow</span><span class="label">Momentum 1.0 · Windows</span></div>
+      <div class="spec"><span class="k">Code · JetBrains Mono 15/28</span><span class="mono" style="font-size:15px"><span style="color:var(--text-faint)">PS&gt;</span> momentum-cli add <span style="color:var(--yellow)">"Study chem tomorrow 5pm !high"</span></span></div>
+    </div>
+  </section>
+
+  <section class="sec" id="layout">
+    <div class="head"><span class="num">03</span><div><h2>Shape and space</h2><p>Soft cards on a hard grid. Everything rounds; nothing casts a shadow, glows or uses a gradient.</p></div></div>
+    <div class="grid g4">
+      <div class="card demo"><span class="k">Container</span><b class="serif" style="font-size:40px;line-height:1">1200</b><span class="muted" style="font-size:14px">32px side padding, centred</span></div>
+      <div class="card demo"><span class="k">Section rhythm</span><b class="serif" style="font-size:40px;line-height:1">160</b><span class="muted" style="font-size:14px">above each numbered section; 48 from heading to content</span></div>
+      <div class="card demo"><span class="k">Card gap · padding</span><b class="serif" style="font-size:40px;line-height:1">16 · 28</b><span class="muted" style="font-size:14px">bento of 3 columns, wide cards span 2 or 3</span></div>
+      <div class="card demo"><span class="k">Radii</span><span style="display:flex;gap:10px;align-items:flex-end"><span style="width:44px;height:44px;border:1px solid var(--line-strong);border-radius:8px"></span><span style="width:52px;height:52px;border:1px solid var(--line-strong);border-radius:12px"></span><span style="width:60px;height:60px;border:1px solid var(--line-strong);border-radius:20px"></span><span style="width:76px;height:36px;border:1px solid var(--line-strong);border-radius:999px"></span></span><span class="muted" style="font-size:14px">8 key · 12 inset · 20 card · pill button</span></div>
+    </div>
+  </section>
+
+  <section class="sec" id="components">
+    <div class="head"><span class="num">04</span><div><h2>Components</h2><p>Few parts, used the same way every time.</p></div></div>
+    <div class="grid g2">
+      <div class="card demo"><span class="k">Buttons · pill, 52 tall</span><span style="display:flex;gap:12px;flex-wrap:wrap"><a class="btn btn-y" href="#components">Download for Windows</a><a class="btn btn-g" href="#components">See what it does</a></span><span class="muted" style="font-size:14px">One yellow button per view. The ghost button is for the second choice.</span></div>
+      <div class="card demo"><span class="k">Keycaps</span><span style="display:flex;gap:24px;flex-wrap:wrap;align-items:center"><span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>A</kbd></span><span><kbd>Ctrl</kbd><kbd>K</kbd></span><span><kbd>Space</kbd></span></span><span class="muted" style="font-size:14px">Mono 13 on ink, 1px strong line. Write shortcuts Windows-style; show ⌘ on Mac.</span></div>
+      <div class="card demo" style="background:var(--yellow);border-color:var(--yellow);color:var(--on-yellow)"><span class="k" style="color:var(--on-yellow-2)">Feature card, highlighted</span><h3 class="serif" style="font-size:40px;line-height:1.1;font-weight:400">Quick add from any app</h3><p style="color:var(--on-yellow-2);font-size:15px">At most one yellow card per section: the feature you lead with.</p><div class="mono" style="padding:16px 18px;border-radius:12px;background:var(--on-yellow);color:var(--text);font-size:15px">+ Study chem <span style="color:var(--yellow)">tomorrow 5pm</span> <span style="color:var(--code-red)">!high</span> <span style="color:var(--code-blue)">#school</span></div></div>
+      <div class="card demo"><span class="k">Feature card</span><h3 class="serif" style="font-size:30px;line-height:1.1;font-weight:400">Habits you tick off</h3><p class="muted" style="font-size:15px">Tap to check a habit off. Counted habits fill up one tap at a time.</p><span class="label" style="margin-top:auto;font-size:12px">3 of 8 glasses</span></div>
+      <div class="card demo"><span class="k">Section heading</span><span style="display:grid;grid-template-columns:88px minmax(0,1fr);gap:20px"><span class="num" style="font-size:72px">02</span><span><span class="serif" style="font-size:44px;line-height:1">Every switch is <em>in reach</em></span><span class="muted" style="display:block;margin-top:10px;font-size:15px">Number in yellow serif, heading with one italic phrase, a lede under it.</span></span></span></div>
+      <div class="card demo" style="background:var(--ink-deep)"><span class="k">Terminal block</span><pre class="mono" style="font-size:14px;line-height:26px;color:var(--text-nav)"><span style="color:var(--text-faint)">PS&gt;</span> momentum-cli today
+11:00  Reply to vendor email
+17:00  Study chem
+<span style="color:var(--text-faint)">PS&gt;</span> momentum-cli mcp
+<span style="color:var(--code-info)">MCP server listening on stdio</span></pre></div>
+    </div>
+  </section>
+
+  <section class="sec" id="rocket">
+    <div class="head"><span class="num">05</span><div><h2>The <em>rocket</em></h2><p>The logo, drawn as text by a small 3D renderer. It spins on its own axis, its nose follows wherever it flies, and it gets smaller by using fewer characters, never by scaling the text.</p></div></div>
+    <div class="grid g3">
+      <div class="card demo"><span class="k">Turn it</span><div class="stage" id="rk-turn"></div><label for="tilt" class="muted" style="font-size:14px;display:flex;justify-content:space-between"><span>Angle</span><span class="mono" id="tilt-out">0°</span></label><input id="tilt" type="range" min="-180" max="180" value="0"></div>
+      <div class="card demo"><span class="k">Sizes · rows 60 · 36 · 20</span><div class="stage" style="gap:12px;align-items:flex-end;padding:16px"><span id="rk-60"></span><span id="rk-36"></span><span id="rk-20"></span></div><span class="muted" style="font-size:14px">96 rows in the hero, 42 while it flies the trail, 20 is the smallest that still reads.</span></div>
+      <div class="card demo"><span class="k">Logo mark</span><div class="stage"><pre aria-hidden="true" style="font:700 28px/1 var(--font-mono);color:var(--yellow)"> /\
+|()|
+|  |
+/||\</pre></div><span class="muted" style="font-size:14px">Four lines of mono for the header and favicon, yellow on ink. Use the 3D rocket wherever there's room.</span></div>
+    </div>
+    <div class="grid g2" style="margin-top:16px">
+      <div class="card demo"><span class="k">How it's drawn</span><ul class="rule">
+        <li><span>JetBrains Mono 700 at line-height 1; each character cell is 0.6 wide, so the grid is rows × rows/0.6.</span></li>
+        <li><span>Shading ramp <span class="mono" style="color:var(--rocket)">.,:;-=+*#%@</span> from shadow to highlight, lit from the upper left.</span></li>
+        <li><span>Outlines use <span class="mono" style="color:var(--rocket)">/ \ | _ -</span> picked from the surface direction, so the edges stay crisp.</span></li>
+        <li><span>Porthole rim <span class="mono" style="color:var(--rocket)">O @</span>; the flame is a second layer in <span style="color:var(--flame)">#FFB547</span>, ramp <span class="mono" style="color:var(--flame)">.:-=+*#%@</span>.</span></li>
+        <li><span>Spins at 24 fps. Under reduced motion it draws one still frame.</span></li>
+      </ul></div>
+      <div class="card demo"><span class="k">Flight on the page</span><ul class="rule">
+        <li><span>The hero pins while the rocket flies one loop: up, over the top to the left behind the headline, down and round to the lower right.</span></li>
+        <li><span>Then it rides a dashed trail through the page, past each section heading, and lands beside the closing headline.</span></li>
+        <li><span>Trail: 4px round-capped dashes, 16 on, 14 off. Ahead in <span class="mono">#2E2A66</span>; flown in yellow at 75%. Leave a gap round the rocket so the trail never runs through it.</span></li>
+        <li><span>The nose always points along the path. Upright on the pad and at the end.</span></li>
+        <li><span>The rocket flies behind headline text in the hero; the trail stays behind cards.</span></li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section class="sec" id="voice">
+    <div class="head"><span class="num">06</span><div><h2>Words and <em>rules</em></h2><p>The launch theme is a seasoning, not the meal.</p></div></div>
+    <div class="grid g2">
+      <div class="card demo"><span class="k">Do</span><ul class="rule do">
+        <li><span>Say what the feature does in one plain sentence first.</span></li>
+        <li><span>Keep launch words for headlines and moments: "off the ground", "Ready for liftoff."</span></li>
+        <li><span>Use one yellow italic phrase per headline, on the word that matters.</span></li>
+        <li><span>Show the real product: real shortcuts, real CLI output, real task names.</span></li>
+      </ul></div>
+      <div class="card demo"><span class="k">Don't</span><ul class="rule dont">
+        <li><span>Gradients, glows, glass or drop shadows.</span></li>
+        <li><span>More than one yellow button or yellow card in view.</span></li>
+        <li><span>Scaling the ASCII rocket with CSS; change its rows instead.</span></li>
+        <li><span>Emoji in the chrome, or rocket puns in body copy.</span></li>
+      </ul></div>
+    </div>
+  </section>
+
+  <footer style="display:flex;justify-content:space-between;margin-top:120px;padding:24px 0 48px;border-top:1px solid var(--line);font-size:14px" class="muted"><span>Momentum · Night editorial design system</span><a href="launch-page.html">Open the launch page →</a></footer>
+</div>
+<script src="rocket/ascii-rocket.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  AsciiRocket.mount($('hero-rocket'), { rows: 72, size: 5.5 });
+  const turn = AsciiRocket.mount($('rk-turn'), { rows: 52, size: 4.2, lean: 14 });
+  $('tilt').addEventListener('input', (e) => { turn.set({ tilt: Number(e.target.value) }); $('tilt-out').textContent = e.target.value + '°'; });
+  AsciiRocket.mount($('rk-60'), { rows: 60, size: 3 });
+  AsciiRocket.mount($('rk-36'), { rows: 36, size: 3 });
+  AsciiRocket.mount($('rk-20'), { rows: 20, size: 3 });
+</script>
+</body>
+</html>

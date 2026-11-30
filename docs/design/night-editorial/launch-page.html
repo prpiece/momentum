@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Momentum: get your day off the ground</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap">
+<style>
+body{margin:0;background:#0D0C24}
+a{color:#FFE066}a:hover{color:#FFFFFF}
+.ed *,.ed *::before,.ed *::after{box-sizing:border-box}
+.ed h1,.ed h2,.ed h3,.ed p,.ed ul,.ed pre,.ed dl,.ed dd,.ed figure{margin:0}
+.ed ul{padding:0;list-style:none}
+.ed .serif{font-family:'Instrument Serif',serif;font-weight:400}
+.ed .mono{font-family:'JetBrains Mono',monospace}
+.ed .btn{display:inline-flex;align-items:center;justify-content:center;height:52px;padding:0 24px;border-radius:999px;font:500 16px/1 'Inter',sans-serif;text-decoration:none;white-space:nowrap}
+.ed .btn-y{background:#FFE066;color:#17153B}.ed .btn-y:hover{background:#FFF0A8;color:#17153B}
+.ed .btn-g{border:1px solid #3A3672;color:#F4F1FF}.ed .btn-g:hover{background:#1A1840;color:#FFFFFF}
+.ed .sec{padding-top:160px}
+.ed .head{display:grid;grid-template-columns:120px minmax(0,1fr);gap:24px;align-items:start;margin-bottom:48px}
+.ed .num{font:400 88px/0.8 'Instrument Serif',serif;color:#FFE066}
+.ed .head h2{font:400 64px/1 'Instrument Serif',serif;letter-spacing:-0.01em}
+.ed .head p{margin-top:16px;color:#ADA8D8;font-size:18px;max-width:600px}
+.ed .card{background:#141236;border:1px solid #2B2860;border-radius:20px}
+.ed .feats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.ed .feat{padding:28px;display:flex;flex-direction:column;gap:12px;min-height:240px}
+.ed .feat h3{font:400 30px/1.1 'Instrument Serif',serif}
+.ed .feat p{color:#ADA8D8;font-size:15px;line-height:1.6}
+.ed .feat .k{margin-top:auto;font:500 12px/1 'JetBrains Mono',monospace;color:#FFE066;letter-spacing:.06em;text-transform:uppercase}
+.ed kbd{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:30px;padding:0 8px;border:1px solid #3A3672;border-radius:8px;background:#0D0C24;font:500 13px/1 'JetBrains Mono',monospace;color:#F4F1FF}
+.ed kbd+kbd{margin-left:4px}
+.ed .keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.ed .keys li{padding:24px;display:flex;flex-direction:column;gap:16px;font-size:16px}
+@media (max-width:960px){.ed .feats,.ed .keys{grid-template-columns:minmax(0,1fr)}.ed .head{grid-template-columns:minmax(0,1fr)}.ed h1{font-size:72px!important}.ed .split{grid-template-columns:minmax(0,1fr)!important}}
+</style>
+</head>
+<body>
+<div id="ed-root" class="ed" style="position: relative; overflow-x: clip; min-height: 100%; background: #0D0C24; color: #F4F1FF; font: 400 16px/1.6 'Inter', sans-serif; padding: 0 32px">
+  <svg id="trail" aria-hidden="true" width="100%" height="100%" style="position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; overflow: visible" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path id="page-all" d="" stroke="#2E2A66" stroke-width="4" stroke-dasharray="16 14"></path>
+    <path id="page-done" d="" stroke="#FFE066" stroke-opacity="0.75" stroke-width="4" stroke-dasharray="16 14"></path>
+  </svg>
+  <div id="rocket" aria-hidden="true" style="position: fixed; left: 0; top: 0; z-index: 0; pointer-events: none; transform: translate(970px, 520px) translate(-50%, -50%)">
+    <div style="position: relative; display: inline-block; user-select: none"><pre id="rk-body" style="margin: 0; font: 700 6px/1 'JetBrains Mono', ui-monospace, monospace; letter-spacing: 0; white-space: pre; font-variant-ligatures: none; color: #CFC8FF"></pre><pre id="rk-flame" style="position: absolute; left: 0; top: 0; margin: 0; font: 700 6px/1 'JetBrains Mono', ui-monospace, monospace; letter-spacing: 0; white-space: pre; font-variant-ligatures: none; color: #FFB547"></pre></div>
+  </div>
+
+  <div style="position: relative; z-index: 1; max-width: 1200px; margin: 0 auto">
+    <header style="display: flex; align-items: center; gap: 24px; height: 84px">
+      <a href="#" style="display: inline-flex; align-items: center; gap: 12px; color: #F4F1FF; text-decoration: none"><pre aria-hidden="true" style="font: 700 6px/1 'JetBrains Mono', monospace; color: #FFE066"> /\
+|()|
+|  |
+/||\</pre><span class="serif" style="font-size: 28px; line-height: 1">Momentum</span></a>
+      <nav aria-label="Page" style="margin-left: auto; display: flex; gap: 8px; align-items: center">
+        <a href="#features" style="color: #E7E3FF; text-decoration: none; font-size: 15px; padding: 12px">Features</a>
+        <a href="#cli" style="color: #E7E3FF; text-decoration: none; font-size: 15px; padding: 12px">CLI</a>
+        <a class="btn btn-g" href="#get" style="height: 44px; font-size: 15px">Download</a>
+      </nav>
+    </header>
+
+    <section id="ed-hero" style="height: calc(min(100vh, 960px) + 1500px)">
+      <div id="ed-box" style="position: sticky; top: 0; height: min(100vh, 960px); display: flex; flex-direction: column; justify-content: center; padding-bottom: 24px">
+        <svg aria-hidden="true" width="100%" height="100%" style="position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path id="hero-all" d="" stroke="#2E2A66" stroke-width="4" stroke-dasharray="16 14"></path>
+          <path id="hero-done" d="" stroke="#FFE066" stroke-opacity="0.75" stroke-width="4" stroke-dasharray="16 14"></path>
+        </svg>
+        <div style="position: relative; max-width: 720px">
+          <span class="mono" style="font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: #FFE066">Momentum 1.0 · Windows</span>
+          <h1 class="serif" style="font-size: 112px; line-height: 0.9; margin-top: 20px; letter-spacing: -0.02em">Get your day <em style="color: #FFE066">off the ground.</em></h1>
+          <p style="margin-top: 28px; color: #ADA8D8; font-size: 20px; max-width: 560px">Tasks, your calendar, habits and focus sessions in one planner. Type a task the way you'd say it and Momentum does the filing.</p>
+          <div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 36px">
+            <a class="btn btn-y" href="#get">Download for Windows</a>
+            <a class="btn btn-g" href="#features">See what it does</a>
+          </div>
+          <p class="mono" style="margin-top: 24px; font-size: 13px; color: #ADA8D8; display: flex; gap: 24px; flex-wrap: wrap"><span>Works offline</span><span>Windows 10 and 11</span><span>Sign in later to sync</span></p>
+        </div>
+        <span class="mono" style="position: absolute; left: 0; bottom: 28px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: #ADA8D8; opacity: 1; transition: opacity 300ms" id="hint">Scroll to launch ↓</span>
+      </div>
+    </section>
+
+    <section id="features" class="sec">
+      <div class="head" id="ed-a1"><span class="num">01</span><div><h2>One cockpit for the <em>whole</em> day</h2><p>Tasks, calendar, habits and a focus timer share the same data, so a task you add in one place shows up everywhere it belongs.</p></div></div>
+      <div class="feats">
+        <article class="card feat" style="grid-column: span 2; background: #FFE066; color: #17153B; border-color: #FFE066">
+          <h3 style="font-size: 40px">Quick add from any app</h3>
+          <p style="color: #3B3566; max-width: 520px">Press Ctrl Shift A anywhere and type. Momentum reads dates, priority and tags from what you write.</p>
+          <div class="mono" style="margin-top: auto; padding: 16px 18px; border-radius: 12px; background: #17153B; color: #F4F1FF; font-size: 15px">+ Study chem <span style="color: #FFE066">tomorrow 5pm</span> <span style="color: #FF8A80">!high</span> <span style="color: #8FB8FF">#school</span></div>
+        </article>
+        <article class="card feat">
+          <h3>Focus timer</h3><p>Start a session on a task. A small window stays on top and logs every session.</p>
+          <span class="mono" role="timer" style="margin-top: auto; font-size: 48px; line-height: 1; color: #FFE066; font-variant-numeric: tabular-nums" id="focus-time">18:54</span>
+          <button id="focus-btn" type="button" class="btn btn-g" style="height: 40px; align-self: flex-start; background: none; cursor: pointer; font-size: 14px">Pause</button>
+        </article>
+        <article class="card feat"><h3>Four ways to see a list</h3><p>Every list opens as a List, Board, Timeline or Matrix. The Matrix sorts by urgent and important.</p><span class="k">List · Board · Timeline · Matrix</span></article>
+        <article class="card feat"><h3>Tasks on your calendar</h3><p>Give a task a time and it sits next to your events in the week view, so you see where the work fits.</p><span class="k">Week view</span></article>
+        <article class="card feat"><h3>Habits you tick off</h3><p>Tap to check a habit off. Counted habits, like 8 glasses of water, fill up one tap at a time.</p><span class="k">3 of 8 glasses</span></article>
+        <article class="card feat" style="grid-column: span 3; flex-direction: row; align-items: center; gap: 40px; min-height: 0">
+          <div style="flex: 1"><h3>A weekly look back</h3><p style="margin-top: 10px">Progress shows what you finished, how long you focused and which habits held up, day by day.</p></div>
+          <div style="display: flex; align-items: baseline; gap: 12px"><b class="serif" style="font-size: 96px; line-height: 1; font-weight: 400; color: #FFE066">8.2</b><span style="color: #ADA8D8">hours focused<br>this week</span></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="sec">
+      <div class="head" id="ed-a2"><span class="num">02</span><div><h2>Every switch is <em>in reach</em></h2><p>Every action has a shortcut. Press <kbd>?</kbd> in the app for the full list.</p></div></div>
+      <ul class="keys">
+        <li class="card"><span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>A</kbd></span>Quick add from any app</li>
+        <li class="card"><span><kbd>Ctrl</kbd><kbd>K</kbd></span>Command palette</li>
+        <li class="card"><span><kbd>X</kbd></span>Complete the selected task</li>
+        <li class="card"><span><kbd>D</kbd></span>Set a due date</li>
+        <li class="card"><span><kbd>Ctrl</kbd><kbd>1-4</kbd></span>Switch view</li>
+        <li class="card"><span><kbd>Space</kbd></span>Pause the focus timer</li>
+      </ul>
+    </section>
+
+    <section id="cli" class="sec">
+      <div class="head" id="ed-a3"><span class="num">03</span><div><h2>Comes with <em>momentum-cli</em></h2><p>Add tasks from a terminal or a script and they show up in the app straight away. Run it in mcp mode so an AI assistant can read your schedule and add tasks for you.</p></div></div>
+      <figure class="card" style="overflow: hidden; background: #08071A">
+        <pre style="font: 500 15px/28px 'JetBrains Mono', monospace; padding: 28px 32px; color: #E7E3FF; overflow-x: auto"><span style="color: #8A84B0">PS&gt;</span> momentum-cli add <span style="color: #FFE066">"Study chem tomorrow 5pm !high"</span>
+<span style="color: #4ADE80">Added</span>  Study chem   Sun 8 Nov 17:00   high
+
+<span style="color: #8A84B0">PS&gt;</span> momentum-cli today
+11:00  Reply to vendor email
+17:00  Study chem
+
+<span style="color: #8A84B0">PS&gt;</span> momentum-cli mcp
+<span style="color: #4CC9F0">MCP server listening on stdio</span></pre>
+      </figure>
+    </section>
+
+    <section id="get" class="sec" style="padding-bottom: 96px; text-align: center">
+      <span class="num" style="font-size: 64px">04</span>
+      <h2 id="ed-a4" class="serif" style="font-size: 96px; line-height: 0.95; margin-top: 16px">Ready for <em style="color: #FFE066">liftoff.</em></h2>
+      <div class="card" style="display: inline-flex; flex-wrap: wrap; gap: 32px; align-items: center; padding: 24px 28px; margin-top: 40px; text-align: left">
+        <dl style="display: grid; grid-template-columns: 80px 1fr; gap: 6px 16px; font-size: 14px"><dt style="color: #ADA8D8">File</dt><dd class="mono">Momentum-1.0-win-x64.exe</dd><dt style="color: #ADA8D8">Needs</dt><dd class="mono">Windows 10 or 11, 64-bit</dd><dt style="color: #ADA8D8">Includes</dt><dd class="mono">Momentum, momentum-cli</dd></dl>
+        <a class="btn btn-y" href="#get">Download for Windows</a>
+      </div>
+      <footer style="display: flex; justify-content: space-between; margin-top: 120px; padding-top: 24px; border-top: 1px solid #2B2860; font-size: 14px; color: #ADA8D8; text-align: left"><span>Momentum 1.0</span><a href="#">Back to top ↑</a></footer>
+    </section>
+  </div>
+</div>
+<script>
+// Tiny stand-in for the design canvas runtime: components keep their own logic, paint() writes the results into the page.
+class DCLogic {
+  constructor(props) { this.props = props || {}; this.state = null; }
+  setState(u) { this.state = Object.assign({}, this.state, typeof u === 'function' ? u(this.state || {}) : u); queue(this); }
+  forceUpdate() { queue(this); }
+}
+const Rocket = (() => { class Component extends DCLogic {
+componentDidMount() {
+  // Spins about its own axis and eases toward the tilt/lean props, so a page can turn it from scroll without moving it.
+  this.still = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (this.still) return;
+  this.timer = setInterval(() => this.setState((s) => {
+    const tt = Number(this.props.tilt ?? 0) || 0, tl = Number(this.props.lean ?? 12) || 0;
+    const ct = s.tilt ?? tt, cl = s.lean ?? tl;
+    const k = Math.min(1, Number(this.props.ease ?? 0.22) || 0.22);
+    const dt = (((tt - ct) % 360) + 540) % 360 - 180; // shortest way round, so a loop doesn't spin back
+    return { t: (s.t || 0) + 1 / 24, tilt: ct + dt * k, lean: cl + (tl - cl) * k };
+  }), 1000 / 24);
+}
+componentWillUnmount() {
+  clearInterval(this.timer);
+}
+draw(t, tiltDeg, leanDeg, COLS, ROWS, flameOn) {
+  const N = COLS * ROWS;
+  const zb = new Float32Array(N).fill(-1e9), lum = new Float32Array(N), nxs = new Float32Array(N), nys = new Float32Array(N), mat = new Uint8Array(N);
+  const heat = new Float32Array(N);
+  const rpu = ROWS * 0.34, cpu = rpu / 0.6, PIV = -0.28; // pivot near the middle of rocket + flame // rows/cols per model unit (char cell is 0.6 wide)
+  const cx = COLS / 2, cy = ROWS / 2;
+  const spin = t * 0.9, ti = -tiltDeg * Math.PI / 180, le = leanDeg * Math.PI / 180;
+  const cs = Math.cos(spin), ss = Math.sin(spin), ct = Math.cos(ti), st = Math.sin(ti), cl = Math.cos(le), sl = Math.sin(le);
+  // light: upper left, in front
+  let Lx = -0.55, Ly = 0.6, Lz = 0.6; const Ll = Math.hypot(Lx, Ly, Lz); Lx /= Ll; Ly /= Ll; Lz /= Ll;
+  const rot = (x, y, z, o) => { // spin about y, tilt about z, lean about x
+    const x1 = x * cs + z * ss, z1 = -x * ss + z * cs;
+    const x2 = x1 * ct - y * st, y2 = x1 * st + y * ct;
+    o[0] = x2; o[1] = y2 * cl - z1 * sl; o[2] = y2 * sl + z1 * cl;
+  };
+  const P = [0, 0, 0], Nn = [0, 0, 0];
+  const splat = (x, y, z, nx, ny, nz, m) => {
+    rot(nx, ny, nz, Nn);
+    if (Nn[2] < -0.05) return; // facing away
+    rot(x, y - PIV, z, P);
+    const c = Math.round(cx + P[0] * cpu), r = Math.round(cy - P[1] * rpu);
+    if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+    const i = r * COLS + c;
+    if (P[2] <= zb[i]) return;
+    zb[i] = P[2];
+    const d = Math.max(0, Nn[0] * Lx + Nn[1] * Ly + Nn[2] * Lz);
+    const hz = Nn[2] + Lz, hx = Nn[0] + Lx, hy = Nn[1] + Ly; // blinn half-vector approx
+    const spec = Math.pow(Math.max(0, (hx * 0 + hy * 0 + hz) / Math.hypot(hx, hy, hz)) * Math.max(0, Nn[2]), 24);
+    let l = 0.1 + 0.8 * d + 0.5 * spec;
+    if (m === 1) l *= 0.42; else if (m === 2) l = 0.25 + 0.75 * l; else if (m === 3) l = 0.08 + 0.5 * spec + 0.15 * d; else if (m === 4) l *= 0.7;
+    lum[i] = Math.min(1, l); nxs[i] = Nn[0]; nys[i] = -Nn[1]; mat[i] = m;
+  };
+  // profile: y from -1 (nozzle exit) to 1 (tip)
+  const R = 0.24;
+  const prof = (y) => {
+    if (y > 0.3) { const u = (y - 0.3) / 0.7; return R * Math.pow(1 - u * u, 0.62) * (1 - 0.18 * u); }
+    if (y > -0.72) return R;
+    if (y > -0.8) return R - (R - 0.17) * ((-0.72 - y) / 0.08);
+    if (y > -0.83) return 0.17 - 0.08 * ((-0.8 - y) / 0.03);
+    const u = (-0.83 - y) / 0.17; return 0.09 + 0.06 * Math.pow(u, 1.4); // nozzle bell
+  };
+  const dy = 1 / (rpu * 2.4);
+  const win = { y: 0.1, r: 0.1 };
+  for (let y = -1; y <= 1; y += dy) {
+    const r = prof(y), r2 = prof(y + 0.002), dr = (r2 - r) / 0.002;
+    const nozzle = y < -0.83;
+    const steps = Math.max(12, Math.ceil(2 * Math.PI * r * cpu * 2.2));
+    for (let k = 0; k < steps; k++) {
+      const a = (k / steps) * 2 * Math.PI;
+      const sa = Math.sin(a), ca = Math.cos(a);
+      let nx = sa, ny = -dr, nz = ca; const nl = Math.hypot(nx, ny, nz);
+      let m = 0;
+      if ((y > 0.26 && y < 0.33) || (y > -0.62 && y < -0.55)) m = 1; // bands
+      if (nozzle) m = 4;
+      // window (porthole) facing a=0
+      const wd = Math.hypot(a > Math.PI ? (a - 2 * Math.PI) * r : a * r, y - win.y);
+      if (wd < win.r) m = wd > win.r * 0.72 ? 2 : 3;
+      // panel seams
+      if (m === 0 && Math.abs(((a / (Math.PI / 2)) % 1) - 0.5) < 0.02 && y < 0.26 && y > -0.55) m = 1;
+      splat(r * sa, y, r * ca, nx / nl, ny / nl, nz / nl, m);
+      if (nozzle) splat(r * 0.96 * sa, y, r * 0.96 * ca, -nx / nl, -ny / nl, -nz / nl, 1); // inside of the bell
+    }
+  }
+  // fins: 4, swept, at 45deg + k*90deg
+  for (let f = 0; f < 4; f++) {
+    const a = Math.PI / 4 + f * Math.PI / 2, sa = Math.sin(a), ca = Math.cos(a);
+    const tx = ca, tz = -sa; // fin face normal (tangent to body)
+    const span = 0.34, steps = Math.ceil(span * cpu * 2.2);
+    for (let s = 0; s <= steps; s++) {
+      const u = s / steps, d = R + u * span;
+      const y0 = -0.76 - u * 0.2, y1 = -0.2 - u * 0.48; // bottom and top edges
+      for (let y = y0; y <= y1; y += dy) {
+        const m = u > 0.86 ? 1 : 0;
+        splat(d * sa + tx * 0.012, y, d * ca + tz * 0.012, tx, 0, tz, m);
+        splat(d * sa - tx * 0.012, y, d * ca - tz * 0.012, -tx, 0, -tz, m);
+      }
+    }
+  }
+  // flame: particles below the nozzle along the axis
+  if (flameOn) {
+    let seed = Math.floor(t * 30) * 9301 + 49297;
+    const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+    const len = 0.62 + 0.12 * Math.sin(t * 11) + 0.08 * Math.sin(t * 23.7);
+    for (let k = 0; k < 1400; k++) {
+      const u = Math.pow(rnd(), 0.8), ang = rnd() * 2 * Math.PI, rr = 0.13 * Math.pow(1 - u, 0.7) * Math.sqrt(rnd()) + 0.02;
+      rot(rr * Math.sin(ang), -1.0 - u * len - PIV, rr * Math.cos(ang), P);
+      const c = Math.round(cx + P[0] * cpu), r = Math.round(cy - P[1] * rpu);
+      if (c < 0 || c >= COLS || r < 0 || r >= ROWS) continue;
+      const i = r * COLS + c;
+      if (zb[i] > P[2]) continue;
+      heat[i] += (1 - u) * 0.22;
+    }
+  }
+  const ramp = '.,:;-=+*#%@', fr = ' .:-=+*#%@';
+  let body = '', flame = '';
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const i = r * COLS + c;
+      if (zb[i] > -1e9) {
+        const edge = (c === 0 || zb[i - 1] === -1e9) || (c === COLS - 1 || zb[i + 1] === -1e9) || (r === 0 || zb[i - COLS] === -1e9) || (r === ROWS - 1 || zb[i + COLS] === -1e9);
+        let ch;
+        if (edge && mat[i] !== 3) {
+          const nx = nxs[i], ny = nys[i], ax = Math.abs(nx), ay = Math.abs(ny);
+          ch = ax > ay * 2.4 ? '|' : ay > ax * 2.4 ? (ny > 0 ? '_' : '-') : ((nx > 0) === (ny < 0) ? '\\' : '/');
+        } else if (mat[i] === 2) ch = lum[i] > 0.6 ? '@' : 'O';
+        else ch = ramp[Math.min(ramp.length - 1, Math.floor(lum[i] * ramp.length))];
+        body += ch; flame += ' ';
+      } else {
+        body += ' ';
+        const h = heat[i];
+        flame += h > 0 ? fr[Math.min(fr.length - 1, 1 + Math.floor(h * 2.2))] : ' ';
+      }
+    }
+    body += '\n'; flame += '\n';
+  }
+  return { body, flame };
+}
+renderVals() {
+  const s = this.state || {};
+  const rows = Math.round(Number(this.props.rows ?? 84)) || 84;
+  // ease="1": the page already moves the angle smoothly, so draw exactly what it asks for (no lag behind the path).
+  const direct = this.still || s.tilt == null || Number(this.props.ease ?? 0.22) >= 1;
+  const tilt = direct ? Number(this.props.tilt ?? 0) || 0 : s.tilt;
+  const lean = direct ? Number(this.props.lean ?? 12) || 0 : s.lean;
+  const out = this.draw(s.t || 0, tilt, lean, Math.round(rows / 0.6), rows, true);
+  return {
+    body: out.body,
+    flame: out.flame,
+    color: this.props.color ?? '#E7E3FF',
+    flameColor: this.props.flameColor ?? '#FFB547',
+    size: this.props.size ?? 7,
+    weight: this.props.weight ?? '700'
+  };
+}
+}
+
+return Component; })();
+const Page = (() => { class Component extends DCLogic {
+componentDidMount() {
+  this.secs = 18 * 60 + 54;
+  this.running = true;
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+  const smooth = (v) => { v = clamp(v); return v * v * (3 - 2 * v); };
+  const deg = (dx, dy) => Math.atan2(dx, -dy) * 180 / Math.PI; // 0 = nose up, + = clockwise
+  // Catmull-Rom segment i of P (from P[i] to P[i+1]) at u in [0, 1]
+  const seg = (P, i, u) => {
+    const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
+    const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (-a + 3 * b - 3 * c + d) * u * u * u);
+    return p1.map((_, k) => f(p0[k], p1[k], p2[k], p3[k]));
+  };
+  const sampleAll = (P, per, from) => { const out = []; for (let i = from; i < P.length - 1; i++) for (let j = 0; j < per; j++) out.push(seg(P, i, j / per)); out.push(P[P.length - 1]); return out; };
+  // Dashed polyline from pts[a..b], with a gap round (cx, cy) so the trail never runs through the rocket.
+  const poly = (pts, a, b, cx, cy, R) => {
+    let d = '', pen = false;
+    for (let i = Math.max(0, a); i <= Math.min(pts.length - 1, b); i++) {
+      const p = pts[i];
+      if (Math.hypot(p[0] - cx, p[1] - cy) < R) { pen = false; continue; }
+      d += (pen ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1);
+      pen = true;
+    }
+    return d;
+  };
+  // The hero loop, as fractions of the screen [x, y, size]: up from the right, over the top and left behind the
+  // headline, down and round the bottom, then off to the lower right towards the first section.
+  const LOOP = [[0.76, 0.55, 1], [0.73, 0.3, 0.92], [0.6, 0.13, 0.84], [0.42, 0.16, 0.76], [0.28, 0.36, 0.68], [0.27, 0.6, 0.6], [0.4, 0.78, 0.53], [0.6, 0.84, 0.48], [0.8, 0.8, 0.44]];
+  const HERO = sampleAll(LOOP, 30, 0);
+  const ROWS = 96, SMALL = 0.44;
+
+  // Page trail in the root's coordinates: from where the hero loop ends, beside each section heading, with a
+  // loop-the-loop through the features and S-bends after. Rebuilt when the layout changes.
+  this.layout = () => {
+    const root = document.getElementById('ed-root'), hero = document.getElementById('ed-hero');
+    if (!root || !hero) return null;
+    const rr = root.getBoundingClientRect(), hr = hero.getBoundingClientRect();
+    const W = root.clientWidth, H = root.scrollHeight, vw = window.innerWidth, vh = Math.min(window.innerHeight, 960);
+    const key = [W, H, vw, vh].join();
+    if (this.lay && this.lay.key === key) return this.lay;
+    const el = document.scrollingElement || document.documentElement;
+    const rootTop = rr.top + el.scrollTop, heroTop = hr.top - rr.top, pinEnd = heroTop + hero.offsetHeight - vh;
+    const toRoot = (f) => [f[0] * vw - rr.left, pinEnd + f[1] * vh];
+    const line = vh * 0.42;
+    const anchors = [{ p: toRoot(LOOP[LOOP.length - 1]), S: rootTop + pinEnd }];
+    ['ed-a1', 'ed-a2', 'ed-a3', 'ed-a4'].forEach((id) => {
+      const e = document.getElementById(id);
+      if (!e) return;
+      const r = e.getBoundingClientRect();
+      anchors.push({ p: [Math.min(r.right - rr.left - 170, W - 170), r.top - rr.top + r.height / 2], S: rootTop + (r.top - rr.top) - line });
+    });
+    const P = [toRoot(LOOP[LOOP.length - 2])], at = [];
+    anchors.forEach((a, k) => {
+      if (k > 0) {
+        const A = anchors[k - 1].p, g = a.p[1] - A[1];
+        const way = k === 1 ? [[0.55, 0.5]]
+          : k === 2 ? [[0.62, 0.18], [0.32, 0.4], [0.1, 0.3], [0.17, 0.13], [0.32, 0.27], [0.4, 0.6], [0.72, 0.84]]
+          : [[0.42, 0.33], [0.12, 0.6], [0.46, 0.88]];
+        way.forEach((w) => P.push([w[0] * W, A[1] + w[1] * g]));
+      }
+      at.push(P.length);
+      P.push(a.p);
+    });
+    // Sample from the loop's end onwards (P[0] only steers the first bend), with arc length.
+    const pts = sampleAll(P, 28, 1);
+    let L = 0;
+    pts.forEach((p, i) => { if (i) L += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]); p[2] = L; });
+    const maxS = el.scrollHeight - window.innerHeight;
+    anchors.forEach((a, k) => { a.i = (at[k] - 1) * 28; a.S = Math.min(a.S, Math.max(maxS, 0)); });
+    this.lay = { key, W, H, vw, vh, pts, anchors, all: poly(pts, 0, pts.length - 1, -1e4, -1e4, 0) };
+    return this.lay;
+  };
+
+  this.update = () => {
+    this.raf = 0;
+    const lay = this.layout();
+    const hero = document.getElementById('ed-hero'), box = document.getElementById('ed-box'), root = document.getElementById('ed-root');
+    if (!lay || !box) return;
+    const { vw, vh, pts, anchors } = lay;
+    const el = document.scrollingElement || document.documentElement;
+    const sy = el.scrollTop, hr = hero.getBoundingClientRect(), br = box.getBoundingClientRect();
+    const h = clamp(-hr.top / Math.max(1, hero.offsetHeight - vh));
+    const p = clamp(sy / Math.max(1, el.scrollHeight - window.innerHeight));
+    const lean = 10 + 18 * Math.sin(p * Math.PI * 3);
+    const heroPts = HERO.map((q) => [q[0] * vw - br.left, q[1] * vh]);
+    if (sy < anchors[0].S || h < 1) {
+      // Pinned hero: the page holds still while the rocket flies the loop (fixed to the screen, behind the text).
+      const t = clamp((h - 0.03) / 0.92), n = HERO.length - 1, i = Math.min(n - 1, Math.floor(t * n)), u = t * n - i;
+      const a = HERO[i].map((v, k) => v + (HERO[i + 1][k] - v) * u), b = HERO[i + 1];
+      const rows = Math.round(ROWS * a[2]), R = rows * 6 * 0.4;
+      const cx = a[0] * vw, cy = br.top + a[1] * vh;
+      this.setState({ rpos: 'fixed', rz: 0, rx: cx, ry: cy, rows, tilt: deg((b[0] - HERO[i][0]) * vw, (b[1] - HERO[i][1]) * vh) * smooth(t / 0.06), lean, hint: h < 0.04,
+        heroDone: poly(heroPts, 0, i, cx - br.left, cy - br.top, R), heroAll: poly(heroPts, i + 1, n, cx - br.left, cy - br.top, R), pageDone: '', pageAll: lay.all });
+      return;
+    }
+    // After the hero: the page scrolls and the rocket rides the trail (placed in the page, so it scrolls natively).
+    let k = 0;
+    while (k < anchors.length - 1 && sy >= anchors[k + 1].S) k++;
+    const A = anchors[k], B = anchors[Math.min(k + 1, anchors.length - 1)];
+    const u = B === A || B.S <= A.S ? (B === A ? 0 : 1) : clamp((sy - A.S) / (B.S - A.S));
+    const Lt = pts[A.i][2] + (pts[B.i][2] - pts[A.i][2]) * u;
+    let j = Math.min(A.i, pts.length - 2);
+    while (j < pts.length - 2 && pts[j + 1][2] < Lt) j++;
+    const q0 = pts[j], q1 = pts[j + 1], f = q1[2] > q0[2] ? (Lt - q0[2]) / (q1[2] - q0[2]) : 0;
+    const x = q0[0] + (q1[0] - q0[0]) * f, y = q0[1] + (q1[1] - q0[1]) * f;
+    const rows = Math.round(ROWS * SMALL), R = rows * 6 * 0.42;
+    this.setState({ rpos: 'absolute', rz: 3, rx: x, ry: y, rows, tilt: deg(q1[0] - q0[0], q1[1] - q0[1]), lean, hint: false,
+      heroDone: poly(heroPts, 0, heroPts.length - 1, -1e4, -1e4, 0), heroAll: '', pageDone: poly(pts, 0, j, x, y, R), pageAll: poly(pts, j + 1, pts.length - 1, x, y, R) });
+  };
+  this.onScroll = () => { if (!this.raf) this.raf = requestAnimationFrame(this.update); };
+  this.onResize = () => { this.lay = null; this.onScroll(); };
+  window.addEventListener('scroll', this.onScroll, { passive: true });
+  window.addEventListener('resize', this.onResize);
+  this.update();
+  // Web fonts change the layout after first paint; re-measure once they settle.
+  this.relayout = setTimeout(this.onResize, 1200);
+  this.tick = setInterval(() => { if (this.running) { this.secs = this.secs > 0 ? this.secs - 1 : 1500; this.forceUpdate(); } }, 1000);
+}
+componentWillUnmount() {
+  window.removeEventListener('scroll', this.onScroll);
+  window.removeEventListener('resize', this.onResize);
+  cancelAnimationFrame(this.raf);
+  clearTimeout(this.relayout);
+  clearInterval(this.tick);
+}
+renderVals() {
+  const s = this.state || {};
+  const secs = this.secs ?? 18 * 60 + 54;
+  const lay = this.lay;
+  return {
+    rpos: s.rpos ?? 'fixed',
+    rz: s.rz ?? 0,
+    rx: Math.round(s.rx ?? 970),
+    ry: Math.round(s.ry ?? 520),
+    rows: s.rows ?? 96,
+    tilt: (s.tilt ?? 0).toFixed(1),
+    lean: (s.lean ?? 10).toFixed(1),
+    hintOpacity: s.hint === false ? 0 : 1,
+    heroDone: s.heroDone ?? '',
+    heroAll: s.heroAll ?? '',
+    pageDone: s.pageDone ?? '',
+    pageAll: s.pageAll ?? '',
+    focusTime: String(Math.floor(secs / 60)).padStart(2, '0') + ':' + String(secs % 60).padStart(2, '0'),
+    focusLabel: this.running === false ? 'Resume' : 'Pause',
+    toggleFocus: () => { this.running = !this.running; this.forceUpdate(); }
+  };
+}
+}
+
+return Component; })();
+
+const $ = (id) => document.getElementById(id);
+const rocket = new Rocket({ ease: '1', size: '6', rows: 96, tilt: 0, lean: 10, color: '#CFC8FF', flameColor: '#FFB547' });
+const page = new Page({});
+function paintRocket() {
+  const r = rocket.renderVals();
+  $('rk-body').textContent = r.body;
+  $('rk-flame').textContent = r.flame;
+}
+function paintPage() {
+  const v = page.renderVals(), el = $('rocket');
+  el.style.position = v.rpos;
+  el.style.zIndex = v.rz;
+  el.style.transform = 'translate(' + v.rx + 'px, ' + v.ry + 'px) translate(-50%, -50%)';
+  $('page-all').setAttribute('d', v.pageAll);
+  $('page-done').setAttribute('d', v.pageDone);
+  $('hero-all').setAttribute('d', v.heroAll);
+  $('hero-done').setAttribute('d', v.heroDone);
+  $('hint').style.opacity = v.hintOpacity;
+  $('focus-time').textContent = v.focusTime;
+  $('focus-btn').textContent = v.focusLabel;
+  rocket.props = Object.assign({}, rocket.props, { tilt: v.tilt, lean: v.lean, rows: v.rows });
+  paintRocket();
+}
+const dirty = new Set();
+let frame = 0;
+function queue(c) {
+  dirty.add(c);
+  if (!frame) frame = requestAnimationFrame(() => { frame = 0; const p = dirty.has(page); dirty.clear(); if (p) paintPage(); else paintRocket(); });
+}
+$('focus-btn').addEventListener('click', () => page.renderVals().toggleFocus());
+paintPage();
+page.componentDidMount();
+rocket.componentDidMount();
+</script>
+</body>
+</html>

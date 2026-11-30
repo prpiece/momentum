@@ -256,7 +256,7 @@ export function AboutSection() {
   const version = useAppVersion() ?? "dev";
   return (
     <div className="flex items-center gap-4">
-      <Rocket rows={20} px={4} className="shrink-0" />
+      <Rocket rows={44} px={3} className="-my-4 shrink-0" />
       <div>
         <div className="t-serif text-[length:var(--fs-title)] leading-[var(--lh-title)]">Momentum</div>
         <div className="tabular-nums text-xs text-muted">Version {version}</div>
