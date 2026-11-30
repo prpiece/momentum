@@ -437,3 +437,7 @@ verify_jwt = false
 # Removes the Storage files of purged accounts (account deletion). Called by pg_cron with a secret, no JWT.
 [functions.storage-purge]
 verify_jwt = false
+
+# The hosted MCP server (D372): agents call it with its own OAuth tokens, and discovery, registration and the approval page are public, so no Supabase JWT.
+[functions.mcp]
+verify_jwt = false
