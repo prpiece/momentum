@@ -43,7 +43,7 @@ export function GettingStartedCard() {
   return (
     <section aria-label="Getting started" className="mb-3 rounded-card border border-border bg-surface p-4">
       <div className="mb-1 flex items-center gap-2">
-        <h2 className="text-[length:var(--fs-lg)] font-semibold">Getting started</h2>
+        <h2 className="t-heading">Getting started</h2>
         <span className="text-[length:var(--fs-sm)] tabular-nums text-muted">
           {doneCount} of {items.core.length}
         </span>

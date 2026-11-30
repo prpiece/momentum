@@ -43,7 +43,7 @@ export function ListDialog({ list, onClose, folderId = null }: { list?: TaskList
           void save();
         }}
       >
-        <h2 className="text-lg font-semibold">{list ? "Edit list" : "New list"}</h2>
+        <h2 className="t-heading">{list ? "Edit list" : "New list"}</h2>
         <label className="block">
           <span className="mb-1.5 block t-label text-muted">Name</span>
           <div className="input-wrap h-[var(--control-lg)]">

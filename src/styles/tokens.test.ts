@@ -98,7 +98,7 @@ describe("text selection", () => {
   });
 });
 
-it("indigo, the default, matches :root and the dark block", () => {
+it("marigold, the default, matches :root and the dark block", () => {
   expect(light.accent).toBe(ACCENTS[0].light);
   expect(dark.accent).toBe(ACCENTS[0].dark);
 });

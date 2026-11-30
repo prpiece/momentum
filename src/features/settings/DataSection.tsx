@@ -1,6 +1,6 @@
 import { CalendarPlus, Download, FileJson, FileSpreadsheet, ListPlus, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Logo } from "../../components/Logo";
+import { Rocket } from "../../components/Rocket";
 import { isTauri } from "../../db/client";
 import { autoBackupSettings, backupNow, chooseBackupFolder, exportBackup, hasBackupPassphrase, importIcs, listCloudBackups, parseBackupText, pickFile, readBackup, readCloudBackup, restoreBackup, restorePassphrase, saveAutoBackupSettings, setBackupPassphrase, useDefaultBackupFolder } from "../../db/backup";
 import { ACCENT_PRESETS } from "../../domain/color";
@@ -256,9 +256,9 @@ export function AboutSection() {
   const version = useAppVersion() ?? "dev";
   return (
     <div className="flex items-center gap-4">
-      <Logo size={48} />
+      <Rocket rows={20} px={4} className="shrink-0" />
       <div>
-        <div className="text-base font-semibold">Momentum</div>
+        <div className="t-serif text-[length:var(--fs-title)] leading-[var(--lh-title)]">Momentum</div>
         <div className="tabular-nums text-xs text-muted">Version {version}</div>
         <div className="mt-1 text-xs text-fg-2">A local-first planner for tasks, calendar, habits and focus. It works offline, and your data stays on this device unless you sign in to use sync and the other online features. MIT licensed.</div>
         <ul className="mt-2 list-disc space-y-0.5 pl-4 text-xs text-fg-2" aria-label="Our privacy promise">

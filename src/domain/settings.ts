@@ -45,7 +45,7 @@ import {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
-  accent: "indigo",
+  accent: "marigold",
   density: "comfortable",
   motion: "system",
   scale: 1,

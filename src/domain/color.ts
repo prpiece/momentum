@@ -13,9 +13,10 @@ export const ACCENT_PRESETS = [
 /**
  * The theme accent (D198): a preset id that tokens.css styles per theme through html[data-accent].
  * light/dark repeat each preset's --accent there (tokens.test.ts keeps them equal) for swatches,
- * the app icon and quadrant colours. The first nine follow ACCENT_PRESETS' order, which v0.9 stored as hexes.
+ * the app icon and quadrant colours. Marigold, the Night editorial yellow, is the default (D382).
  */
 export const ACCENTS = [
+  { id: "marigold", name: "Marigold", light: "#e5a800", dark: "#ffe066" },
   { id: "indigo", name: "Indigo", light: "#5151cc", dark: "#9c9cf2" },
   { id: "ocean", name: "Ocean", light: "#2563d9", dark: "#7aa8f7" },
   { id: "teal", name: "Teal", light: "#0b7a75", dark: "#4fc4bc" },
@@ -35,8 +36,8 @@ export type Theme = "light" | "dark";
 export function parseAccent(v: unknown): AccentId | null {
   if (typeof v !== "string") return null;
   const s = v.toLowerCase();
-  const legacy = ACCENT_PRESETS.findIndex((p) => p.hex === s);
-  return ACCENTS.find((a) => a.id === s)?.id ?? (legacy >= 0 ? ACCENTS[legacy].id : null);
+  const legacy = ACCENT_PRESETS.find((p) => p.hex === s)?.name;
+  return ACCENTS.find((a) => a.id === s || a.name === legacy)?.id ?? null;
 }
 
 export function accentHex(id: AccentId, theme: Theme): string {

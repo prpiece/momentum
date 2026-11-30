@@ -69,7 +69,7 @@ function ImportBody() {
   return (
     <Dialog label="Import tasks" onClose={close} width="max-w-xl">
       <div className="space-y-4 p-6">
-        <h2 className="text-lg font-semibold">Import tasks</h2>
+        <h2 className="t-heading">Import tasks</h2>
         <textarea
           autoFocus
           value={text}

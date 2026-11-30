@@ -91,7 +91,7 @@ export function ShareContainerDialog({ kind, id, onClose }: { kind: api.ShareKin
     <Dialog label={`Share ${name}`} onClose={onClose} width="max-w-lg">
       <div className="space-y-5 p-6">
         <div>
-          <h2 className="truncate text-lg font-semibold">Share “{name}”</h2>
+          <h2 className="truncate t-heading">Share “{name}”</h2>
           <p className="mt-0.5 text-[length:var(--fs-sm)] text-muted">{kind === "folder" ? "Everyone you invite sees every list in this folder." : "Everyone you invite sees every task in this list."} Your reminders and tags stay yours.</p>
         </div>
 

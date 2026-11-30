@@ -55,7 +55,7 @@ export function HabitDetail({ habit, onEdit }: { habit: Habit; onEdit: () => voi
       <header className="flex items-center gap-3">
         <IconTile name={habit.icon} color={habit.color} size={48} />
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[length:var(--fs-lg)] font-semibold">{habit.name}</h2>
+          <h2 className="truncate t-heading">{habit.name}</h2>
           <p className="text-xs text-muted">
             {frequencyLabel(habit.frequency)}
             {goalLabel(habit.goal) && ` · ${goalLabel(habit.goal)}`}
@@ -116,7 +116,7 @@ function Stat({ icon, label, value, unit }: { icon?: React.ReactNode; label: str
         {icon}
         {label}
       </div>
-      <div className="mt-1 whitespace-nowrap text-[length:var(--fs-xl)] font-semibold leading-[var(--lh-xl)] tabular-nums">
+      <div className="mt-1 whitespace-nowrap t-serif text-[length:var(--fs-title)] leading-[var(--lh-title)] tabular-nums">
         {value}
         <span className="ml-1 text-[length:var(--fs-sm)] font-normal text-muted">{unit}</span>
       </div>

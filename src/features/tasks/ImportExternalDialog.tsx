@@ -31,7 +31,7 @@ export function ImportExternalDialog() {
   return (
     <Dialog label={`Import from ${SOURCE[source]}`} onClose={close} width="max-w-lg">
       <div className="space-y-4 p-6">
-        <h2 className="text-lg font-semibold">Import from {SOURCE[source]}</h2>
+        <h2 className="t-heading">Import from {SOURCE[source]}</h2>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-1 rounded-card border border-border bg-surface p-3 text-sm" aria-live="polite">
           {rows
             .filter(([, v]) => v > 0)

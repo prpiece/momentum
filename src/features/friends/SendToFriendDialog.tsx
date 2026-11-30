@@ -50,7 +50,7 @@ export function SendToFriendDialog({ taskId, onClose }: { taskId: string; onClos
     <Dialog label="Send to friend" onClose={onClose} width="max-w-md">
       <div className="space-y-4 p-6">
         <div>
-          <h2 className="text-lg font-semibold">Send to friend</h2>
+          <h2 className="t-heading">Send to friend</h2>
           <p className="mt-0.5 truncate text-[length:var(--fs-sm)] text-muted">“{title}” goes to their Requests. If they accept, it lands in their Inbox as a separate copy.</p>
         </div>
         {!account ? (

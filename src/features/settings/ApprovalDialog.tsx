@@ -33,7 +33,7 @@ export function ApprovalDialog() {
   return (
     <Dialog label="Approve a request" onClose={() => setLater((l) => [...l, ask.id])} width="max-w-sm" modal>
       <div className="p-5">
-        <h2 className="text-[length:var(--fs-lg)] font-semibold">{ask.name} asks to</h2>
+        <h2 className="t-heading">{ask.name} asks to</h2>
         <p className="mt-2 font-medium">{ask.summary}</p>
         <p className="mt-2 text-[length:var(--fs-sm)] text-muted">
           Approve to let it run this once. It has to try again within ten minutes. <span className="tabular-nums">Expires in {clock(ask.until - now)}.</span>

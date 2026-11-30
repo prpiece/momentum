@@ -28,7 +28,7 @@ export function WhatsNew() {
   return (
     <Dialog label={title} onClose={close} modal width={tour ? "max-w-2xl" : "max-w-lg"}>
       <div className="p-6">
-        <h2 className="text-lg font-bold tracking-tight">{title}</h2>
+        <h2 className="t-heading">{title}</h2>
         {tour && <p className="mb-4 text-xs text-muted">{[`${step + 1} of ${items.length}`, many && item && `v${item.version}`].filter(Boolean).join(" · ")}</p>}
 
         {tour && item ? (
