@@ -82,6 +82,26 @@ async function cachedProfile(account: string): Promise<Profile | null> {
   }
 }
 
+/** The signed-in person's name for the sidebar: display name, else @handle, else the email's local part. */
+const nameOf = (p: Profile | null, email: string | null | undefined) => p?.display_name?.trim() || (p?.handle ? `@${p.handle}` : "") || email?.split("@")[0] || null;
+
+/** Calls `onName` with the cached name at once, then the server's when it answers (offline keeps the cached one). */
+export async function accountName(account: string, onName: (name: string) => void): Promise<void> {
+  const cached = nameOf(await cachedProfile(account), null);
+  if (cached) onName(cached);
+  try {
+    const [{ data: session }, { data: p, error }] = await Promise.all([
+      supabase.auth.getSession(),
+      supabase.from("profiles").select("handle, display_name").eq("id", account).maybeSingle(),
+    ]);
+    if (!error && p) void cacheProfile(account, p as Profile);
+    const name = nameOf(error ? null : (p as Profile | null), session.session?.user.email);
+    if (name) onName(name);
+  } catch (err) {
+    console.error("Couldn't load the account name", err);
+  }
+}
+
 /** `profile` is null when it couldn't be fetched and nothing is cached: unknown, not empty. */
 export async function loadAccount(account: string): Promise<AccountInfo> {
   const [{ data: user }, { data: p, error: pErr }, { data: d }, { data: del }, me] = await Promise.all([

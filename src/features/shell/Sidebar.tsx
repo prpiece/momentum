@@ -25,13 +25,14 @@ import {
   Share2,
   Trash2,
 } from "lucide-react";
-import { type ReactNode, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { Tip } from "../../components/ui/Tip";
 import { Logo } from "../../components/Logo";
 import { Collapse } from "../../components/ui/Collapse";
 import { addDaysLocal, moveToDate, todayLocal } from "../../domain/dates";
 import { isViewId } from "../../domain/settings";
 import { vocab } from "../../domain/weekFill";
+import { accountName } from "../../lib/sync/account";
 import { useSync } from "../../lib/sync/engine";
 import { scheduleForKey } from "../../domain/recurrence";
 import type { Folder, SavedFilter, SmartListId, TaskList } from "../../domain/types";
@@ -486,8 +487,15 @@ function AccountRow({ collapsed, side }: { collapsed: boolean; side: Side }) {
   const account = useSync((s) => s.account);
   const status = useSync((s) => s.status);
   const pending = useSync((s) => s.health.pending);
-  const name = account ? account.split("@")[0] : "Not signed in";
-  const initials = (account ?? "M").replace(/[^a-z0-9]/gi, "").slice(0, 2).toUpperCase();
+  // `account` is the account id: show the person's name instead (display name, @handle or email).
+  const [known, setKnown] = useState<string | null>(null);
+  useEffect(() => {
+    setKnown(null);
+    if (account) void accountName(account, setKnown);
+  }, [account]);
+  const name = account ? (known ?? "Signed in") : "Not signed in";
+  const words = name.replace(/^@/, "").split(/[\s._-]+/).filter(Boolean);
+  const initials = (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "M").slice(0, 2)).toUpperCase();
   const line =
     status.kind === "off" ? "On this device"
     : status.kind === "offline" ? (pending ? `Offline · ${pending} ${pending === 1 ? "change" : "changes"} waiting` : "Offline")
