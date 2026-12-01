@@ -1,5 +1,6 @@
 import { ALL_DAY, AUTO_PLAN_DEFAULTS, type HourRange } from "./autoPlan";
 import { STUDY_DEFAULTS } from "./study";
+import { WEEK_FILLS } from "./weekFill";
 import { isHex, parseAccent, parseQuadrantColor } from "./color";
 import { FEATURES, type GettingStarted } from "./features";
 import { DAY_END_MAX, isLocalDate } from "./dates";
@@ -44,6 +45,7 @@ import {
 } from "./types";
 
 export const DEFAULT_SETTINGS: Settings = {
+  weekFill: null,
   theme: "system",
   accent: "blue",
   density: "comfortable",
@@ -406,6 +408,7 @@ export function parseSettings(raw: unknown): Settings {
   const r = isRecord(raw) ? raw : {};
   const d = DEFAULT_SETTINGS;
   return {
+    weekFill: oneOf(WEEK_FILLS, r.weekFill) ? r.weekFill : null,
     theme: oneOf(THEMES, r.theme) ? r.theme : d.theme,
     // Only the presets: each has a matching app icon (D55). Custom colors from before fall back.
     accent: parseAccent(r.accent) ?? d.accent,
@@ -465,7 +468,7 @@ export function parseSettings(raw: unknown): Settings {
 export const USER_SETTING_KEYS = [
   "theme", "accent", "taskOpen", "defaultView", "weekStart", "timeFormat", "dateFormat", "contrast", "smartParse", "showCompleted", "viewOptions",
   "savedFilters", "calendar", "matrix", "matrixColors", "pomodoro", "streakReminder", "sounds", "onboarded", "gettingStarted",
-  "dayEndHour", "manualOrder", "templates", "taskDefaults", "autoPlan", "learn", "study",
+  "dayEndHour", "manualOrder", "templates", "taskDefaults", "autoPlan", "learn", "study", "weekFill",
 ] as const satisfies readonly (keyof Settings)[];
 
 /** Settings that stay on this device: hardware, window and OS integration, and the local background image. */

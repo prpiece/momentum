@@ -44,8 +44,13 @@ export const MODULE_NAV: NavDef<Exclude<ModuleView, "settings" | "home">>[] = [
   { id: "activity", label: "Activity", icon: History },
 ];
 
-/** Rarely opened destinations the sidebar folds under "More" (they stay in the palette and on Home). */
-export const SIDEBAR_MORE: readonly ViewId[] = ["someday", "waiting", "progress", "review", "logbook", "trash", "activity"];
+const byId = (id: ViewId) => [HOME_NAV, ...SMART_LIST_NAV, ...MODULE_NAV].find((n) => n.id === id)!;
+
+/** The sidebar's first group (D385): the loop, always visible. */
+export const MAIN_NAV = (["today", "inbox", "upcoming", "calendar"] as const).map(byId);
+
+/** The sidebar's More section (D385): habits and the social views first, then the rest one level back. Settings is the account row. */
+export const MORE_NAV = (["habits", "focus", "progress", "friends", "home", "someday", "waiting", "review", "logbook", "activity", "trash"] as const).map(byId);
 
 export const SETTINGS_NAV: NavDef<"settings"> = { id: "settings", label: "Settings", icon: Settings };
 

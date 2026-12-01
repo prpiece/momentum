@@ -1,12 +1,12 @@
 import { type ReactNode, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
-/** The element in the app toolbar (App's Header) that a view's own controls render into (D198). */
-export const TOOLBAR_SLOT_ID = "toolbar-slot";
-
-/** Renders a view's controls on the right of the toolbar, beside the breadcrumb, as in the mocks. */
+/**
+ * Renders a view's controls at the right of its PageHead (D385). The last `[data-toolbar-slot]` in the page wins:
+ * the PageHead's, or the title bar's for a view without one.
+ */
 export function ToolbarActions({ children }: { children: ReactNode }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  useLayoutEffect(() => setSlot(document.getElementById(TOOLBAR_SLOT_ID)), []);
+  useLayoutEffect(() => { const all = document.querySelectorAll<HTMLElement>("[data-toolbar-slot]"); setSlot(all[all.length - 1] ?? null); }, []);
   return slot ? createPortal(children, slot) : null;
 }

@@ -5,6 +5,7 @@ import {
   ArrowUp,
   ChevronRight,
   FolderPlus,
+  LayoutGrid,
   ListPlus,
   ListFilter,
   type LucideIcon,
@@ -18,6 +19,7 @@ import {
   PinOff,
   Plus,
   Search,
+  SlidersHorizontal,
   Archive,
   ArchiveRestore,
   Share2,
@@ -27,26 +29,28 @@ import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { Tip } from "../../components/ui/Tip";
 import { Logo } from "../../components/Logo";
 import { Collapse } from "../../components/ui/Collapse";
-import { ListGlyph } from "../../components/ui/AppIcon";
 import { addDaysLocal, moveToDate, todayLocal } from "../../domain/dates";
 import { isViewId } from "../../domain/settings";
+import { vocab } from "../../domain/weekFill";
+import { useSync } from "../../lib/sync/engine";
 import { scheduleForKey } from "../../domain/recurrence";
-import type { Folder, SavedFilter, SmartListId, TaskList, ViewId } from "../../domain/types";
+import type { Folder, SavedFilter, SmartListId, TaskList } from "../../domain/types";
 import { canAddChild, canNest, childFolders } from "../../domain/folders";
 import { justDragged, onDrop, type DragData, type DropData } from "../../lib/dnd";
 import { withStructureUndo, withUndo } from "../../stores/undo";
 import { addFolder, moveFolder, moveTasks, removeFolder, removeList, updateFolder, updateList, updateTask, useData } from "../../stores/data";
-import { useSettings } from "../../stores/settings";
+import { openSettingsPage, useSettings } from "../../stores/settings";
 import { confirm, go, openContextMenu, openMenuAt, setPalette, useUi, type MenuEntry } from "../../stores/ui";
 import { FocusBadge } from "../focus/FocusView";
 import { editTask } from "../tasks/actions";
+import { focusQuickAdd } from "../tasks/QuickAdd";
 import { ListDialog, ListDialogButton } from "../tasks/ListDialog";
 import { useCounts } from "../tasks/selectors";
 import { RequestBadge } from "../friends/RequestBadge";
 import { confirmShareMove } from "../friends/moveGuard";
 import { openShare } from "../friends/friendsUi";
 import { SharedMark } from "../friends/SharedMark";
-import { HOME_NAV, MODULE_NAV, SETTINGS_NAV, SIDEBAR_MORE, SIDEBAR_SMART_NAV } from "./nav";
+import { MAIN_NAV, MORE_NAV } from "./nav";
 import { dropListOn, listSiblings, moveListToFolder, stepFolder, stepList } from "./sidebarMoves";
 
 type Side = "left" | "right";
@@ -169,22 +173,19 @@ function NavItem(props: {
 }
 
 const icon = (I: LucideIcon) => <I size={16} strokeWidth={1.75} />;
-const listIcon = (l: TaskList) => <ListGlyph icon={l.icon} color={l.color} size={16} />;
+/** Lists and courses show their colour as a small dot only (D385). */
+const listIcon = (l: TaskList) => <span aria-hidden className="size-2 rounded-[3px]" style={{ background: l.color ?? "var(--control-border)" }} />;
 
 function SectionHeader({ label, open, onToggle, actions, tour }: { label: string; open: boolean; onToggle: () => void; actions?: ReactNode; tour?: string }) {
   return (
-    <div data-tour={tour} className="group/sec mt-3 flex h-7 items-center pl-2 pr-1">
-      <button type="button" onClick={onToggle} aria-expanded={open} className="t-label flex flex-1 items-center gap-1 text-muted hover:text-fg">
-        <ChevronRight size={12} className={`transition-transform duration-[var(--dur)] ${open ? "rotate-90" : ""}`} />
+    <div data-tour={tour} className="group/sec flex items-center pb-1.5 pl-2.5 pr-1 pt-[18px]">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="t-label flex flex-1 items-center gap-1 text-left hover:text-fg">
         {label}
+        <ChevronRight size={11} className={`opacity-0 transition-transform duration-[var(--dur)] group-hover/sec:opacity-100 ${open ? "rotate-90" : ""}`} />
       </button>
       <div className="flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/sec:opacity-100">{actions}</div>
     </div>
   );
-}
-
-function SectionLabel({ children }: { children: ReactNode }) {
-  return <div className="t-label mt-3 h-7 px-2 leading-7 text-muted">{children}</div>;
 }
 
 function InlineName({ initial, onDone }: { initial: string; onDone: (v: string | null) => void }) {
@@ -225,9 +226,9 @@ export function Sidebar() {
   const [editingFilter, setEditingFilter] = useState<{ id: string; field: "name" | "query" } | null>(null);
 
   const view = useUi((s) => s.view);
-  const shown = (n: { id: string }) => !SIDEBAR_MORE.includes(n.id as ViewId);
-  const moreItems = [...SIDEBAR_SMART_NAV, ...MODULE_NAV].filter((n) => !shown(n));
-  const moreOpen = openSec.more || moreItems.some((n) => n.id === view);
+  const words = vocab(useSettings((s) => s.settings.weekFill));
+  const moreItems = MORE_NAV;
+  const moreOpen = openSec.more || moreItems.some((n) => n.id === view) || view.startsWith("filter:");
 
   const Toggle = side === "left" ? (collapsed ? PanelLeftOpen : PanelLeftClose) : collapsed ? PanelRightOpen : PanelRightClose;
   const userLists = Object.values(lists)
@@ -358,81 +359,61 @@ export function Sidebar() {
   };
 
   return (
-    <aside aria-label="Sidebar" className={`shell-bg flex shrink-0 flex-col gap-3 px-2 py-3 transition-[width] duration-[var(--dur)] ease-[var(--ease-out)] ${collapsed ? "w-14" : "w-[var(--sidebar)]"}`}>
-      {/* The header is the logo, the wordmark and the collapse toggle; a hairline separates the lists (D202, D210). */}
-      <div className="flex flex-col gap-1">
-        <div data-tauri-drag-region className={`flex select-none items-center ${collapsed ? "flex-col gap-2" : "h-11 justify-between pl-2"}`}>
-          <div className="pointer-events-none flex items-center gap-2.5">
-            <Logo size={30} />
-            {!collapsed && <span className="t-stat text-[1.375rem] leading-none">Momentum</span>}
-          </div>
+    <aside aria-label="Sidebar" className={`shell-bg flex shrink-0 flex-col pb-3 pt-4 transition-[width] duration-[var(--dur)] ease-[var(--ease-out)] ${collapsed ? "w-14 px-2" : "w-[var(--sidebar)] px-3"}`}>
+      {/* The mark, the wordmark and New task; the collapse toggle shows on hover ([ also toggles it). */}
+      <div data-tauri-drag-region className={`group/head flex select-none items-center ${collapsed ? "flex-col gap-2 pb-3" : "justify-between pb-3.5 pl-1.5 pr-0.5"}`}>
+        <div className="pointer-events-none flex items-center gap-2.5">
+          <Logo size={24} />
+          {!collapsed && <span className="text-[0.9375rem] font-[650] tracking-[-0.01em] text-fg">Momentum</span>}
+        </div>
+        <div className={`flex items-center ${collapsed ? "flex-col" : ""}`}>
           {!narrow && (
             <Tip label={`${collapsed ? "Expand" : "Collapse"} sidebar (${keyLabel("[")})`} side={side === "left" ? "right" : "left"}>
-              <button type="button" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => update({ sidebarCollapsed: !collapsed })} className="btn btn-ghost icon-btn size-8 text-muted">
-                <Toggle size={16} strokeWidth={1.75} />
+              <button type="button" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => update({ sidebarCollapsed: !collapsed })} className={`${iconBtn} size-7 ${collapsed ? "" : "opacity-0 focus:opacity-100 group-hover/head:opacity-100"}`}>
+                <Toggle size={15} strokeWidth={1.75} />
               </button>
             </Tip>
           )}
+          <Tip label={`New task (${keyLabel("N")})`} side={side === "left" ? "right" : "left"}>
+            <button type="button" aria-label="New task" onClick={focusQuickAdd} className={`${iconBtn} size-7`}>
+              <Plus size={16} strokeWidth={1.75} />
+            </button>
+          </Tip>
         </div>
-        <ul data-tour="search">
-          <NavItem id="search" label="Search" icon={icon(Search)} collapsed={collapsed} side={side} onClick={() => setPalette(true)} hint={keyLabel("Ctrl K")} />
-        </ul>
+      </div>
+      <div data-tour="search" className="mb-3.5">
+        {collapsed ? (
+          <ul>
+            <NavItem id="search" label="Search" icon={icon(Search)} collapsed side={side} onClick={() => setPalette(true)} />
+          </ul>
+        ) : (
+          <button type="button" onClick={() => setPalette(true)} className="flex h-8 w-full items-center gap-2 rounded-[9px] border border-border bg-surface px-2.5 text-[0.84375rem] text-fg-2 hover:border-border-strong">
+            <Search size={15} strokeWidth={1.75} className="text-muted" />
+            <span className="flex-1 text-left">Search</span>
+            <span className="kbd">{keyLabel("Ctrl K")}</span>
+          </button>
+        )}
       </div>
 
-      <nav aria-label="Views and lists" className="-mx-2 min-h-0 flex-1 overflow-y-auto overflow-x-hidden border-y border-border px-2 py-2">
-        <ul data-tour="nav" className="space-y-px">
-          <NavItem id={HOME_NAV.id} label={HOME_NAV.label} icon={icon(HOME_NAV.icon)} collapsed={collapsed} side={side} />
-          {SIDEBAR_SMART_NAV.filter(shown).map((n) => (
-            <NavItem key={n.id} id={n.id} label={n.label} icon={icon(n.icon)} collapsed={collapsed} side={side} count={counts.smart[n.id] || undefined} drop={smartDrop[n.id]} />
+      <nav aria-label="Views and lists" className="-mx-3 flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-3">
+        <ul data-tour="nav" className="space-y-0.5">
+          {MAIN_NAV.map((n) => (
+            <NavItem key={n.id} id={n.id} label={n.label} icon={icon(n.icon)} collapsed={collapsed} side={side} count={n.id === "calendar" ? undefined : counts.smart[n.id as SmartListId] || undefined} drop={smartDrop[n.id]} />
           ))}
-        </ul>
-        {!collapsed && <SectionLabel>Tools</SectionLabel>}
-        <ul className={`space-y-px ${collapsed ? "mt-px" : ""}`}>
-          {MODULE_NAV.filter(shown).map((n) => (
-            <NavItem key={n.id} id={n.id} label={n.label} icon={icon(n.icon)} collapsed={collapsed} side={side} badge={n.id === "focus" ? <FocusBadge /> : n.id === "friends" ? <RequestBadge /> : undefined} />
-          ))}
-        </ul>
-        {/* Rarely used views fold away; the one you're in keeps the group open. */}
-        <ul className="mt-px space-y-px">
-          {collapsed ? (
-            moreItems.map((n) => <NavItem key={n.id} id={n.id} label={n.label} icon={icon(n.icon)} collapsed side={side} />)
-          ) : (
-            <li>
-              <button type="button" onClick={() => setOpenSec({ ...openSec, more: !openSec.more })} aria-expanded={moreOpen} className="flex h-8 w-full items-center gap-2 px-2 text-[length:var(--fs-sm)] text-muted hover:text-fg">
-                <ChevronRight size={12} className={`transition-transform duration-[var(--dur)] ${moreOpen ? "rotate-90" : ""}`} /> More
-              </button>
-              <Collapse open={moreOpen}>
-                <ul className="space-y-px">
-                  {moreItems.map((n) => (
-                    <NavItem key={n.id} id={n.id} label={n.label} icon={icon(n.icon)} collapsed={false} side={side} count={counts.smart[n.id as SmartListId] || undefined} />
-                  ))}
-                </ul>
-              </Collapse>
-            </li>
-          )}
         </ul>
 
-        {/* The rail shows each list as its coloured glyph (tooltip, click, and drop target), folders flattened (UI-14). */}
+        {/* The rail shows each list as its dot (tooltip, click, and drop target), folders flattened (UI-14). */}
         {collapsed && activeLists.length > 0 && (
-          <ul className="mt-2 space-y-px border-t border-border pt-2" aria-label="Lists">
+          <ul className="mt-3 space-y-0.5 border-t border-border pt-3" aria-label={words.lists}>
             {activeLists.map((l) => listItem(l))}
           </ul>
         )}
 
         {!collapsed && (
           <>
-            {savedFilters.length > 0 && (
-              <>
-                <SectionHeader label="Filters" open={openSec.filters} onToggle={() => setOpenSec({ ...openSec, filters: !openSec.filters })} />
-                <Collapse open={openSec.filters}>
-                  <ul className="space-y-px">{savedFilters.map(filterItem)}</ul>
-                </Collapse>
-              </>
-            )}
-
             <SectionHeader
               tour="lists"
-              label="Lists"
+              label={words.lists}
               open={openSec.lists}
               onToggle={() => setOpenSec({ ...openSec, lists: !openSec.lists })}
               actions={
@@ -441,40 +422,102 @@ export function Sidebar() {
                     <FolderPlus size={14} />
                   </button>
                   <ListDialogButton className="size-6">
-                    <Plus size={15} />
+                    <Plus size={14} />
                   </ListDialogButton>
                 </>
               }
             />
             <Collapse open={openSec.lists}>
-              <ul className="space-y-px">
+              <ul className="space-y-0.5">
                 {newFolderInput(null)}
                 {topFolders.map(folderBlock)}
                 <TopLevelDrop />
                 {activeLists.filter((l) => !l.folderId || !folders[l.folderId]).map((l) => listItem(l))}
-                {!activeLists.length && !topFolders.length && <li className="px-3 py-1 text-xs text-muted">No lists yet. Use + to create one.</li>}
+                {!activeLists.length && !topFolders.length && <li className="px-2.5 py-1 text-xs text-muted">Nothing here yet. Use + to add one.</li>}
                 {archived.length > 0 && (
                   <li>
-                    <button type="button" onClick={() => setOpenSec({ ...openSec, archived: !openSec.archived })} className="flex h-8 w-full items-center gap-2 px-2 text-xs text-muted hover:text-fg">
+                    <button type="button" onClick={() => setOpenSec({ ...openSec, archived: !openSec.archived })} className="flex h-8 w-full items-center gap-2 px-2.5 text-xs text-muted hover:text-fg">
                       <ChevronRight size={12} className={`transition-transform duration-[var(--dur)] ${openSec.archived ? "rotate-90" : ""}`} /> Archived · {archived.length}
                     </button>
                     <Collapse open={openSec.archived}>
-                      <ul className="space-y-px opacity-70">{archived.map((l) => listItem(l, true))}</ul>
+                      <ul className="space-y-0.5 opacity-70">{archived.map((l) => listItem(l, true))}</ul>
                     </Collapse>
                   </li>
                 )}
               </ul>
             </Collapse>
-
           </>
         )}
+
+        <div className="min-h-4 flex-1" />
+
+        {/* More (D385): habits and the social views first, then everything else that is one level back. The view you're in keeps it open. */}
+        <ul className="space-y-0.5">
+          {collapsed ? (
+            moreItems.map((n) => <NavItem key={n.id} id={n.id} label={n.label} icon={icon(n.icon)} collapsed side={side} />)
+          ) : (
+            <li>
+              <button type="button" onClick={() => setOpenSec({ ...openSec, more: !openSec.more })} aria-expanded={moreOpen} className="nav-item w-full">
+                <span className="ni-icon">{icon(LayoutGrid)}</span>
+                <span className="ni-label">More</span>
+                <ChevronRight size={14} className={`text-muted transition-transform duration-[var(--dur)] ${moreOpen ? "rotate-90" : ""}`} />
+              </button>
+              <Collapse open={moreOpen}>
+                <ul className="space-y-0.5 pt-0.5">
+                  {moreItems.map((n) => (
+                    <NavItem key={n.id} id={n.id} label={n.label} icon={icon(n.icon)} collapsed={false} side={side} count={counts.smart[n.id as SmartListId] || undefined} badge={n.id === "focus" ? <FocusBadge /> : n.id === "friends" ? <RequestBadge /> : undefined} />
+                  ))}
+                  {savedFilters.map(filterItem)}
+                </ul>
+              </Collapse>
+            </li>
+          )}
+        </ul>
       </nav>
 
-      <ul data-tour="settings" className="space-y-px">
-        <NavItem id={SETTINGS_NAV.id} label={SETTINGS_NAV.label} icon={icon(SETTINGS_NAV.icon)} collapsed={collapsed} side={side} />
-      </ul>
+      <AccountRow collapsed={collapsed} side={side} />
       {editList && <ListDialog list={editList} onClose={() => setEditList(null)} />}
     </aside>
+  );
+}
+
+/** The account and sync row at the bottom (D385): who is signed in, whether it synced, and Settings. */
+function AccountRow({ collapsed, side }: { collapsed: boolean; side: Side }) {
+  const account = useSync((s) => s.account);
+  const status = useSync((s) => s.status);
+  const pending = useSync((s) => s.health.pending);
+  const name = account ? account.split("@")[0] : "Not signed in";
+  const initials = (account ?? "M").replace(/[^a-z0-9]/gi, "").slice(0, 2).toUpperCase();
+  const line =
+    status.kind === "off" ? "On this device"
+    : status.kind === "offline" ? (pending ? `Offline · ${pending} ${pending === 1 ? "change" : "changes"} waiting` : "Offline")
+    : status.kind === "syncing" ? "Syncing…"
+    : status.kind === "error" || status.kind === "updateRequired" ? "Not synced"
+    : "Synced";
+  const dot = status.kind === "idle" || status.kind === "syncing" ? "bg-[var(--l-green)]" : status.kind === "error" || status.kind === "updateRequired" ? "bg-danger" : "bg-[var(--control-border)]";
+  const openAccount = () => (openSettingsPage("settings-account"), go("settings"));
+  const settingsBtn = (
+    <Tip label={`Settings (${keyLabel("Ctrl ,")})`} side={side === "left" ? "right" : "left"}>
+      <button type="button" data-tour="settings" aria-label="Settings" onClick={() => go("settings")} aria-current={useUi.getState().view === "settings" ? "page" : undefined} className={`${iconBtn} size-7`}>
+        <SlidersHorizontal size={16} strokeWidth={1.75} />
+      </button>
+    </Tip>
+  );
+  if (collapsed) return <div className="mt-2 flex flex-col items-center gap-1 border-t border-border pt-2.5">{settingsBtn}</div>;
+  return (
+    <div className="mt-2 flex items-center gap-2.5 border-t border-border px-2 pt-2.5">
+      <button type="button" onClick={openAccount} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-control text-left">
+        <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-fg text-[0.71875rem] font-semibold text-surface">{initials}</span>
+        <span className="flex min-w-0 flex-col leading-tight">
+          <span className="truncate text-[0.84375rem] font-[550] text-fg">{name}</span>
+          <span className="flex items-center gap-1 text-[0.71875rem] text-muted">
+            <span className={`size-1.5 shrink-0 rounded-full ${dot}`} />
+            <span className="truncate">{line}</span>
+          </span>
+        </span>
+      </button>
+      {settingsBtn}
+    </div>
   );
 }
 

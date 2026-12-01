@@ -1,14 +1,12 @@
 import { useEffect } from "react";
-import { ChevronRight } from "lucide-react";
 import { ContextMenu } from "./components/ui/ContextMenu";
 import { EmptyState } from "./components/ui/EmptyState";
 import { Toaster } from "./components/ui/Toaster";
 import { TipProvider } from "./components/ui/Tip";
-import { TOOLBAR_SLOT_ID } from "./components/ui/Toolbar";
 import { UpdatePrompt } from "./features/shell/UpdatePrompt";
 import { WhatsNew } from "./features/shell/WhatsNew";
 import { onWriteError } from "./db/client";
-import type { Folder, ViewId } from "./domain/types";
+import type { ViewId } from "./domain/types";
 import { CalendarView } from "./features/calendar/CalendarView";
 import { EventDialog } from "./features/calendar/EventDialog";
 import { FocusView } from "./features/focus/FocusView";
@@ -71,31 +69,15 @@ function View({ view, spec }: { view: ViewId; spec: TaskViewSpec | null }) {
   );
 }
 
-/** Where a view sits, for the toolbar's breadcrumb: a list's folder, or the kind of view. */
-function crumbParent(view: ViewId, spec: TaskViewSpec | null, folders: Record<string, Folder>): string | null {
-  if (spec?.list && spec.list.id !== "inbox") return (spec.list.folderId && folders[spec.list.folderId]?.name) || "Lists";
-  if (view.startsWith("tag:")) return "Tags";
-  if (view.startsWith("filter:")) return "Filters";
-  return null;
-}
-
-function Header({ view, spec, controls }: { view: ViewId; spec: TaskViewSpec | null; controls: "always" | "phone" }) {
-  const folders = useData((s) => s.folders);
-  const parent = crumbParent(view, spec, folders);
+/**
+ * The title bar (D385): no visible toolbar. A thin strip over the top of the content panel moves the window
+ * (double-click maximizes), with the window controls at its right. A view's controls sit in its PageHead; this
+ * strip's slot only catches them for a view that has none.
+ */
+function Header({ controls }: { controls: "always" | "phone" }) {
   return (
-    // The toolbar (D198). Also the window's title bar: drag to move, double-click to maximize (children pass clicks through).
-    <header data-tauri-drag-region className="flex h-12 shrink-0 select-none items-center gap-1.5 border-b border-border pl-6 pr-3">
-      <h1 className="pointer-events-none flex max-w-[50%] shrink-0 items-center gap-1 text-[length:var(--fs-sm)] text-muted">
-        {parent && (
-          <>
-            <span className="truncate">{parent}</span>
-            <ChevronRight size={14} aria-hidden />
-          </>
-        )}
-        <b className="truncate font-semibold text-fg">{spec?.title ?? navFor(view).label}</b>
-      </h1>
-      {/* The slot takes what the title and the window controls leave and scrolls when its content is wider (D202). */}
-      <div id={TOOLBAR_SLOT_ID} className="@container/tb flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [justify-content:safe_flex-end] [scrollbar-width:none]" />
+    <header data-tauri-drag-region className="absolute inset-x-0 top-0 z-20 flex h-6 select-none items-start justify-end gap-1.5 pr-1.5 pt-1">
+      <div data-toolbar-slot className="@container/tb flex min-w-0 items-center gap-1.5 empty:hidden" />
       {/* With the bar at the top, the controls are in the bar, except below 720px where the bar hides. */}
       {controls === "always" ? <WindowControls /> : <span className="contents min-[720px]:hidden"><WindowControls /></span>}
     </header>
@@ -118,6 +100,10 @@ export default function App() {
   const tags = useData((s) => s.tags);
   const savedFilters = useSettings((s) => s.settings.savedFilters);
   const spec = taskViewSpec(view, lists, tags, savedFilters);
+  const panelInset =
+    layout === "sidebar" ? (side === "left" ? "my-2 mr-2" : "my-2 ml-2")
+    : barStyle === "floating" ? "m-2"
+    : topBar ? "mx-2 mb-2" : "mx-2 mt-2";
 
   return (
     <TipProvider delayDuration={400} skipDelayDuration={300} disableHoverableContent>
@@ -126,8 +112,9 @@ export default function App() {
       <div className="flex h-full flex-col">
       <div className={`relative isolate flex min-h-0 flex-1 ${layout === "bar" ? "flex-col" : side === "right" ? "flex-row-reverse" : ""}`}>
         <div className="contents max-[719px]:hidden">{layout === "sidebar" ? <Sidebar /> : topBar && <NavBar position="top" style={barStyle} />}</div>
-        <main className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden shell-surface border-border max-[719px]:border-0 ${layout === "sidebar" ? (side === "left" ? "border-l" : "border-r") : barStyle === "floating" ? "" : topBar ? "border-t" : "border-b"}`}>
-          <Header view={view} spec={spec} controls={controlsInBar ? "phone" : "always"} />
+        {/* The content sits on a white panel inset 8px into the grey window, with a 16px radius (D385). */}
+        <main className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-panel border border-border shell-surface max-[719px]:m-0 max-[719px]:rounded-none max-[719px]:border-0 ${panelInset}`}>
+          <Header controls={controlsInBar ? "phone" : "always"} />
           <div className="relative flex min-h-0 flex-1 flex-col">
             {spec && !PAGE_VIEWS.includes(view) && <BackgroundLayer />}
             <div key={view} data-scroller className="anim-view relative flex min-h-0 flex-1 flex-col overflow-auto">

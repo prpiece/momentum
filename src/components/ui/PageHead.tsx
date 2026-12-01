@@ -1,17 +1,23 @@
 import type { ReactNode } from "react";
 
-/** A page's title block under the toolbar (D198): the title in the serif (.t-title, D382), a muted line under it, and anything to its right. */
+/**
+ * A page's title block (D385): the title (26px 650, slight negative tracking), a grey line under it, and the
+ * view's controls at the right, bottom-aligned. The right side is also the slot `ToolbarActions` renders into.
+ */
 export function PageHead({ title, lead, sub, children }: { title: ReactNode; lead?: ReactNode; sub?: ReactNode; children?: ReactNode }) {
   return (
     <header className="flex items-end justify-between gap-4">
-      <div className="min-w-0">
-        <h2 className="t-title flex items-center gap-2.5">
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <h1 className="t-title flex items-center gap-2.5">
           {lead}
           <span className="truncate">{title}</span>
-        </h2>
-        {sub && <p className="mt-0.5 text-[length:var(--fs-sm)] leading-[var(--lh-sm)] text-muted">{sub}</p>}
+        </h1>
+        {sub && <p className="text-[length:var(--fs-base)] leading-[var(--lh-base)] text-fg-2 tabular-nums">{sub}</p>}
       </div>
-      {children && <div className="flex shrink-0 items-center gap-3">{children}</div>}
+      <div className="flex shrink-0 items-center gap-1">
+        {children}
+        <div data-toolbar-slot className="@container/tb flex min-w-0 items-center gap-1.5" />
+      </div>
     </header>
   );
 }

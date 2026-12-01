@@ -1,4 +1,5 @@
 import type { AllDay, AutoPlanSettings } from "./autoPlan";
+import type { WeekFill } from "./weekFill";
 import type { Study, StudyPrefs } from "./study";
 import type { AccentId, QuadrantColor } from "./color";
 import type { GettingStarted } from "./features";
@@ -315,6 +316,8 @@ export type Cycles = { kind: "infinite" } | { kind: "finite"; count: number };
 export type QuadrantColors = [QuadrantColor | null, QuadrantColor | null, QuadrantColor | null, QuadrantColor | null];
 
 export type Settings = {
+  /** "What fills your week?" (D385): names, default planning hours and sample data only. null until answered. */
+  weekFill: WeekFill | null;
   theme: (typeof THEMES)[number];
   /** #rrggbb */
   /** Theme accent preset (D198); tokens.css styles it per theme. */
