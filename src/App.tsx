@@ -1,44 +1,21 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect, type ComponentType } from "react";
 import { ContextMenu } from "./components/ui/ContextMenu";
 import { EmptyState } from "./components/ui/EmptyState";
 import { Toaster } from "./components/ui/Toaster";
 import { TipProvider } from "./components/ui/Tip";
-import { UpdatePrompt } from "./features/shell/UpdatePrompt";
-import { WhatsNew } from "./features/shell/WhatsNew";
 import { onWriteError } from "./db/client";
 import type { ViewId } from "./domain/types";
-import { CalendarView } from "./features/calendar/CalendarView";
-import { EventDialog } from "./features/calendar/EventDialog";
-import { FocusView } from "./features/focus/FocusView";
-import { FriendDialogs } from "./features/friends/FriendDialogs";
-import { FriendsView } from "./features/friends/FriendsView";
 import { HomeView } from "./features/home/HomeView";
-import { HabitsView } from "./features/habits/HabitsView";
-import { ProgressView } from "./features/progress/ProgressView";
-import { SettingsView } from "./features/settings/SettingsView";
 import { CommandPalette } from "./features/shell/CommandPalette";
 import { ConfirmDialog, ScopeDialog, ShortcutSheet } from "./features/shell/Dialogs";
-import { ApprovalDialog } from "./features/settings/ApprovalDialog";
-import { ImportDialog } from "./features/tasks/ImportDialog";
-import { SnoozeDialog } from "./features/tasks/SnoozeDialog";
-import { ImportExternalDialog } from "./features/tasks/ImportExternalDialog";
 import { navFor } from "./features/shell/nav";
 import { NavBar } from "./features/shell/NavBar";
 import { PhoneBar } from "./features/shell/PhoneBar";
 import { Sidebar } from "./features/shell/Sidebar";
-import { Tour } from "./features/shell/Tour";
 import { BackgroundLayer } from "./features/shell/BackgroundLayer";
-import { TrashView } from "./features/trash/TrashView";
-import { ActivityView } from "./features/activity/ActivityView";
-import { PlanDialog } from "./features/planning/PlanDialog";
-import { ReviewView } from "./features/review/ReviewView";
-import { LogbookView } from "./features/logbook/LogbookView";
 import { WindowControls } from "./features/shell/WindowControls";
-import { TaskDrawer } from "./features/tasks/TaskDrawer";
 import { TaskView } from "./features/tasks/TaskView";
 import { TodayView } from "./features/today/TodayView";
-import { PlanStudyingSheet } from "./features/study/PlanStudying";
-import { Onboarding } from "./features/onboarding/Onboarding";
 import { OfflineBar } from "./features/shell/OfflineBar";
 import { taskViewSpec, type TaskViewSpec } from "./features/tasks/viewSpec";
 import { useApplySettings } from "./lib/applySettings";
@@ -47,6 +24,32 @@ import { useGlobalShortcuts } from "./lib/shortcuts";
 import { useData } from "./stores/data";
 import { useSettings } from "./stores/settings";
 import { toast, useUi } from "./stores/ui";
+
+/** What the first screen doesn't need loads after the first paint (D386): views when opened, dialogs right after. */
+const later = <P extends object>(load: () => Promise<ComponentType<P>>) => lazy(async () => ({ default: await load() }));
+const UpdatePrompt = later(() => import("./features/shell/UpdatePrompt").then((m) => m.UpdatePrompt));
+const WhatsNew = later(() => import("./features/shell/WhatsNew").then((m) => m.WhatsNew));
+const CalendarView = later(() => import("./features/calendar/CalendarView").then((m) => m.CalendarView));
+const EventDialog = later(() => import("./features/calendar/EventDialog").then((m) => m.EventDialog));
+const FocusView = later(() => import("./features/focus/FocusView").then((m) => m.FocusView));
+const FriendDialogs = later(() => import("./features/friends/FriendDialogs").then((m) => m.FriendDialogs));
+const FriendsView = later(() => import("./features/friends/FriendsView").then((m) => m.FriendsView));
+const HabitsView = later(() => import("./features/habits/HabitsView").then((m) => m.HabitsView));
+const ProgressView = later(() => import("./features/progress/ProgressView").then((m) => m.ProgressView));
+const SettingsView = later(() => import("./features/settings/SettingsView").then((m) => m.SettingsView));
+const ApprovalDialog = later(() => import("./features/settings/ApprovalDialog").then((m) => m.ApprovalDialog));
+const ImportDialog = later(() => import("./features/tasks/ImportDialog").then((m) => m.ImportDialog));
+const SnoozeDialog = later(() => import("./features/tasks/SnoozeDialog").then((m) => m.SnoozeDialog));
+const ImportExternalDialog = later(() => import("./features/tasks/ImportExternalDialog").then((m) => m.ImportExternalDialog));
+const Tour = later(() => import("./features/shell/Tour").then((m) => m.Tour));
+const TrashView = later(() => import("./features/trash/TrashView").then((m) => m.TrashView));
+const ActivityView = later(() => import("./features/activity/ActivityView").then((m) => m.ActivityView));
+const PlanDialog = later(() => import("./features/planning/PlanDialog").then((m) => m.PlanDialog));
+const ReviewView = later(() => import("./features/review/ReviewView").then((m) => m.ReviewView));
+const LogbookView = later(() => import("./features/logbook/LogbookView").then((m) => m.LogbookView));
+const PlanStudyingSheet = later(() => import("./features/study/PlanStudying").then((m) => m.PlanStudyingSheet));
+const Onboarding = later(() => import("./features/onboarding/Onboarding").then((m) => m.Onboarding));
+const TaskDrawer = later(() => import("./features/tasks/TaskDrawer").then((m) => m.TaskDrawer));
 
 
 /** Views that are not task lists: the background image stays off them. */
@@ -124,11 +127,11 @@ export default function App() {
           <div className="relative flex min-h-0 flex-1 flex-col">
             {spec && !PAGE_VIEWS.includes(view) && <BackgroundLayer />}
             <div key={view} data-scroller className="anim-view relative flex min-h-0 flex-1 flex-col overflow-auto">
-              <View view={view} spec={spec} />
+              <Suspense fallback={null}><View view={view} spec={spec} /></Suspense>
             </div>
           </div>
           {/* Below the toolbar, so the window controls stay reachable while a task is open. */}
-          <TaskDrawer />
+          <Suspense fallback={null}><TaskDrawer /></Suspense>
         </main>
         <div className="contents max-[719px]:hidden">{layout === "bar" && !topBar && <NavBar position="bottom" style={barStyle} />}</div>
       </div>
@@ -137,6 +140,7 @@ export default function App() {
       </div>
       </div>
       <CommandPalette />
+      <Suspense fallback={null}>
       <PlanDialog />
       <PlanStudyingSheet />
       <ShortcutSheet />
@@ -154,6 +158,7 @@ export default function App() {
       <Toaster />
       <WhatsNew />
       <UpdatePrompt />
+      </Suspense>
     </DndRoot>
     </TipProvider>
   );

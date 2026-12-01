@@ -47,6 +47,7 @@
     },
     "allow-set-close-to-tray",
     "allow-quit-app",
+    "allow-first-paint",
     "allow-agent-reply",
     "allow-agent-ready",
     "allow-agent-tokens",
