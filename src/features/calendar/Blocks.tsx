@@ -1,11 +1,12 @@
 import { useDraggable } from "@dnd-kit/core";
 import { Check, PanelRightOpen, Repeat, Trash2 } from "lucide-react";
-import { memo, useState } from "react";
+import { memo, useState, useSyncExternalStore } from "react";
 import { minutesInDay, nudgedSchedule, resizedSchedule, type CalItem, type Placed } from "../../domain/calendar";
 import { formatTime } from "../../domain/dates";
 import type { Schedule } from "../../domain/types";
 import { announce } from "../../lib/announce";
 import { justDragged, markDragged } from "../../lib/dnd";
+import { useData } from "../../stores/data";
 import { useSettings } from "../../stores/settings";
 import { go, openContextMenu, openEvent, openTask, type MenuEntry } from "../../stores/ui";
 import { toggleDone } from "../tasks/actions";
@@ -38,11 +39,34 @@ export const onItemMenu = (item: CalItem) => (e: React.MouseEvent) => {
   if (items.length) openContextMenu(e, items);
 };
 
-/** The mocks event fill: a light tint of the item colour on the surface, with a stronger border of it (D198). */
-const tint = (color: string, done: boolean, plan = false) => ({
-  background: plan ? "var(--surface)" : `color-mix(in srgb, ${color} ${done ? 6 : 14}%, var(--surface))`,
-  borderColor: `color-mix(in srgb, ${color} ${done ? 20 : 40}%, var(--surface))`,
-});
+// One shared minute clock for "happening now" (a block checks it on render; one timer for all).
+const clock = { subs: new Set<() => void>(), id: 0 };
+function subscribeMinute(fn: () => void) {
+  clock.subs.add(fn);
+  if (clock.subs.size === 1) clock.id = window.setInterval(() => clock.subs.forEach((f) => f()), 60_000);
+  return () => {
+    clock.subs.delete(fn);
+    if (!clock.subs.size) window.clearInterval(clock.id);
+  };
+}
+const minuteNow = () => Math.floor(Date.now() / 60_000);
+const useMinute = () => useSyncExternalStore(subscribeMinute, minuteNow);
+
+/**
+ * The v2 look (mock 06/07): events and other records are quiet grey, work Momentum planned is dashed in its course
+ * colour, what you dated yourself is a plain bordered card, and what is on right now has the ink border. Colour is
+ * only the 6px dot (and the dashed border of a plan block); a deadline that is an exam is the one ink fill.
+ */
+function look(item: CalItem, minute: number, exam: boolean) {
+  if (item.source === "event" || item.source === "habit" || item.source === "focus") return { box: "bg-surface-2 border-transparent", style: {}, dot: "var(--border-strong)", text: "text-fg-2" };
+  if (exam) return { box: "bg-fg border-fg", style: {}, dot: item.color, text: "text-surface" };
+  const now = !item.done && item.start && item.end && item.start.getTime() <= minute * 60_000 && minute * 60_000 < item.end.getTime();
+  if (now) return { box: "bg-surface border-fg", style: {}, dot: item.color, text: "text-fg" };
+  if (item.source === "plan") return { box: "bg-surface border-dashed", style: { borderColor: item.color }, dot: item.color, text: "text-fg" };
+  return { box: "bg-surface border-border-strong", style: {}, dot: item.color, text: "text-fg" };
+}
+
+const Dot = ({ color }: { color: string }) => <span className="size-1.5 shrink-0 self-center rounded-[2px]" style={{ background: color }} />;
 
 function useBlockDrag(item: CalItem, scope: string) {
   return useDraggable({
@@ -100,6 +124,8 @@ export const TimeBlock = memo(function TimeBlock({ placed, day }: { placed: Plac
   const timeFormat = useSettings((s) => s.settings.timeFormat);
   const { setNodeRef, attributes, listeners, isDragging } = useBlockDrag(item, day);
   const [preview, setPreview] = useState<{ top: number; bottom: number } | null>(null);
+  const minute = useMinute();
+  const l = look(item, minute, false);
   const px = pxPerMinute();
   const top = preview?.top ?? placed.top;
   const bottom = preview?.bottom ?? placed.bottom;
@@ -153,27 +179,28 @@ export const TimeBlock = memo(function TimeBlock({ placed, day }: { placed: Plac
       onContextMenu={onItemMenu(item)}
       onKeyDown={blockKeys(item, listeners?.onKeyDown)}
       aria-label={`${item.source === "plan" ? "Plan block, " : ""}${item.title}, ${label}${item.provider ? `, ${PROVIDER_NAME[item.provider]}` : ""}`}
-      className={`group absolute overflow-hidden rounded-control border px-2 py-1 text-[length:var(--fs-xs)] leading-[var(--lh-xs)] transition-opacity duration-[var(--dur)] hover:z-10 ${
+      className={`group absolute overflow-hidden rounded-control border px-[7px] py-[5px] text-[length:var(--fs-xs)] leading-[1.3] transition-opacity duration-[var(--dur)] hover:z-10 ${l.box} ${l.text} ${
         item.readOnly ? "cursor-default" : "cursor-grab"
-      } ${isDragging ? "opacity-30" : ""} ${item.done ? "opacity-60" : ""} ${item.source === "plan" ? "border-dashed" : ""} ${preview ? "z-20 ring-2 ring-accent-text" : ""}`}
+      } ${isDragging ? "opacity-30" : ""} ${item.done ? "opacity-60" : ""} ${preview ? "z-20 ring-2 ring-accent-text" : ""}`}
       style={{
         top: top * px,
         height: Math.max(height, 14),
         left: `calc(${(col / cols) * 100}% + 1px)`,
         width: `calc(${100 / cols}% - 4px)`,
-        ...tint(item.color, item.done, item.source === "plan"),
+        ...l.style,
       }}
     >
       {!item.readOnly && item.source !== "plan" && (
         <div onPointerDown={startResize("start")} className="absolute inset-x-0 top-0 h-1.5 cursor-ns-resize" aria-hidden="true" />
       )}
-      <div className="flex items-start gap-1">
+      <div className="flex items-start gap-[5px]">
         <DoneCheck item={item} />
-        <span className={`min-w-0 flex-1 truncate text-[length:var(--fs-sm)] font-medium leading-[var(--lh-sm)] ${item.done ? "line-through" : ""}`}>{item.title}</span>
+        <span className="mt-[3px]"><Dot color={l.dot} /></span>
+        <span className={`min-w-0 flex-1 overflow-hidden font-semibold ${height > 44 ? "" : "truncate"} ${item.done ? "line-through" : ""}`}>{item.title}</span>
         {item.recurring && <Repeat size={12} strokeWidth={1.75} className="mt-0.5 shrink-0 text-fg-2" />}
         <ProviderMark provider={item.provider} />
       </div>
-      {height > 30 && <div className="truncate tabular-nums text-fg-2">{preview ? "…" : label}</div>}
+      {height > 30 && <div className="truncate tabular-nums text-muted">{preview ? "…" : label}</div>}
       {!item.readOnly && item.source !== "plan" && (
         <div onPointerDown={startResize("end")} className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize" aria-hidden="true" />
       )}
@@ -185,6 +212,9 @@ export const TimeBlock = memo(function TimeBlock({ placed, day }: { placed: Plac
 export const Chip = memo(function Chip({ item, scope, showTime }: { item: CalItem; scope: string; showTime?: boolean }) {
   const timeFormat = useSettings((s) => s.settings.timeFormat);
   const { setNodeRef, attributes, listeners, isDragging } = useBlockDrag(item, scope);
+  const study = useData((s) => (item.source === "task" ? s.tasks[item.id]?.study : undefined));
+  const exam = study?.kind === "plan" && study.mode === "exam";
+  const l = look(item, useMinute(), exam);
   return (
     <div
       ref={setNodeRef}
@@ -194,18 +224,18 @@ export const Chip = memo(function Chip({ item, scope, showTime }: { item: CalIte
       onContextMenu={onItemMenu(item)}
       onKeyDown={blockKeys(item, listeners?.onKeyDown)}
       title={item.title}
-      className={`@container flex h-5 min-w-0 shrink-0 items-center gap-1.5 overflow-hidden rounded-xs border px-1.5 text-[length:var(--fs-xs)] leading-none hover:bg-surface-2 ${item.readOnly ? "" : "cursor-grab"} ${
+      className={`@container flex h-[22px] min-w-0 shrink-0 items-center gap-[5px] overflow-hidden rounded-[6px] border px-1.5 text-[length:var(--fs-xs)] leading-none ${l.box} ${l.text} ${item.readOnly ? "" : "cursor-grab"} ${
         isDragging ? "opacity-30" : ""
       } ${item.done ? "opacity-60" : ""}`}
-      style={item.allDay ? tint(item.color, item.done) : { borderColor: "transparent" }}
+      style={l.style}
     >
-      {!item.allDay && <span className="size-1.5 shrink-0 rounded-full" style={{ background: item.color }} />}
+      <Dot color={l.dot} />
       {/* A narrow chip gives its room to the title (D206). */}
       <span className="hidden @min-[6rem]:contents">
         <DoneCheck item={item} />
       </span>
       {showTime && item.start && <span className="shrink-0 tabular-nums text-muted">{formatTime(item.start, timeFormat)}</span>}
-      <span className={`min-w-0 truncate ${item.allDay ? "font-medium" : ""} ${item.done ? "line-through" : ""}`}>{item.title}</span>
+      <span className={`min-w-0 truncate font-medium ${item.done ? "line-through" : ""}`}>{item.title}</span>
       <ProviderMark provider={item.provider} />
     </div>
   );

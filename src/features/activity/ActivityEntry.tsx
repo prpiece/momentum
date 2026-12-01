@@ -46,7 +46,7 @@ export function ActivityEntry({ entry, title, listName, onOpen, onUndo }: {
         )}
       </div>
       {log && !log.undoneAt && (
-        <Button variant="secondary" onClick={onUndo}>
+        <Button variant="secondary" onClick={onUndo} className="btn-sm">
           Undo
         </Button>
       )}

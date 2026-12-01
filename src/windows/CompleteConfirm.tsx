@@ -18,7 +18,7 @@ export function CompleteConfirm({ candidates, picked, onPick, onConfirm, onCance
     <div className="flex min-h-7 flex-col gap-1 pb-1" role="group" aria-label="Confirm completing a task">
       {one ? (
         <div className="flex items-center gap-2 text-sm">
-          <Check size={14} className="text-accent" />
+          <Check size={14} className="text-accent-text" />
           <span className="min-w-0 flex-1 truncate">Complete “{candidates[0].title}”?</span>
           <button type="button" onClick={() => onConfirm(candidates[0].id)} className={`${BTN} btn-primary`}>
             Complete
@@ -39,7 +39,7 @@ export function CompleteConfirm({ candidates, picked, onPick, onConfirm, onCance
               aria-current={i === picked}
               className={`flex items-center gap-2 truncate rounded-control px-2 py-1 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${i === picked ? "bg-accent-soft" : "hover:bg-surface-2"}`}
             >
-              <Check size={14} className={i === picked ? "text-accent" : "text-transparent"} />
+              <Check size={14} className={i === picked ? "text-accent-text" : "text-transparent"} />
               <span className="truncate">{c.title}</span>
             </button>
           ))}

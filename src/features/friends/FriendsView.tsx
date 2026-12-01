@@ -1,11 +1,14 @@
-import { Link2, Users } from "lucide-react";
+import { Link2, UserPlus, Users } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { Dialog } from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { PageHead } from "../../components/ui/PageHead";
 import { handleFrom, inviteUrl } from "../../domain/invite";
 import { useSync } from "../../lib/sync/engine";
 import { useServerVersion } from "../../lib/sync/serverVersion";
 import * as api from "../../lib/sync/social";
+import { useData } from "../../stores/data";
+import { useHabits } from "../../stores/habits";
 import { openInvite, refreshSocial, useSocial } from "../../stores/social";
 import { toast } from "../../stores/toast";
 import { openSettingsPage } from "../../stores/settings";
@@ -14,6 +17,7 @@ import { BlockedSection } from "./BlockedSection";
 import { BuddiesSection } from "./BuddiesSection";
 import { FriendRow } from "./FriendRow";
 import { InviteLinks } from "./InviteLinks";
+import { SharedLists } from "./SharedLists";
 import { RequestsSection } from "./RequestsSection";
 import { ServerUpdateNotice } from "./ServerUpdateNotice";
 import { copyText } from "./attempt";
@@ -112,13 +116,36 @@ function AllowRequests() {
 
 function Signed() {
   const [linksTick, setLinksTick] = useState(0);
+  const [adding, setAdding] = useState(false);
+  const me = useSync((s) => s.account) ?? "";
   const all = useSocial((s) => s.friends);
   const outgoing = useSocial((s) => s.outgoingTasks);
+  const shares = useSocial((s) => s.shares);
+  const myBuddies = useSocial((s) => s.myBuddies);
+  const focusing = useSocial((s) => s.focusing);
+  const habits = useHabits((s) => s.habits);
+  const lists = useData((s) => s.lists);
+  const folders = useData((s) => s.folders);
   const loaded = useSocial((s) => s.loaded);
   const friends = useMemo(() => all.filter((f) => f.status === "accepted" || !f.incoming), [all]);
   const behind = useServerVersion((s) => s.state) === "behind";
+  const [members, setMembers] = useState<Record<string, api.Member[]>>({});
   // Opening Friends always shows the latest requests, whatever Realtime missed.
   useEffect(() => void refreshSocial(), []);
+
+  // Who is in each share, to say what you share with whom.
+  const shareKey = shares.filter((s) => s.status === "active").map((s) => `${s.shareId}:${s.members}`).join(",");
+  useEffect(() => {
+    let live = true;
+    const ids = shareKey ? shareKey.split(",").map((x) => x.split(":")[0]) : [];
+    void Promise.all(ids.map((id) => api.shareMembers(id).then((m) => [id, m] as const, () => [id, []] as const))).then((rows) => live && setMembers(Object.fromEntries(rows)));
+    return () => void (live = false);
+  }, [shareKey]);
+
+  const sharedWith = (friendId: string) => [
+    ...shares.filter((s) => s.status === "active" && members[s.shareId]?.some((m) => m.id === friendId)).map((s) => s.name ?? (s.kind === "list" ? lists[s.containerId]?.name : folders[s.containerId]?.name) ?? `Shared ${s.kind}`),
+    ...[...new Set(myBuddies.filter((b) => b.buddyId === friendId).map((b) => habits[b.habitId]?.name).filter((n): n is string => !!n))].map((n) => `${n} check-ins`),
+  ];
 
   const copy = async () => {
     try {
@@ -132,50 +159,47 @@ function Signed() {
 
   if (behind)
     return (
-      <div className="mx-auto flex w-full max-w-[var(--content-max)] flex-col gap-6 px-[var(--gutter)] pb-10 pt-6">
+      <div className="flex w-full flex-col gap-6 px-[var(--gutter)] pb-10 pt-[26px]">
         <PageHead title="Friends" />
         <ServerUpdateNotice />
       </div>
     );
 
   return (
-    <div className="mx-auto flex w-full max-w-[var(--content-max)] flex-col gap-6 px-[var(--gutter)] pb-10 pt-6">
-      <PageHead title="Friends" sub="Friends see nothing of your tasks unless you send or share them.">
-        <button type="button" className="btn btn-secondary" onClick={() => void copy()}>
-          <Link2 size={16} strokeWidth={1.75} /> Copy invite link
+    <div className="flex h-full min-h-0 w-full flex-col gap-[22px] overflow-y-auto px-[var(--gutter)] pb-8 pt-[26px]">
+      <PageHead title="Friends" sub="Each friend sees only what you share with them.">
+        <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
+          <UserPlus size={16} strokeWidth={1.75} /> Add a friend
         </button>
       </PageHead>
 
-      <section aria-label="Add" className="card space-y-3">
-        <AddFriend />
-        <OpenInvite />
-        <AllowRequests />
-      </section>
-
-      <RequestsSection />
-
-      <section aria-label="Friends">
-        <h3 className="t-label mb-2 text-muted">Friends · {friends.length}</h3>
-        {friends.length ? (
-          <ul className="overflow-hidden rounded-card border border-border bg-surface [&>li+li]:border-t [&>li+li]:border-border">
-            {friends.map((f) => (
-              <FriendRow key={f.id} friend={f} />
-            ))}
-          </ul>
-        ) : (
-          <p className="text-muted">{loaded ? "No friends yet. Add one by handle, or copy your invite link and send it." : "Loading…"}</p>
-        )}
-      </section>
-
-      <BuddiesSection />
+      <div className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] gap-7 max-[1023px]:grid-cols-1">
+        <section aria-label="People" className="flex flex-col gap-2 self-start">
+          <h2 className="text-[length:var(--fs-base)] font-semibold text-fg-2">People</h2>
+          {friends.length ? (
+            <ul className="flex flex-col gap-2.5">
+              {friends.map((f) => (
+                <FriendRow key={f.id} friend={f} focusEnds={focusing[f.id]} shared={sharedWith(f.id)} />
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted">{loaded ? "No friends yet. Add one by handle, or copy your invite link and send it." : "Loading…"}</p>
+          )}
+        </section>
+        <div className="flex flex-col gap-[22px]">
+          <SharedLists members={members} meId={me} />
+          <BuddiesSection />
+          <RequestsSection />
+        </div>
+      </div>
 
       <InviteLinks reload={linksTick} />
 
       <BlockedSection reload={all} />
 
       {outgoing.length > 0 && (
-        <section aria-label="Sent tasks">
-          <h3 className="t-label mb-2 text-muted">Sent tasks</h3>
+        <section aria-label="Sent tasks" className="flex flex-col gap-2">
+          <h2 className="text-[length:var(--fs-base)] font-semibold text-fg-2">Sent tasks</h2>
           <ul className="overflow-hidden rounded-card border border-border bg-surface [&>li+li]:border-t [&>li+li]:border-border">
             {outgoing.map((o) => (
               <li key={o.id} className="flex min-h-[var(--row)] items-center gap-3 px-3.5">
@@ -186,6 +210,25 @@ function Signed() {
             ))}
           </ul>
         </section>
+      )}
+
+      {adding && (
+        <Dialog label="Add a friend" onClose={() => setAdding(false)} width="max-w-md">
+          <div className="space-y-3 p-6">
+            <h2 className="t-heading">Add a friend</h2>
+            <AddFriend />
+            <OpenInvite />
+            <AllowRequests />
+            <div className="flex justify-between gap-2 border-t border-border pt-4">
+              <button type="button" className="btn btn-secondary" onClick={() => void copy()}>
+                <Link2 size={16} strokeWidth={1.75} /> Copy invite link
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={() => setAdding(false)}>
+                Done
+              </button>
+            </div>
+          </div>
+        </Dialog>
       )}
     </div>
   );

@@ -1,10 +1,14 @@
 import { ListGlyph } from "../../components/ui/AppIcon";
-import { CornerDownLeft, Hash, Search, ListFilter, CheckCircle2, Circle, LayoutTemplate, CalendarDays } from "lucide-react";
+import { Hash, Search, ListFilter, CheckCircle2, LayoutTemplate, CalendarDays, Zap } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Dialog } from "../../components/ui/Dialog";
 import { Keys } from "../../components/ui/Keys";
 import { matchScore } from "../../domain/taskViews";
-import { FEATURES, type PaletteId } from "../../domain/features";
+import { FEATURES, GO, type PaletteId } from "../../domain/features";
+import { relativeDayLabel, todayLocal } from "../../domain/dates";
+import { dayOf } from "../../domain/taskViews";
+import { vocab } from "../../domain/weekFill";
+import { openPlanStudying } from "../tasks/studyHook";
 import type { ViewId } from "../../domain/types";
 import { useData } from "../../stores/data";
 import { createFromTemplate } from "../../stores/templates";
@@ -22,7 +26,21 @@ import { replanNow } from "../../stores/plan";
 import { UndoHistory } from "../undo/UndoHistory";
 import { showInCurrentView } from "../tasks/viewOptions";
 
-type Item = { id: string; group: string; label: string; hint?: string; icon: ReactNode; run: () => void; score: number };
+type Item = { id: string; group: string; label: string; hint?: string; icon: ReactNode; run: () => void; score: number; keys?: string };
+
+/**
+ * The keys shown beside a command (mock 05): G then a letter for the views, plus the few global chords. The registry
+ * (domain/features.ts) lists them as help text; this is only what the row displays.
+ */
+const COMMAND_KEYS: Partial<Record<PaletteId, string>> = {
+  "plan-day": "Ctrl Shift P",
+  replan: "Ctrl R",
+  "new-task": "N",
+  shortcuts: "?",
+  "go-settings": "Ctrl ,",
+  "matrix-mode": "G M",
+  ...Object.fromEntries(Object.entries(GO).map(([k, view]) => [`go-${view}`, `G ${k.toUpperCase()}`])),
+};
 
 /** Extra palette sources (habits, countdowns…) registered by later features. */
 type Source = (q: string) => Omit<Item, "score">[];
@@ -55,6 +73,7 @@ function PaletteBody({ onNewList }: { onNewList: () => void }) {
   const autoPlanOn = useSettings((s) => s.settings.autoPlan.on);
   const templates = useSettings((s) => s.settings.templates);
   const view = useUi((s) => s.view);
+  const weekFill = useSettings((s) => s.settings.weekFill);
   const close = () => setPalette(false);
   useEffect(() => trackDone("palette:opened"), []);
 
@@ -105,9 +124,11 @@ function PaletteBody({ onNewList }: { onNewList: () => void }) {
         if (c.kind !== "palette" || (c.id === "replan" && !autoPlanOn)) return [];
         const Icon = FEATURE_ICON[f.icon];
         const label = c.id === "sidebar" ? (collapsed ? "Expand sidebar" : "Collapse sidebar") : c.text;
-        return [{ id: c.id, group: "Commands", label, hint: c.hint, icon: <Icon size={16} />, run: run[c.id] }];
+        return [{ id: c.id, group: "Commands", label, hint: c.hint, icon: <Icon size={16} />, run: run[c.id], keys: COMMAND_KEYS[c.id] }];
       }),
     );
+    // Plan studying for… (mock 05): opens the planner, which asks which deadline.
+    commands.push({ id: "plan-studying", group: "Commands", label: `${vocab(weekFill).plan} for…`, hint: "pick a deadline", icon: <Zap size={16} />, run: () => (close(), openPlanStudying()) });
     const listItems = Object.values(lists).map((l) => ({
       id: `list-${l.id}`,
       group: "Lists",
@@ -135,8 +156,8 @@ function PaletteBody({ onNewList }: { onNewList: () => void }) {
       id: `task-${vm.task.id}`,
       group: "Tasks",
       label: vm.task.title,
-      hint: (vm.task.parentId && derived.byId.get(vm.task.parentId)?.task.title) || lists[vm.task.listId]?.name,
-      icon: vm.task.status === "open" ? <Circle size={16} /> : <CheckCircle2 size={16} className="text-success" />,
+      hint: [(vm.task.parentId && derived.byId.get(vm.task.parentId)?.task.title) || lists[vm.task.listId]?.name, dayOf(vm) && relativeDayLabel(dayOf(vm)!, todayLocal())].filter(Boolean).join(" · "),
+      icon: vm.task.status !== "open" ? <CheckCircle2 size={16} className="text-success" /> : <span aria-hidden className="size-2 rounded-[2px]" style={{ background: lists[vm.task.listId]?.color ?? "var(--border-strong)" }} />,
       run: () => (close(), openTask(vm.task.id, vm.key)),
       text: vm.task.description,
       done: vm.task.status !== "open",
@@ -162,12 +183,20 @@ function PaletteBody({ onNewList }: { onNewList: () => void }) {
       const date = e.schedule.kind === "day" ? e.schedule.date : e.schedule.kind === "timed" ? e.schedule.start.slice(0, 10) : "";
       if (base !== null) scored.push({ id: `event-${e.id}`, group: "Events", label: e.title, hint: note !== null ? (snippet(e.notes, query) ?? date) : date, icon: <CalendarDays size={16} />, run: () => (close(), openEvent(e.id)), score: base });
     }
-    const order = ["Commands", "Templates", "Lists", "Tags", "Habits", "Events", "Tasks"];
+    // Help (mock 05): the feature registry's own titles, so "how auto-plan decides" is one search away.
+    for (const f of FEATURES) {
+      const score = matchScore(f.title, query);
+      if (score !== null && !f.commands.some((c) => c.kind === "palette")) {
+        const Icon = FEATURE_ICON[f.icon];
+        scored.push({ id: `help-${f.id}`, group: "Help", label: f.title, icon: <Icon size={16} />, run: run.help, score: score + 5 });
+      }
+    }
+    const order = ["Commands", "Templates", "Lists", "Tags", "Habits", "Events", "Tasks", "Help"];
     return scored
       .sort((a, b) => a.score - b.score || order.indexOf(a.group) - order.indexOf(b.group))
       .slice(0, 40)
       .sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
-  }, [q, derived, lists, tags, events, savedFilters, update, collapsed, showCompleted, autoPlanOn, onNewList, templates, view]);
+  }, [q, derived, lists, tags, events, savedFilters, update, collapsed, showCompleted, autoPlanOn, onNewList, templates, view, weekFill]);
 
   const pick = (i: number) => items[i]?.run();
   // Keep the highlighted result visible while arrowing through a long list (UI-05).
@@ -177,7 +206,7 @@ function PaletteBody({ onNewList }: { onNewList: () => void }) {
 
   return (
     <Dialog label="Command palette" onClose={close} width="max-w-[var(--palette)]" top>
-      <div className="flex h-14 items-center gap-3 border-b border-border px-4">
+      <div className="flex h-14 items-center gap-3 border-b border-border px-[18px]">
         <Search size={18} strokeWidth={1.75} className="text-muted" />
         <input
           autoFocus
@@ -196,36 +225,33 @@ function PaletteBody({ onNewList }: { onNewList: () => void }) {
           aria-activedescendant={items[cursor] ? `pi-${items[cursor].id}` : undefined}
           className="h-full flex-1 bg-transparent text-[length:var(--fs-lg)] outline-none placeholder:text-muted focus-visible:outline-none"
         />
+        <kbd className="kbd">Esc</kbd>
       </div>
       <ul id="palette-results" role="listbox" className="max-h-[50vh] overflow-y-auto px-2 pb-2 pt-1">
         {items.length === 0 && <li className="px-3 py-6 text-center text-[length:var(--fs-sm)] text-muted">No matches for “{q}”.</li>}
         {items.map((it, i) => (
           <li key={it.id} id={`pi-${it.id}`} role="option" aria-selected={i === cursor}>
-            {(i === 0 || items[i - 1].group !== it.group) && <div className="t-label px-3 pb-1 pt-2.5 text-muted">{it.group}</div>}
+            {(i === 0 || items[i - 1].group !== it.group) && <div className="t-label px-2.5 pb-1 pt-2.5 text-muted">{it.group}</div>}
             <button
               type="button"
               onMouseMove={() => setCursor(i)}
               onClick={() => pick(i)}
-              className={`flex h-9 w-full items-center gap-2.5 rounded-control px-3 text-left ${i === cursor ? "bg-surface-2" : ""}`}
+              className={`flex h-10 w-full items-center gap-3 rounded-[10px] px-2.5 text-left ${i === cursor ? "bg-bg" : ""}`}
             >
-              <span className="text-fg-2">{it.icon}</span>
-              <span className="flex-1 truncate">{it.label}</span>
-              {it.hint && <span className="truncate text-[length:var(--fs-sm)] text-muted">{it.hint}</span>}
-              {i === cursor && <CornerDownLeft size={14} strokeWidth={1.75} className="text-muted" />}
+              <span className="grid size-[26px] shrink-0 place-items-center rounded-[7px] border border-border bg-surface text-fg-2">{it.icon}</span>
+              <span className="flex min-w-0 flex-1 items-baseline gap-2.5">
+                <span className={`whitespace-nowrap ${i === cursor ? "font-semibold" : "font-medium"}`}>{it.label}</span>
+                {it.hint && <span className="truncate text-[length:var(--fs-sm)] text-muted">{it.hint}</span>}
+              </span>
+              {it.keys && <Keys keys={it.keys} />}
             </button>
           </li>
         ))}
       </ul>
-      <div className="flex h-10 items-center gap-4 border-t border-border px-4 text-[length:var(--fs-xs)] text-muted">
-        <span className="inline-flex items-center gap-1.5">
-          <Keys keys="↑ ↓" /> move
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <Keys keys="Enter" /> open
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <Keys keys="Esc" /> close
-        </span>
+      <div className="flex gap-4 border-t border-border px-[18px] py-2.5 text-[length:var(--fs-xs)] text-muted">
+        <span>↑ ↓ to move</span>
+        <span>Enter to run</span>
+        <span>? for all shortcuts</span>
       </div>
     </Dialog>
   );

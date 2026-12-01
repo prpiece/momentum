@@ -33,3 +33,21 @@ export function plannedWhen(b: { start: Instant }, today: LocalDate, timeFormat:
   const day = toLocalDate(start);
   return day === today ? formatTime(start, timeFormat) : `${relativeDayLabel(day, today)} ${formatTime(start, timeFormat)}`;
 }
+
+/** Quick add's "Plan time for it" (v2, mock 04): an entry with a date and an hour or more of work reads as a deadline. */
+export function deadlineHint(
+  p: { schedule: { kind: string; date?: LocalDate; start?: Instant }; deadline: LocalDate | null; durationMin: number | null },
+  today: LocalDate,
+  timeFormat: Settings["timeFormat"],
+  blockMin = 60,
+): string | null {
+  if (!p.durationMin || p.durationMin < 60) return null;
+  const s = p.schedule;
+  const due = p.deadline ? relativeDayLabel(p.deadline, today)
+    : s.kind === "timed" && s.start ? `${relativeDayLabel(toLocalDate(new Date(s.start)), today)} ${formatTime(new Date(s.start), timeFormat)}`
+    : s.kind === "day" && s.date ? relativeDayLabel(s.date, today)
+    : null;
+  if (!due) return null;
+  const n = Math.ceil(p.durationMin / blockMin);
+  return `Looks like a deadline. ${formatMinutes(p.durationMin)} in ${n} ${n === 1 ? "block" : "blocks"} before ${due}.`;
+}

@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
  */
 export function PageHead({ title, lead, sub, children }: { title: ReactNode; lead?: ReactNode; sub?: ReactNode; children?: ReactNode }) {
   return (
-    <header className="flex items-end justify-between gap-4">
+    <header className="@container/tb flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
       <div className="flex min-w-0 flex-col gap-1.5">
         <h1 className="t-title flex items-center gap-2.5">
           {lead}
@@ -14,9 +14,9 @@ export function PageHead({ title, lead, sub, children }: { title: ReactNode; lea
         </h1>
         {sub && <p className="text-[length:var(--fs-base)] leading-[var(--lh-base)] text-fg-2 tabular-nums">{sub}</p>}
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
         {children}
-        <div data-toolbar-slot className="@container/tb flex min-w-0 items-center gap-1.5" />
+        <div data-toolbar-slot className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 empty:hidden" />
       </div>
     </header>
   );

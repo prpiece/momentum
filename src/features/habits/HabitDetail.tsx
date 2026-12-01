@@ -30,7 +30,7 @@ export function cellTitle(h: Habit, date: string, value: number | undefined) {
   return `${d}: ${fmt(value ?? 0)} / ${fmt(targetOf(h))} ${unitOf(h)}`.trimEnd();
 }
 
-export function HabitDetail({ habit, onEdit }: { habit: Habit; onEdit: () => void }) {
+export function HabitDetail({ habit, day, onEdit }: { habit: Habit; day?: string; onEdit: () => void }) {
   const records = useHabits((s) => s.checkins[habit.id]);
   const values = valuesOf(records);
   const ws = useSettings((s) => s.settings.weekStart);
@@ -39,7 +39,7 @@ export function HabitDetail({ habit, onEdit }: { habit: Habit; onEdit: () => voi
   const best = bestStreak(habit, values, today, ws);
   const rate30 = completionRate(habit, values, addDaysLocal(today, -29), today, today, ws);
   const since = daysSinceSlip(habit, values, today);
-  const [editDay, setEditDay] = useState<string | null>(null);
+  const [editDay, setEditDay] = useState<string | null>(day ?? null);
   const total = [...values.values()].filter((v) => v > 0).length;
   const notes = useMemo(
     () =>
@@ -51,7 +51,7 @@ export function HabitDetail({ habit, onEdit }: { habit: Habit; onEdit: () => voi
   );
 
   return (
-    <div className="h-full space-y-6 overflow-y-auto p-6">
+    <div className="max-w-3xl space-y-6">
       <header className="flex items-center gap-3">
         <IconTile name={habit.icon} color={habit.color} size={48} />
         <div className="min-w-0 flex-1">

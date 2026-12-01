@@ -1,13 +1,15 @@
 import { useDndContext, useDraggable, useDroppable } from "@dnd-kit/core";
 import { horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
-import { MoreHorizontal, Plus } from "lucide-react";
+import { CalendarDays, Clock, MoreHorizontal, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { MenuItem, Popover, useMenu } from "../../components/ui/Popover";
 import { TaskCheckbox } from "../../components/ui/TaskCheckbox";
-import { relativeDayLabel, todayLocal } from "../../domain/dates";
+import { rowStatus, type RowStatus } from "../../domain/courseStats";
+import { formatMinutes, relativeDayLabel, todayLocal } from "../../domain/dates";
 import { dayOf, isOverdue, sortVMs, topLevelIn, type TaskVM } from "../../domain/taskViews";
 import type { Section, TaskList } from "../../domain/types";
 import { onDrop, rowKeys } from "../../lib/dnd";
+import { usePlan } from "../../stores/plan";
 import { confirmShareMove } from "../friends/moveGuard";
 import { insertionIndex, placeAt } from "./kanbanDrop";
 import { addSection, mayEdit, moveSection, moveTasks, removeSection, updateSection, updateTask, useData } from "../../stores/data";
@@ -58,6 +60,13 @@ export function KanbanView({ list, vms }: { list: TaskList; vms: TaskVM[] }) {
     [allSections, list.id],
   );
   const roots = sortVMs(topLevelIn(vms.filter((v) => v.task.status === "open")), "manual");
+  const tasks = useData((s) => s.tasks);
+  const blocks = usePlan((s) => s.blocks);
+  const statuses = useMemo(() => {
+    const plan = Object.values(blocks);
+    const now = new Date();
+    return Object.fromEntries(vms.map((v) => [v.task.id, rowStatus(v.task, tasks, plan, now)]));
+  }, [vms, tasks, blocks]);
   const [adding, setAdding] = useState(false);
   const unsectioned = roots.filter((v) => !v.task.sectionId || !sections.some((s) => s.id === v.task.sectionId));
   // Only when it holds tasks, or there are no sections to add to (D88). Never conjured by a drag.
@@ -68,10 +77,10 @@ export function KanbanView({ list, vms }: { list: TaskList; vms: TaskVM[] }) {
   ];
 
   return (
-    <div className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto px-[var(--gutter)] pb-6">
+    <div className="flex min-h-0 flex-1 items-start gap-3.5 overflow-x-auto px-[var(--gutter)] pb-6">
       <SortableContext items={sections.map((s) => `col:${s.id}`)} strategy={horizontalListSortingStrategy}>
         {columns.map((c) => (
-          <Column key={c.section?.id ?? "none"} list={list} section={c.section} items={c.items} index={c.section ? sections.indexOf(c.section) : -1} count={sections.length} />
+          <Column key={c.section?.id ?? "none"} list={list} section={c.section} items={c.items} statuses={statuses} index={c.section ? sections.indexOf(c.section) : -1} count={sections.length} />
         ))}
       </SortableContext>
       <div className="w-40 shrink-0">
@@ -99,7 +108,7 @@ export function KanbanView({ list, vms }: { list: TaskList; vms: TaskVM[] }) {
   );
 }
 
-function Column({ list, section, items, index, count }: { list: TaskList; section: Section | null; items: TaskVM[]; index: number; count: number }) {
+function Column({ list, section, items, statuses, index, count }: { list: TaskList; section: Section | null; items: TaskVM[]; statuses: Record<string, RowStatus>; index: number; count: number }) {
   const dragType = useDndContext().active?.data.current?.type;
   // Task drops and column reorder use separate droppables on the same node, enabled one at a time.
   const drop = useDroppable({
@@ -126,7 +135,7 @@ function Column({ list, section, items, index, count }: { list: TaskList; sectio
       className={`flex max-h-full w-[280px] shrink-0 flex-col rounded-card border px-2 pb-2 ${
         sort.isDragging ? "z-10 bg-raised opacity-90 shadow-float ring-1 ring-accent " : ""
       }${
-        isOver ? "border-accent-text bg-accent-soft" : "border-transparent bg-bg"
+        isOver ? "border-accent-text bg-accent-soft" : "border-border bg-surface-2"
       }`}
     >
       <header
@@ -176,7 +185,7 @@ function Column({ list, section, items, index, count }: { list: TaskList; sectio
       </header>
       <div className="flex min-h-16 flex-1 flex-col gap-2 overflow-y-auto">
         {items.map((vm) => (
-          <Card key={vm.task.id} vm={vm} />
+          <Card key={vm.task.id} vm={vm} status={statuses[vm.task.id]} />
         ))}
       </div>
       <InlineAdd
@@ -190,10 +199,15 @@ function Column({ list, section, items, index, count }: { list: TaskList; sectio
   );
 }
 
-function Card({ vm }: { vm: TaskVM }) {
+/** A card (mock 09): kind chip and status on top, the title, then due, length and progress. Colour stays on the status only when behind. */
+function Card({ vm, status }: { vm: TaskVM; status?: RowStatus }) {
   const t = vm.task;
   const { setNodeRef, attributes, listeners, isDragging } = useDraggable({ id: `card:${t.id}`, data: { type: "task", id: t.id, key: vm.key } });
+  const tagName = useData((s) => (t.tags[0] ? s.tags[t.tags[0]]?.name : undefined));
   const today = todayLocal();
+  const kind = t.study.kind === "plan" ? (t.study.mode === "exam" ? "Exam" : "Assignment") : tagName;
+  const due = t.deadline ?? dayOf(vm);
+  const pct = status?.total ? Math.round((status.done / status.total) * 100) : 0;
   return (
     <div
       ref={setNodeRef}
@@ -203,17 +217,43 @@ function Card({ vm }: { vm: TaskVM }) {
       onClick={() => openTask(t.id, vm.key)}
       onContextMenu={(e) => openContextMenu(e, taskMenu(t.id, vm.key))}
       onKeyDown={rowKeys(() => openTask(t.id, vm.key), listeners?.onKeyDown)}
-      className={`flex cursor-grab flex-col gap-2 rounded-card border border-border bg-surface px-3 py-2.5 hover:border-border-strong ${isDragging ? "opacity-40" : ""}`}
+      className={`flex cursor-grab flex-col gap-2.5 rounded-card border border-border bg-surface px-3.5 py-3 hover:border-border-strong ${isDragging ? "opacity-40" : ""}`}
     >
-      <div className="flex items-start gap-2.5 font-medium">
-        <span className="mt-px">
-          <TaskCheckbox status={t.status} priority={t.priority} onToggle={() => toggleDone(t.id, vm.key)} label={`Complete ${t.title}`} />
-        </span>
-        <span className={`min-w-0 flex-1 ${t.status !== "open" ? "font-normal text-muted line-through" : ""}`}>{t.title}</span>
+      <div className="flex min-h-5 items-center justify-between gap-2">
+        {kind ? <span className="inline-flex h-5 items-center rounded-[6px] bg-surface-2 px-[7px] text-[length:var(--fs-xs)] font-semibold text-fg-2">{kind}</span> : <span />}
+        {status && t.status === "open" && (
+          <span className={`inline-flex items-center gap-[5px] text-[length:var(--fs-xs)] font-medium ${status.tone === "danger" ? "text-danger" : "text-fg-2"}`}>
+            {status.tone !== "danger" && <span className="size-[5px] rounded-full bg-muted" />}
+            {status.label}
+          </span>
+        )}
       </div>
-      {dayOf(vm) && (
-        <div className="flex items-center gap-2.5 pl-7 text-[length:var(--fs-sm)] text-muted">
-          <span className={`ml-auto tabular-nums ${isOverdue(vm, today) ? "text-danger" : "text-fg-2"}`}>{relativeDayLabel(dayOf(vm)!, today)}</span>
+      <div className="flex items-start gap-2.5">
+        <span className="mt-px">
+          <TaskCheckbox status={t.status} priority={t.priority} onToggle={() => toggleDone(t.id, vm.key)} label={`Complete ${t.title}`} size={16} />
+        </span>
+        <span className={`min-w-0 flex-1 text-[length:var(--fs-base)] font-semibold ${t.status !== "open" ? "font-normal text-muted line-through" : ""}`}>{t.title}</span>
+      </div>
+      {(due || t.durationMin) && (
+        <div className="flex gap-3.5 text-[length:var(--fs-xs)] text-fg-2">
+          {due && (
+            <span className={`inline-flex items-center gap-[5px] tabular-nums ${isOverdue(vm, today) ? "text-danger" : ""}`}>
+              <CalendarDays size={13} strokeWidth={1.75} aria-hidden /> {relativeDayLabel(due, today)}
+            </span>
+          )}
+          {t.durationMin ? (
+            <span className="inline-flex items-center gap-[5px] tabular-nums">
+              <Clock size={13} strokeWidth={1.75} aria-hidden /> {formatMinutes(t.durationMin)}
+            </span>
+          ) : null}
+        </div>
+      )}
+      {status && status.total > 0 && (
+        <div className="flex items-center gap-2">
+          <span className="h-1 flex-1 overflow-hidden rounded-[2px] bg-surface-2">
+            <span className="block h-1 bg-fg" style={{ width: `${pct}%` }} />
+          </span>
+          <span className="text-[length:var(--fs-xs)] tabular-nums text-fg-2">{status.done} of {status.total}</span>
         </div>
       )}
     </div>

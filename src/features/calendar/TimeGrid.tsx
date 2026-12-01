@@ -146,9 +146,7 @@ export function TimeGrid({ days, items, onViewDay }: { days: string[]; items: Ca
   // The day columns slide in from the side the new day came from.
   const anim = slide ? { animation: `${slide.dir > 0 ? "days-from-right" : "days-from-left"} var(--dur) var(--ease-move)` } : undefined;
 
-  // One day: a left-aligned date header; the Day view puts the brief beside the grid (PLAN D209).
-  const single = shown.length === 1;
-  return (
+    return (
     <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col" style={pad}>
       <div key={`head${slide?.key}`} className="grid border-b border-border pr-2" style={{ gridTemplateColumns: cols, ...anim }}>
         <div className="flex items-center justify-center">
@@ -166,9 +164,9 @@ export function TimeGrid({ days, items, onViewDay }: { days: string[]; items: Ca
         {shown.map((d) => {
           const date = fromLocalDate(d);
           return (
-            <button key={d} type="button" aria-label={format(date, "EEEE, MMMM d")} aria-current={d === today ? "date" : undefined} onClick={() => onViewDay(d)} className={`@container flex min-w-0 items-center gap-1.5 border-l border-border px-1 hover:bg-surface-2 ${single ? "h-12 justify-start px-3" : "h-16 justify-center"}`}>
-              <span className={`t-label ${single ? "" : "hidden @min-[4.25rem]:inline"} ${d === today ? "text-accent-text" : "text-muted"}`}>{format(date, "EEE")}</span>
-              <span className={`grid size-7 shrink-0 place-items-center rounded-full text-[length:var(--fs-lg)] font-semibold tabular-nums ${d === today ? "bg-accent text-accent-fg" : ""}`}>{format(date, "d")}</span>
+            <button key={d} type="button" aria-label={format(date, "EEEE, MMMM d")} aria-current={d === today ? "date" : undefined} onClick={() => onViewDay(d)} className="@container flex h-12 min-w-0 items-center gap-1.5 border-l border-border px-2 hover:bg-surface-2">
+              <span className="hidden text-[length:var(--fs-xs)] font-semibold uppercase tracking-[0.04em] text-muted @min-[3.5rem]:inline">{format(date, "EEE")}</span>
+              <span className={`inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full text-[length:var(--fs-sm)] font-semibold tabular-nums ${d === today ? "bg-fg text-surface" : ""}`}>{format(date, "d")}</span>
             </button>
           );
         })}
@@ -302,7 +300,7 @@ function DayColumn(props: {
       role="group"
       aria-label={format(fromLocalDate(props.day), "EEEE, MMMM d")}
       onPointerDown={onPointerDown}
-      className={`relative border-l border-border ${isOver ? "bg-accent-soft/40" : props.isToday ? "bg-[color-mix(in_srgb,var(--accent-soft)_40%,transparent)]" : ""}`}
+      className={`relative border-l border-border ${isOver ? "bg-accent-soft/40" : ""}`}
       style={{
         backgroundImage: `repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px ${props.hourPx}px)`,
       }}

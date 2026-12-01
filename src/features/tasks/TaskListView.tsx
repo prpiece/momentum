@@ -3,14 +3,19 @@ import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronRight, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { format } from "date-fns";
+import { planInputs } from "../../domain/autoPlan";
 import { droppedSchedule } from "../../domain/calendar";
-import { todayLocal } from "../../domain/dates";
+import { rowStatus } from "../../domain/courseStats";
+import { freeMinutes, loadOf, suggestMove, type LoadItem } from "../../domain/dayLoad";
+import { formatMinutes, fromLocalDate, moveToDate, todayLocal } from "../../domain/dates";
 import { rangeBetween } from "../../domain/focus";
 import { idsMoveBy, idsMoveNear } from "../../domain/order";
-import { flattenTree, groupBySection, groupVMs, sortVMs, topLevelIn, type TaskVM, type TreeRow } from "../../domain/taskViews";
+import { dayOf, flattenTree, groupBySection, groupVMs, sortVMs, topLevelIn, type TaskVM, type TreeRow } from "../../domain/taskViews";
 import type { ViewId, ViewOptions } from "../../domain/types";
 import { onDrop } from "../../lib/dnd";
 import { addSection, canEdit, mayEdit, reorderTask, useData } from "../../stores/data";
+import { usePlan } from "../../stores/plan";
 import { applySchedule, currentSchedule } from "../../stores/schedule";
 import { useSettings } from "../../stores/settings";
 import { openTask, setSelection, toggleCollapsed, useUi } from "../../stores/ui";
@@ -20,9 +25,14 @@ import { TaskRow, type RowClick } from "./TaskRow";
 import { isDayView, setManualOrder, setViewOptions, viewOptionsOf } from "./viewOptions";
 import type { TaskViewSpec } from "./viewSpec";
 
+/** An Upcoming day's load line (v2, mock 03): "6h of work, 5h free", and how far over. */
+type DayLoadLine = { text: string; over: string | null };
+type TableCtx = NonNullable<Parameters<typeof TaskRow>[0]["table"]>;
+
 type Row =
-  | { kind: "header"; key: string; label: string; count: number; collapsible?: string; expanded?: boolean; date?: string }
-  | { kind: "task"; key: string; row: TreeRow; parent?: string }
+  | { kind: "header"; key: string; label: string; count: number; collapsible?: string; expanded?: boolean; date?: string; tableHead?: boolean; load?: DayLoadLine }
+  | { kind: "fix"; key: string; text: string; button: string; run: () => void }
+  | { kind: "task"; key: string; row: TreeRow; parent?: string; table?: TableCtx }
   | { kind: "add"; key: string; sectionId: string; label: string }
   | { kind: "newSection"; key: string; listId: string };
 
@@ -91,6 +101,23 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
   const sectionList = spec.list && options.groupBy === "none" ? spec.list : null;
   const editable = !!sectionList && canEdit(sectionList.id);
   const sections = useMemo(() => (sectionList ? Object.values(allSections).filter((x) => x.listId === sectionList.id) : []), [allSections, sectionList]);
+  // A course (any list but Inbox) in its plain order reads as tables of sections (v2, mock 08).
+  const table = !!spec.list && spec.list.id !== "inbox" && options.groupBy === "none";
+  const tasks = useData((s) => s.tasks);
+  const events = useData((s) => s.events);
+  const planBlocks = usePlan((s) => s.blocks);
+  const allDay = useSettings((s) => s.settings.calendar.allDay);
+  const hours = useSettings((s) => s.settings.autoPlan.workingHours);
+  // Upcoming's day load: untimed work dated to a day against the planning hours the calendar leaves free.
+  const load = useMemo(() => {
+    if (spec.id !== "upcoming") return null;
+    const busy = planInputs({ tasks: Object.values(tasks), events: Object.values(events), now: new Date().toISOString(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, horizonDays: 10, allDay }).busy;
+    const items: LoadItem[] = vms.flatMap((v) => {
+      const d = v.task.status === "open" && v.schedule.kind === "day" && !v.task.recurrence ? dayOf(v) : null;
+      return d && v.task.durationMin ? [{ id: v.task.id, date: d, minutes: v.task.durationMin, due: v.task.deadline }] : [];
+    });
+    return { items, freeOf: (d: string) => freeMinutes(d, hours, busy), working: (d: string) => (hours[fromLocalDate(d).getDay()] ?? []).length > 0 };
+  }, [spec.id, tasks, events, allDay, hours, vms]);
 
   const { rows, groups } = useMemo(() => {
     // Every view nests a subtask under its parent when both are in it; otherwise the subtask
@@ -103,6 +130,10 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
     const parentOf = (r: TreeRow) => (r.depth === 0 && r.vm.task.parentId ? derived.byId.get(r.vm.task.parentId)?.task.title : undefined);
     const out: Row[] = [];
     const groups: string[][] = [];
+    const now = new Date();
+    const planList = Object.values(planBlocks);
+    const tableCtx = (v: TaskVM, last: boolean): TableCtx | undefined =>
+      table ? { status: rowStatus(v.task, tasks, planList, now), sub: v.task.description.split("\n").find((l) => l.trim())?.replace(/^[#>*\-\s]+/, "").slice(0, 80) ?? "", last } : undefined;
     const openOnes = spec.splitCompleted ? vms.filter(isOpen) : vms;
     const roots = topLevelIn(openOnes);
     const sorted = sortVMs(roots, options.sortBy, saved);
@@ -115,14 +146,20 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
       // Sections start expanded: a key in the map means collapsed.
       const section = g.key.startsWith("section:");
       const shown = !section || !collapsed[g.key];
-      if (section) out.push({ kind: "header", key: `h:${g.key}`, label: g.label, count: g.items.length, collapsible: g.key, expanded: shown });
-      else if (g.label) out.push({ kind: "header", key: `h:${g.key}`, label: g.label, count: g.items.length, date });
+      const loadLine = load && date ? dayLoadLine(date, load, g.items) : undefined;
+      if (section) out.push({ kind: "header", key: `h:${g.key}`, label: g.label, count: g.items.length, collapsible: g.key, expanded: shown, tableHead: table && shown });
+      else if (g.label) out.push({ kind: "header", key: `h:${g.key}`, label: g.label, count: g.items.length, date, load: loadLine?.line });
+      else if (table && !sections.length) out.push({ kind: "header", key: "h:table", label: "", count: 0, tableHead: true });
       const ids: string[] = [];
       if (shown)
-        for (const r of flattenTree(g.items, childrenOf, collapsedSet, all)) {
-          out.push({ kind: "task", key: `${g.key}:${r.vm.task.id}`, row: r, parent: parentOf(r) });
-          if (r.depth === 0) ids.push(r.vm.task.id);
+        {
+          const flat = flattenTree(g.items, childrenOf, collapsedSet, all);
+          flat.forEach((r, i) => {
+            out.push({ kind: "task", key: `${g.key}:${r.vm.task.id}`, row: r, parent: parentOf(r), table: tableCtx(r.vm, i === flat.length - 1) });
+            if (r.depth === 0) ids.push(r.vm.task.id);
+          });
         }
+      if (loadLine?.fix) out.push({ kind: "fix", key: `fix:${g.key}`, ...loadLine.fix });
       if (section && shown && editable) out.push({ kind: "add", key: `add:${g.key}`, sectionId: g.key.slice("section:".length), label: g.label });
       groups.push(ids);
     }
@@ -138,12 +175,12 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
         if (expanded)
           for (const vm of sortVMs(done, "created").sort((a, b) => (b.task.completedAt ?? "").localeCompare(a.task.completedAt ?? ""))) {
             const row = flattenTree([vm], () => [], collapsedSet, all)[0];
-            out.push({ kind: "task", key: `done:${vm.task.id}`, row, parent: parentOf(row) });
+            out.push({ kind: "task", key: `done:${vm.task.id}`, row, parent: parentOf(row), table: tableCtx(vm, false) });
           }
       }
     }
     return { rows: out, groups };
-  }, [vms, derived, options, spec, collapsed, lists, tags, today, saved, sections, sectionList, editable]);
+  }, [vms, derived, options, spec, collapsed, lists, tags, today, saved, sections, sectionList, editable, table, tasks, planBlocks, load]);
 
   useEffect(() => {
     if (!dayView) return;
@@ -182,7 +219,7 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
   const virtual = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroller.current,
-    estimateSize: (i) => (rows[i].kind === "header" ? 48 : rows[i].kind === "newSection" ? 52 : 36),
+    estimateSize: (i) => (rows[i].kind === "header" ? 48 : rows[i].kind === "newSection" ? 52 : rows[i].kind === "fix" ? 44 : table ? 54 : 36),
     overscan: 12,
     getItemKey: (i) => rows[i].key,
   });
@@ -198,7 +235,14 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
             return (
               <div key={vi.key} data-index={vi.index} ref={virtual.measureElement} className="absolute inset-x-0" style={{ top: vi.start }}>
                 {r.kind === "header" ? (
-                  <GroupHeader id={r.key} label={r.label} count={r.count} toggleKey={r.collapsible} expanded={r.expanded ?? true} date={byDate ? r.date : undefined} />
+                  <GroupHeader id={r.key} label={r.label} count={r.count} toggleKey={r.collapsible} expanded={r.expanded ?? true} date={byDate ? r.date : undefined} tableHead={r.tableHead} load={r.load} />
+                ) : r.kind === "fix" ? (
+                  <div className="my-1.5 flex items-center gap-3 rounded-control bg-surface-2 px-3 py-2 text-[length:var(--fs-sm)] text-fg-2">
+                    <span className="min-w-0 flex-1">{r.text}</span>
+                    <button type="button" onClick={r.run} className="btn btn-secondary btn-sm shrink-0">
+                      {r.button}
+                    </button>
+                  </div>
                 ) : r.kind === "add" ? (
                   <InlineAdd
                     defaults={{ ...spec.defaults(today), listId: sectionList?.id, sectionId: r.sectionId }}
@@ -210,7 +254,7 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
                 ) : r.kind === "newSection" ? (
                   <NewSection listId={r.listId} />
                 ) : (
-                  <TaskRow row={r.row} parent={r.parent} container={container} reorderable={reorderable} movesByDate={byDate} dayOrder={dayView} showList={!spec.list} onClick={onClick} />
+                  <TaskRow row={r.row} parent={r.parent} container={container} reorderable={reorderable} movesByDate={byDate} dayOrder={dayView} showList={!spec.list} table={r.table} onClick={onClick} />
                 )}
               </div>
             );
@@ -251,21 +295,21 @@ function NewSection({ listId }: { listId: string }) {
   );
 }
 
-function GroupHeader(props: { id: string; label: string; count: number; toggleKey?: string; expanded: boolean; date?: string }) {
+function GroupHeader(props: { id: string; label: string; count: number; toggleKey?: string; expanded: boolean; date?: string; tableHead?: boolean; load?: DayLoadLine }) {
   // A day's header is a drop target for that day (the calendar's keep-time slot).
   const { setNodeRef, isOver } = useDroppable({ id: `group:${props.date ?? props.id}`, data: { type: "slot", date: props.date, mode: "keepTime" }, disabled: !props.date });
   const content = (
     <>
       {props.toggleKey && <ChevronRight size={16} strokeWidth={1.75} className={`transition-transform duration-[var(--dur)] ${props.expanded ? "rotate-90" : ""}`} />}
-      <span className="t-label">{props.label}</span>
-      <span className="text-[length:var(--fs-xs)] tabular-nums">{props.count}</span>
+      <span className={props.tableHead ? "text-[length:var(--fs-base)] font-semibold text-fg" : "t-label"}>{props.label}</span>
+      {props.label && <span className="text-[length:var(--fs-xs)] tabular-nums">{props.count}</span>}
     </>
   );
   // A ruled 28px header (the mock's .sec-sys); padding, not margin, so the virtualizer measures the gap.
   const cls = "flex h-7 items-center gap-1.5 rounded-xs text-muted";
   return (
     <div className="pt-4 pb-1">
-      <div ref={setNodeRef} className={`flex items-center rounded-xs border-b px-1 transition-colors ${isOver ? "border-accent-text bg-accent-soft text-fg" : "border-border"}`}>
+      <div ref={setNodeRef} className={`flex items-center rounded-xs px-1 transition-colors ${props.tableHead ? "pb-2" : "border-b"} ${isOver ? "border-accent-text bg-accent-soft text-fg" : "border-border"}`}>
         {props.toggleKey ? (
           <button type="button" aria-expanded={props.expanded} onClick={() => toggleCollapsed(props.toggleKey ?? "")} className={`${cls} hover:text-fg`}>
             {content}
@@ -273,7 +317,43 @@ function GroupHeader(props: { id: string; label: string; count: number; toggleKe
         ) : (
           <div className={cls}>{content}</div>
         )}
+        {props.load && (
+          <span className="ml-auto flex items-center gap-2 text-[length:var(--fs-sm)] tabular-nums text-muted">
+            {props.load.text}
+            {props.load.over && <span className="font-medium text-danger">{props.load.over}</span>}
+          </span>
+        )}
       </div>
+      {props.tableHead && (
+        <div className="flex items-center gap-3 rounded-t-card border border-border bg-surface-2 py-2 pl-[52px] pr-2 text-[length:var(--fs-xs)] font-medium text-muted max-[719px]:hidden">
+          <span className="flex-1">Task</span>
+          <span className="w-[140px] shrink-0">Due</span>
+          <span className="w-16 shrink-0">Length</span>
+          <span className="w-[170px] shrink-0">Progress</span>
+          <span className="w-[110px] shrink-0 text-right">Status</span>
+        </div>
+      )}
     </div>
   );
+}
+
+/** The header line for one Upcoming day, and (over a full day) the one-line fix: move the latest-due item to the next day with room. */
+function dayLoadLine(date: string, load: { items: LoadItem[]; freeOf: (d: string) => number; working: (d: string) => boolean }, items: TaskVM[]): { line: DayLoadLine; fix?: { text: string; button: string; run: () => void } } | undefined {
+  if (!load.working(date)) return undefined;
+  const work = load.items.filter((i) => i.date === date).reduce((n, i) => n + i.minutes, 0);
+  if (!work) return undefined;
+  const l = loadOf(work, load.freeOf(date));
+  const line = { text: `${formatMinutes(l.workMin)} of work, ${formatMinutes(l.freeMin)} free`, over: l.overMin ? `Over by ${formatMinutes(l.overMin)}` : null };
+  const move = l.overMin ? suggestMove(date, load.items, load.freeOf) : null;
+  const task = move && items.find((v) => v.task.id === move.id)?.task;
+  if (!move || !task) return { line };
+  const fixes = l.overMin <= (task.durationMin ?? 0);
+  return {
+    line,
+    fix: {
+      text: `More work than free time. Moving “${task.title}” to ${format(fromLocalDate(move.to), "EEEE")} ${fixes ? "fixes it" : "helps"}.`,
+      button: `Move to ${format(fromLocalDate(move.to), "EEE")}`,
+      run: () => void applySchedule({ source: "task", id: task.id, key: null }, moveToDate(task.schedule, move.to)),
+    },
+  };
 }

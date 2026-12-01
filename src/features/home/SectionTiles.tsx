@@ -23,7 +23,7 @@ export function SectionTiles() {
     <nav aria-label="Sections" className="grid grid-cols-2 gap-3 min-[720px]:grid-cols-4">
       {tiles.map((t) => (
         <button key={t.label} type="button" onClick={t.open} className="card flex items-center gap-3 text-left hover:bg-surface-2">
-          <span className="grid size-9 shrink-0 place-items-center rounded-control bg-accent-soft text-accent-text">
+          <span className="grid size-9 shrink-0 place-items-center rounded-control bg-surface-2 text-fg-2">
             <t.icon size={18} strokeWidth={1.75} />
           </span>
           <span className="min-w-0 flex-1">

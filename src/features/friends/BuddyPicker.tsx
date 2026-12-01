@@ -25,7 +25,7 @@ export function BuddyPicker({ buddies, nudges, onChange }: { buddies: string[]; 
                   type="button"
                   aria-pressed={on}
                   onClick={() => onChange(on ? buddies.filter((x) => x !== f.id) : [...buddies, f.id], nudges)}
-                  className={`h-8 rounded-control px-2.5 text-xs ${on ? "bg-accent text-accent-fg" : "bg-surface-2 text-fg-2"}`}
+                  className={`h-8 rounded-control px-2.5 text-xs ${on ? "bg-fg text-bg" : "bg-surface-2 text-fg-2"}`}
                 >
                   @{f.handle}
                 </button>

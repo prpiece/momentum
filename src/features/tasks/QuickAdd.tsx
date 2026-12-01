@@ -1,4 +1,5 @@
-import { Plus, Sparkles } from "lucide-react";
+import { Mic, Plus, Sparkles } from "lucide-react";
+import { isTauri } from "../../db/client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTokenSuggest } from "../../components/ui/TokenSuggest";
 import { formatTime, relativeDayLabel, toLocalDate, todayLocal } from "../../domain/dates";
@@ -10,6 +11,8 @@ import { useSettings } from "../../stores/settings";
 import { useTokenNames } from "./InlineAdd";
 import { CHIP_ICON } from "./chipIcons";
 import { createFromText, listByName } from "../../stores/quickAddSubmit";
+import { deadlineHint } from "../../domain/planText";
+import { openPlanStudying } from "../../stores/study";
 
 export const QUICK_ADD_EVENT = "momentum:quick-add";
 export const QUICK_ADD_POPUP_EVENT = "momentum:quick-add-popup";
@@ -32,6 +35,8 @@ export function QuickAdd(props: {
   autoFocus?: boolean;
   /** When the new task won't appear in the current view, a toast says where it went. */
   isVisible?: (t: Task) => boolean;
+  /** Today's add box (v2): 44px tall, a search-like icon, and a voice button that starts voice quick add. */
+  voice?: boolean;
 }) {
   const [text, setText] = useState("");
   const [rawMode, setRawMode] = useState(false);
@@ -73,9 +78,12 @@ export function QuickAdd(props: {
     return value ?? raw;
   };
 
-  const submit = () => {
-    const t = createFromText(text, props.defaults, parsing, (task) => !!props.isVisible && !props.isVisible(task));
+  // "Plan time for it" (v2): a dated entry with an hour or more of work is offered as a deadline to plan.
+  const hint = parsing && !parsed.study ? deadlineHint(parsed, today, timeFormat) : null;
+  const submit = (planIt = false) => {
+    const t = createFromText(planIt ? `${text.trimEnd()} $assignment` : text, props.defaults, parsing, (task) => !!props.isVisible && !props.isVisible(task));
     if (!t) return;
+    if (planIt) openPlanStudying(t.id);
     props.onAdded?.(t);
     setText("");
     setRawMode(false);
@@ -84,7 +92,7 @@ export function QuickAdd(props: {
   return (
     <div className="qa">
       <div className="flex items-center gap-2.5 pl-3 pr-2">
-        <Plus size={18} strokeWidth={1.75} className="shrink-0 text-muted" />
+        <Plus size={props.voice ? 16 : 18} strokeWidth={1.75} className="shrink-0 text-muted" />
         <input
           ref={input}
           value={text}
@@ -107,7 +115,7 @@ export function QuickAdd(props: {
           }}
           placeholder={props.placeholder ?? "Add a task, e.g. “Study chem tomorrow 5pm !high #school”"}
           aria-label="Add a task"
-          className="h-[calc(var(--control-lg)-2px)] min-w-0 flex-1 bg-transparent text-[length:var(--fs-base)] outline-none placeholder:text-muted focus-visible:outline-none"
+          className={`${props.voice ? "h-[42px]" : "h-[calc(var(--control-lg)-2px)]"} min-w-0 flex-1 bg-transparent text-[length:var(--fs-base)] outline-none placeholder:text-muted focus-visible:outline-none`}
         />
         {smartParse && (
           <button
@@ -118,6 +126,17 @@ export function QuickAdd(props: {
             className={`btn btn-ghost btn-sm icon-btn ${parsing ? "text-accent-text" : "text-muted"}`}
           >
             <Sparkles size={15} />
+          </button>
+        )}
+        {props.voice && isTauri && (
+          <button
+            type="button"
+            aria-label="Add by voice"
+            title="Add by voice"
+            onClick={() => void import("@tauri-apps/api/event").then(({ emit }) => emit("voice:toggle"))}
+            className="grid size-[30px] shrink-0 place-items-center rounded-control bg-surface-2 text-fg-2 hover:text-fg"
+          >
+            <Mic size={15} strokeWidth={1.75} />
           </button>
         )}
       </div>
@@ -137,6 +156,14 @@ export function QuickAdd(props: {
           <span className="ml-auto text-xs text-muted">
             <kbd className="kbd">Esc</kbd> to keep as plain text
           </span>
+        </div>
+      )}
+      {!complete.open && hint && (
+        <div className="flex flex-wrap items-center gap-x-2 border-t border-border py-2 pl-10 pr-3 text-[length:var(--fs-xs)] text-fg-2">
+          <span>{hint}</span>
+          <button type="button" onClick={() => submit(true)} className="rounded-xs font-semibold text-accent-text hover:underline">
+            Plan time for it
+          </button>
         </div>
       )}
     </div>

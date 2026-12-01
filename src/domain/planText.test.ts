@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { unplacedText, warningText } from "./planText";
+import { deadlineHint, unplacedText, warningText } from "./planText";
 
 const title = (k: string) => `T${k}`;
 describe("planText", () => {
@@ -19,5 +19,17 @@ describe("plannedWhen", () => {
     const start = new Date(2026, 10, 30, 9, 0).toISOString();
     expect(plannedWhen({ start }, "2026-11-30", "24h")).toBe("09:00");
     expect(plannedWhen({ start }, "2026-11-29", "24h")).toBe("Tomorrow 09:00");
+  });
+});
+
+describe("deadlineHint", () => {
+  const base = { schedule: { kind: "none" }, deadline: null, durationMin: null };
+  it("reads a dated entry with an hour or more as a deadline", () => {
+    expect(deadlineHint({ ...base, schedule: { kind: "day", date: "2026-12-04" }, durationMin: 120 }, "2026-12-01", "24h")).toBe("Looks like a deadline. 2h in 2 blocks before Fri.");
+    expect(deadlineHint({ ...base, deadline: "2026-12-02", durationMin: 90 }, "2026-12-01", "24h")).toBe("Looks like a deadline. 1h 30m in 2 blocks before Tomorrow.");
+  });
+  it("says nothing without a date or with under an hour", () => {
+    expect(deadlineHint({ ...base, durationMin: 120 }, "2026-12-01", "24h")).toBeNull();
+    expect(deadlineHint({ ...base, deadline: "2026-12-02", durationMin: 30 }, "2026-12-01", "24h")).toBeNull();
   });
 });

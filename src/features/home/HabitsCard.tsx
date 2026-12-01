@@ -29,11 +29,11 @@ export function HabitsCard() {
       ) : (
         <>
           <div className="mb-3 flex items-center gap-3">
-            <span className="t-stat text-[length:var(--fs-title)] leading-[var(--lh-title)] tabular-nums">
+            <span className="t-stat text-[length:var(--fs-xl)] tabular-nums">
               {done}/{due.length}
             </span>
             <div className="h-1.5 flex-1 rounded-full bg-surface-2" role="progressbar" aria-valuemin={0} aria-valuemax={due.length} aria-valuenow={done} aria-label="Habits done today">
-              <div className="h-full rounded-full bg-accent" style={{ width: `${(done / due.length) * 100}%` }} />
+              <div className="h-full rounded-full bg-fg" style={{ width: `${(done / due.length) * 100}%` }} />
             </div>
           </div>
           <ul className="space-y-1">

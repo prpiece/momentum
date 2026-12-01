@@ -38,15 +38,15 @@ function SenderMenu({ sender }: { sender: api.Profile }) {
 
 function Item({ title, detail, sender, onAccept, onDecline }: { title: string; detail?: string; sender?: api.Profile; onAccept: () => void; onDecline: () => void }) {
   return (
-    <li className="flex min-h-[var(--row)] flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2">
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 pl-3.5 pr-3">
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium">{title}</span>
-        {detail && <span className="block truncate text-[length:var(--fs-sm)] text-muted">{detail}</span>}
+        <span className="block truncate font-semibold">{title}</span>
+        {detail && <span className="block truncate text-[length:var(--fs-sm)] text-fg-2">{detail}</span>}
       </span>
-      <button type="button" className="btn btn-ghost" onClick={onDecline}>
+      <button type="button" className="btn btn-ghost btn-sm text-fg-2" onClick={onDecline}>
         Decline
       </button>
-      <button type="button" className="btn btn-primary" onClick={onAccept}>
+      <button type="button" className="btn btn-secondary btn-sm" onClick={onAccept}>
         Accept
       </button>
       {sender && <SenderMenu sender={sender} />}
@@ -70,7 +70,7 @@ export function RequestsSection() {
 
   return (
     <section aria-label="Requests">
-      <h3 className="t-label mb-2 text-muted">Requests</h3>
+      <h2 className="mb-2 text-[length:var(--fs-base)] font-semibold text-fg-2">Sent to you</h2>
       <ul className="overflow-hidden rounded-card border border-border bg-surface [&>li+li]:border-t [&>li+li]:border-border">
         {asked.map((f) => (
           <Item key={f.id} sender={f} title={`${who(f)} wants to be friends`} onAccept={() => void attempt(() => api.respondFriend(f.id, true))} onDecline={() => void attempt(() => api.respondFriend(f.id, false))} />

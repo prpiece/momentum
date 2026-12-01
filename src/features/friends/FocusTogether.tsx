@@ -1,24 +1,62 @@
-import { format } from "date-fns";
 import { useEffect, useMemo, useState } from "react";
 import { Switch } from "../../components/ui/Switch";
+import { formatTime } from "../../domain/dates";
 import { useSync } from "../../lib/sync/engine";
 import { setShareFocus, SocialError } from "../../lib/sync/social";
 import { supabase } from "../../lib/sync/supabase";
 import { useFocus } from "../../stores/focus";
+import { useSettings } from "../../stores/settings";
 import { useSocial } from "../../stores/social";
 import { toast } from "../../stores/toast";
 import { useNow } from "../focus/FocusView";
 import { joinFocus, publishFocus } from "./focusSession";
 
-/** In the Focus view: share that you're focusing (off by default), and join friends who are. */
-export function FocusTogether() {
+/** Friends with a session running, with a Join that starts yours ending when theirs does (D260). Signed-in only. */
+export function FocusingNow() {
   const me = useSync((s) => s.account);
   const friends = useSocial((s) => s.friends);
   const focusing = useSocial((s) => s.focusing);
   const idle = useFocus((s) => s.timer.status === "idle" || s.timer.status === "done");
-  const [on, setOn] = useState<boolean | null>(null);
+  const fmt = useSettings((s) => s.settings.timeFormat);
   const now = useNow(!!me, 30_000);
+  const rows = useMemo(
+    () =>
+      Object.entries(focusing)
+        .map(([id, endsAt]) => ({ friend: friends.find((f) => f.id === id), endsAt }))
+        .filter((r): r is { friend: NonNullable<typeof r.friend>; endsAt: string } => !!r.friend && Date.parse(r.endsAt) > now),
+    [focusing, friends, now],
+  );
+  if (!me) return null;
+  return (
+    <section aria-label="Focusing now" className="flex flex-col gap-3">
+      <h2 className="text-[length:var(--fs-base)] font-semibold">Focusing now</h2>
+      {rows.length === 0 && <p className="text-[length:var(--fs-sm)] text-muted">No friends are focusing right now.</p>}
+      {rows.map(({ friend, endsAt }) => {
+        const name = friend.displayName || `@${friend.handle}`;
+        return (
+          <div key={friend.id} className="flex items-center gap-3 rounded-card border border-border px-3 py-2.5">
+            <span aria-hidden className="relative grid size-[34px] shrink-0 place-items-center rounded-full bg-fg text-[length:var(--fs-sm)] font-semibold uppercase text-bg">
+              {(friend.displayName || friend.handle).slice(0, 2)}
+              <span className="absolute -bottom-px -right-px size-2.5 rounded-full border-2 border-surface bg-success" />
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate font-semibold">{name}</span>
+              <span className="text-[length:var(--fs-xs)] tabular-nums text-fg-2">until {formatTime(new Date(endsAt), fmt)}</span>
+            </span>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={!idle} title={idle ? "Start a session that ends when theirs does" : "Stop your current session first"} onClick={() => joinFocus(endsAt)}>
+              Join
+            </button>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
 
+/** "Let friends see I'm focusing": the share_focus flag on your profile (off by default). */
+export function ShareFocusToggle() {
+  const me = useSync((s) => s.account);
+  const [on, setOn] = useState<boolean | null>(null);
   useEffect(() => {
     if (!me) return;
     let live = true;
@@ -30,16 +68,7 @@ export function FocusTogether() {
       .then(({ data }) => live && setOn(data?.share_focus === true));
     return () => void (live = false);
   }, [me]);
-
-  const rows = useMemo(
-    () =>
-      Object.entries(focusing)
-        .map(([id, endsAt]) => ({ friend: friends.find((f) => f.id === id), endsAt }))
-        .filter((r): r is { friend: NonNullable<typeof r.friend>; endsAt: string } => !!r.friend && Date.parse(r.endsAt) > now),
-    [focusing, friends, now],
-  );
   if (!me) return null;
-
   const toggle = async (v: boolean) => {
     try {
       await setShareFocus(v, me);
@@ -49,33 +78,13 @@ export function FocusTogether() {
       toast(e instanceof SocialError ? e.message : "Couldn't change that.");
     }
   };
-
   return (
-    <div className="space-y-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="t-label mb-1 text-muted">Focus together</h2>
-          <p className="text-[length:var(--fs-sm)] text-fg-2">Let friends see when I'm focusing</p>
-          <p className="text-[length:var(--fs-xs)] text-muted">They see that a session is running and when it ends, never what you work on.</p>
-        </div>
-        <Switch checked={on === true} onChange={(v) => void toggle(v)} label="Let friends see when I'm focusing" />
-      </div>
-      {rows.length > 0 && (
-        <ul aria-label="Friends focusing now" className="space-y-0.5">
-          {rows.map(({ friend, endsAt }) => (
-            <li key={friend.id} className="flex min-h-[var(--row)] items-center gap-2 text-[length:var(--fs-sm)]">
-              <span className="size-2 shrink-0 rounded-full bg-success" aria-hidden />
-              <span className="min-w-0 flex-1 truncate">
-                <b className="font-medium">@{friend.handle}</b>
-                <span className="ml-1.5 tabular-nums text-muted">until {format(new Date(endsAt), "HH:mm")}</span>
-              </span>
-              <button type="button" className="btn btn-secondary btn-sm" disabled={!idle} title={idle ? "Start a session that ends when theirs does" : "Stop your current session first"} onClick={() => joinFocus(endsAt)}>
-                Join
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <label className="flex items-center justify-between gap-3 border-t border-border px-3 py-3 first:border-t-0">
+      <span className="flex flex-col gap-0.5">
+        <span className="font-medium">Let friends see I'm focusing</span>
+        <span className="text-[length:var(--fs-xs)] text-muted">Only that you are, and until when</span>
+      </span>
+      <Switch checked={on === true} onChange={(v) => void toggle(v)} label="Let friends see I'm focusing" />
+    </label>
   );
 }

@@ -33,7 +33,7 @@ export function HelpSection() {
         if (!rows.length) return null;
         return (
           <section key={group}>
-            <h3 className="mb-1 t-label text-muted">{group}</h3>
+            <h3 className="mb-1 text-[length:var(--fs-base)] font-semibold text-fg-2">{group}</h3>
             <ul className="divide-y divide-border">
               {rows.map((f) => {
                 const Icon = FEATURE_ICON[f.icon];
@@ -59,14 +59,14 @@ export function HelpSection() {
             update({ gettingStarted: { ...gs, dismissed: false } });
             go("today");
           }}
-          className="h-9 rounded-control border border-border px-3 text-sm hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent"
+          className="btn btn-secondary"
         >
           Show Getting started
         </button>
-        <button type="button" onClick={openTour} className="h-9 rounded-control border border-border px-3 text-sm hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent">
+        <button type="button" onClick={openTour} className="btn btn-secondary">
           Take the tour
         </button>
-        <button type="button" onClick={() => setReporting(true)} className="h-9 rounded-control border border-border px-3 text-sm hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent">
+        <button type="button" onClick={() => setReporting(true)} className="btn btn-secondary">
           Report a problem
         </button>
         {reporting && <ReportDialog onClose={() => setReporting(false)} />}

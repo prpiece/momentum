@@ -21,6 +21,14 @@ import { derive } from "../../domain/taskViews";
 import { useDerived } from "../tasks/selectors";
 
 
+/** What each box is called on the page (mock 11) and the one line under it. The domain's titles stay for menus and settings. */
+const LABEL: Record<Quadrant, { name: string; line: string }> = {
+  1: { name: "Do", line: "first, today or tomorrow" },
+  2: { name: "Schedule", line: "gets planned into your week" },
+  3: { name: "Delegate", line: "ask someone else" },
+  4: { name: "Drop", line: "let it go, or Someday" },
+};
+
 /** Move tasks into a quadrant (drop handler and the keyboard menu entries share it). */
 function moveToQuadrant(ids: string[], q: Quadrant) {
   const { tasks, lists } = useData.getState();
@@ -58,9 +66,16 @@ export function MatrixView({ vms, defaults }: { vms: readonly TaskVM[]; defaults
       <div className="flex items-center justify-end pb-2">
         <RulesEditor />
       </div>
-      <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-2 gap-3">
-        {QUADRANTS.map((q) => (
-          <QuadrantPanel key={q} q={q} items={groups[q]} defaults={defaults} />
+      <div className="grid min-h-0 flex-1 grid-cols-[auto_1fr_1fr] grid-rows-[auto_1fr_1fr] gap-x-3.5 gap-y-3 max-[719px]:grid-cols-1 max-[719px]:grid-rows-none max-[719px]:overflow-y-auto">
+        <span className="max-[719px]:hidden" />
+        <span className="px-1 text-[length:var(--fs-xs)] font-semibold text-muted max-[719px]:hidden">Urgent</span>
+        <span className="px-1 text-[length:var(--fs-xs)] font-semibold text-muted max-[719px]:hidden">Not urgent</span>
+        {([[1, 2, "Important"], [3, 4, "Not important"]] as const).map(([a, b, row]) => (
+          <div key={row} className="contents">
+            <span className="self-center text-[length:var(--fs-xs)] font-semibold text-muted [text-orientation:mixed] [transform:rotate(180deg)] [writing-mode:vertical-rl] max-[719px]:hidden">{row}</span>
+            <QuadrantPanel q={a} items={groups[a]} defaults={defaults} />
+            <QuadrantPanel q={b} items={groups[b]} defaults={defaults} />
+          </div>
         ))}
       </div>
     </div>
@@ -78,9 +93,9 @@ function QuadrantPanel({ q, items, defaults }: { q: Quadrant; items: TaskVM[]; d
     <section
       ref={setNodeRef}
       aria-label={info.title}
-      className={`flex min-h-0 flex-col overflow-hidden rounded-card border px-2 pb-2 pt-2.5 ${isOver ? "border-accent-text bg-accent-soft ring-2 ring-accent-text" : "border-border bg-surface"}`}
+      className={`flex min-h-0 flex-col gap-1.5 overflow-hidden rounded-card border p-3.5 max-[719px]:min-h-48 ${isOver ? "border-accent-text bg-accent-soft ring-2 ring-accent-text" : "border-border bg-surface"}`}
     >
-      <header className="flex items-center gap-2 px-1 pb-2">
+      <header className="flex items-baseline gap-2 px-0.5 pb-1">
         <button
           ref={menu.anchor}
           type="button"
@@ -89,18 +104,18 @@ function QuadrantPanel({ q, items, defaults }: { q: Quadrant; items: TaskVM[]; d
           onClick={menu.toggle}
           className="-mx-1 shrink-0 rounded-control px-1 py-0.5"
         >
-          <span className="block h-[18px] w-[3px] rounded-xs" style={{ background: QUADRANT_VAR[q] }} />
+          <span className="block size-2 rounded-[3px]" style={{ background: QUADRANT_VAR[q] }} />
         </button>
         {menu.open && (
           <Popover anchor={menu.anchor} onClose={menu.close} className="w-64 p-3">
             <QuadrantColorPanel q={q} />
           </Popover>
         )}
-        <h2 className="text-[length:var(--fs-sm)] font-semibold">{info.title}</h2>
-        <span className="truncate text-[length:var(--fs-xs)] text-muted">{info.hint}</span>
-        <span className="ml-auto text-[length:var(--fs-xs)] tabular-nums text-muted">{items.length}</span>
+        <h2 className="t-heading text-[length:var(--fs-lg)]" title={`${info.title}: ${info.hint}`}>{LABEL[q].name}</h2>
+        <span className="tabular-nums text-muted">{items.length}</span>
+        <span className="ml-auto truncate text-[length:var(--fs-xs)] text-muted">{LABEL[q].line}</span>
       </header>
-      <ul className="min-h-0 flex-1 overflow-y-auto">
+      <ul className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
         {items.map((vm) => (
           <MatrixItem key={vm.task.id} vm={vm} />
         ))}
@@ -131,18 +146,30 @@ function MatrixItem({ vm }: { vm: TaskVM }) {
       onClick={() => !justDragged() && openTask(t.id, vm.key)}
       onContextMenu={(e) => openContextMenu(e, [...taskMenu(t.id, vm.key), "sep", ...QUADRANTS.map((q) => ({ label: `Move to ${QUADRANT_INFO[q].title}`, icon: <ArrowRightLeft size={14} />, run: () => moveToQuadrant([t.id], q) }))])}
       onKeyDown={rowKeys(() => openTask(t.id, vm.key), listeners?.onKeyDown)}
-      className={`flex h-[var(--row-compact)] cursor-grab items-center gap-2.5 rounded-control px-1 text-[length:var(--fs-sm)] ${selected ? "bg-accent-soft" : "hover:bg-surface-2"} ${isDragging ? "opacity-40" : ""}`}
+      className={`flex min-h-9 cursor-grab items-center gap-2.5 rounded-control border border-border px-2.5 py-1.5 text-[length:var(--fs-sm)] ${selected ? "bg-accent-soft" : "hover:bg-surface-2"} ${isDragging ? "opacity-40" : ""}`}
     >
       <TaskCheckbox status={t.status} priority={t.priority} onToggle={() => toggleDone(t.id, vm.key)} label={`Complete ${t.title}`} size={16} />
-      <span className="min-w-0 flex-1 truncate font-medium">{t.title}</span>
+      <span className="min-w-0 flex-1 truncate font-medium text-fg">{t.title}</span>
       {kids.length > 0 && (
         <span className="flex shrink-0 items-center gap-[3px] tabular-nums text-muted" aria-label="Subtasks done">
           <ListTree size={16} strokeWidth={1.75} />
           {kids.filter((k) => k.task.status !== "open").length}/{kids.length}
         </span>
       )}
-      {dayOf(vm) && <span className={`shrink-0 tabular-nums ${isOverdue(vm, today) ? "text-danger" : "text-fg-2"}`}>{relativeDayLabel(dayOf(vm)!, today)}</span>}
-      {list && list.id !== "inbox" && <span className="max-w-24 shrink-0 truncate text-muted">{list.name}</span>}
+      <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[length:var(--fs-xs)] text-fg-2">
+        {list && list.id !== "inbox" && (
+          <>
+            {list.color && <span aria-hidden className="size-1.5 rounded-[2px]" style={{ background: list.color }} />}
+            <span className="max-w-28 truncate">{list.name}</span>
+          </>
+        )}
+        {(t.deadline ?? dayOf(vm)) && (
+          <span className={`tabular-nums ${isOverdue(vm, today) ? "text-danger" : ""}`}>
+            {list && list.id !== "inbox" ? "· " : ""}
+            {relativeDayLabel((t.deadline ?? dayOf(vm))!, today)}
+          </span>
+        )}
+      </span>
     </li>
   );
 }

@@ -5,6 +5,7 @@ import { formatTime, relativeDayLabel, toLocalDate, todayLocal } from "../domain
 import { parseQuickAdd, planningChipLabel, withoutToken, withToken, type ChipKind } from "../domain/quickAdd";
 import { contextLabel, type QuickAddContext } from "../domain/quickAddContext";
 import { describeRule } from "../domain/recurrence";
+import { deadlineHint } from "../domain/planText";
 import { PRIORITY_LABEL } from "../domain/types";
 import { apply, readAppearance } from "../lib/applySettings";
 import { parseVoicePopupEvent, type CompleteCandidate } from "../domain/voice";
@@ -49,6 +50,19 @@ export function QuickAddWindow() {
   useEffect(() => {
     if (!text) setSpoken(false);
   }, [text]);
+
+  // "Plan time for it" (v2, mock 04): a dated entry with an hour or more reads as a deadline; the switch adds `$assignment`.
+  const studyChip = parsed.chips.find((c) => c.kind === "study");
+  const hint = parsing && !confirm ? deadlineHint(parsed, todayLocal(), appearance?.timeFormat ?? "24h") : null;
+  const togglePlan = () =>
+    setText((t) => (studyChip ? `${t.slice(0, studyChip.start)}${t.slice(studyChip.end)}`.replace(/\s+/g, " ").trim() : `${t.trimEnd()} $assignment`));
+  const hasHint = hint !== null;
+  useEffect(() => {
+    void (async () => {
+      const [{ getCurrentWindow }, { LogicalSize }] = await Promise.all([import("@tauri-apps/api/window"), import("@tauri-apps/api/dpi")]);
+      await getCurrentWindow().setSize(new LogicalSize(620, hasHint ? 230 : 160));
+    })().catch(() => undefined);
+  }, [hasHint]);
 
   useEffect(() => {
     if (appearance) apply(appearance);
@@ -231,6 +245,7 @@ export function QuickAddWindow() {
             {voice.message}
           </span>
         )}
+        {(context || parsed.chips.length > 0) && <span className="mr-0.5 text-[length:var(--fs-xs)] text-muted">Read as</span>}
         {context && (
           <span className="pchip">
             {context.kind === "list" ? <List size={14} strokeWidth={1.75} /> : <CalendarDays size={14} strokeWidth={1.75} />}
@@ -264,6 +279,17 @@ export function QuickAddWindow() {
           </>
         )}
       </div>
+      {hint && (
+        <div className="mt-2.5 flex items-center gap-3 rounded-card bg-surface-2 px-3.5 py-2.5">
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="font-semibold">Plan time for it</span>
+            <span className="truncate text-[length:var(--fs-xs)] text-fg-2">{hint}</span>
+          </span>
+          <button type="button" role="switch" aria-checked={!!studyChip} aria-label="Plan time for it" onClick={togglePlan} className={`relative h-5 w-[34px] shrink-0 rounded-full ${studyChip ? "bg-fg" : "bg-control-border"}`}>
+            <span className={`absolute top-0.5 size-4 rounded-full bg-surface shadow-[0_1px_2px_rgba(14,15,21,0.2)] ${studyChip ? "left-4" : "left-0.5"}`} />
+          </button>
+        </div>
+      )}
       </div>
       <div className="flex h-10 shrink-0 items-center gap-3 border-t border-border pl-4 pr-3 text-[length:var(--fs-xs)] text-muted">
         <span className="flex-1" />
@@ -273,6 +299,9 @@ export function QuickAddWindow() {
         <span className="inline-flex items-center gap-1.5">
           <kbd className="kbd">Esc</kbd> {parsed.chips.length && !raw ? "plain text" : "close"}
         </span>
+        <button type="button" disabled={!text.trim() || busy || confirm !== null} onClick={() => void submit()} className="btn btn-primary btn-sm">
+          {parsed.listName ? `Add to ${lists.find((n) => nameKey(n) === nameKey(parsed.listName ?? "")) ?? parsed.listName}` : "Add"}
+        </button>
       </div>
     </div>
   );

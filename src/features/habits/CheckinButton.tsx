@@ -1,5 +1,5 @@
 import { Check, Plus, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Popover } from "../../components/ui/Popover";
 import { accentForeground } from "../../domain/color";
 import { relativeDayLabel, todayLocal } from "../../domain/dates";
@@ -17,7 +17,7 @@ export const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1
  * (count; right-click removes one), or tap to type an amount (amount). Limit and quit habits open a
  * popover: log an amount against the cap, or log a slip. They turn red once the day is over the line.
  */
-export function CheckinButton({ habit, date, size = 36 }: { habit: Habit; date: LocalDate; size?: number }) {
+export function CheckinButton({ habit, date, size = 36, label: text }: { habit: Habit; date: LocalDate; size?: number; /** A text button (habit cards) instead of the ring. */ label?: ReactNode }) {
   const records = useHabits((s) => s.checkins[habit.id]);
   const weekStart = useSettings((s) => s.settings.weekStart);
   // A weekly goal (D267) shows the week's total against its target; the day's own value is what a tap changes.
@@ -63,10 +63,10 @@ export function CheckinButton({ habit, date, size = 36 }: { habit: Habit; date: 
           }
         }}
         onContextMenu={(e) => openContextMenu(e, habitMenu(habit, date))}
-        className="relative grid shrink-0 place-items-center rounded-full transition-transform duration-[var(--dur)] active:scale-95"
-        style={{ width: size, height: size }}
+        className={text ? `btn btn-secondary btn-sm shrink-0 whitespace-nowrap ${done && build ? "text-fg-2" : failed && !quit ? "text-danger" : ""}` : "relative grid shrink-0 place-items-center rounded-full transition-transform duration-[var(--dur)] active:scale-95"}
+        style={text ? undefined : { width: size, height: size }}
       >
-        <svg width={size} height={size} className="absolute inset-0 -rotate-90" aria-hidden="true">
+        {text ? text : <><svg width={size} height={size} className="absolute inset-0 -rotate-90" aria-hidden="true">
           <circle cx={size / 2} cy={size / 2} r={r} fill={fill} stroke="var(--border)" strokeWidth={fill === "transparent" ? 2.5 : 0} />
           {fill === "transparent" && progress > 0 && (
             <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={habit.color} strokeWidth={3} strokeLinecap="round" strokeDasharray={`${circ * progress} ${circ}`} className="transition-[stroke-dasharray] duration-[400ms] ease-[var(--ease-out)]" />
@@ -90,7 +90,7 @@ export function CheckinButton({ habit, date, size = 36 }: { habit: Habit; date: 
           ) : (
             <Plus size={size * 0.4} className="text-muted" />
           )}
-        </span>
+        </span></>}
       </button>
       {editing && typed && (
         <Popover anchor={anchor} onClose={() => setEditing(false)} className="w-56 p-3">

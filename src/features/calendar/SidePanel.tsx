@@ -2,16 +2,14 @@ import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { addMonths, format, startOfMonth } from "date-fns";
 import { ChevronLeft, ChevronRight, Inbox } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { TaskCheckbox } from "../../components/ui/TaskCheckbox";
 import { viewDays } from "../../domain/calendar";
-import { daysBetween, fromLocalDate, toLocalDate, todayLocal } from "../../domain/dates";
+import { daysBetween, formatMinutes, fromLocalDate, toLocalDate, todayLocal } from "../../domain/dates";
 import { sortVMs, type TaskVM } from "../../domain/taskViews";
-import { PRIORITIES, PRIORITY_LABEL, type Priority, type WeekStart } from "../../domain/types";
+import { PRIORITIES, PRIORITY_LABEL, type Priority, type TaskList, type WeekStart } from "../../domain/types";
 import { useData } from "../../stores/data";
 import { useSettings } from "../../stores/settings";
 import { openContextMenu, openTask, setCalAnchor, setCalSpan, useUi } from "../../stores/ui";
 import { DoesntFit } from "../planning/DoesntFit";
-import { toggleDone } from "../tasks/actions";
 import { taskMenu } from "../tasks/taskMenu";
 import { useDerived } from "../tasks/selectors";
 
@@ -21,15 +19,30 @@ const MAX_SPAN = 14;
 /** Mini month picker + "Arrange tasks": unscheduled tasks to drag onto the calendar. */
 export function SidePanel({ weekStart, visible }: { weekStart: WeekStart; visible: string[] }) {
   return (
-    <aside aria-label="Calendar panel" className="flex w-[var(--side-panel)] shrink-0 flex-col border-l border-border">
-      <MiniMonth weekStart={weekStart} visible={visible} />
-      <div className="max-h-[40%] shrink-0 overflow-y-auto border-b border-border px-1 empty:hidden">
+    <aside aria-label="Calendar panel" className="flex w-[232px] shrink-0 flex-col border-l border-border">
+      <ArrangeTasks />
+      <div className="max-h-[30%] shrink-0 overflow-y-auto border-t border-border px-3 py-1 empty:hidden">
         <DoesntFit />
       </div>
-      <ArrangeTasks />
+      <details className="shrink-0 border-t border-border">
+        <summary className="cursor-pointer px-4 py-2.5 text-[length:var(--fs-sm)] font-medium text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-accent-text">Jump to a date</summary>
+        <MiniMonth weekStart={weekStart} visible={visible} />
+      </details>
+      <div className="flex shrink-0 flex-col gap-2 border-t border-border px-4 py-3 text-[length:var(--fs-xs)] text-fg-2">
+        <Key swatch="bg-surface-2">Busy: classes, shifts</Key>
+        <Key swatch="border border-dashed border-muted">Planned by Momentum</Key>
+        <Key swatch="border border-fg">Happening now</Key>
+      </div>
     </aside>
   );
 }
+
+const Key = ({ swatch, children }: { swatch: string; children: string }) => (
+  <span className="flex items-center gap-2">
+    <span className={`h-3 w-[18px] rounded-[4px] ${swatch}`} />
+    {children}
+  </span>
+);
 
 function showRange(lo: string, hi: string) {
   const n = daysBetween(lo, hi) + 1;
@@ -77,7 +90,7 @@ function MiniMonth({ weekStart, visible }: { weekStart: WeekStart; visible: stri
     window.addEventListener("pointercancel", onCancel);
   };
   return (
-    <div className="border-b border-border p-3">
+    <div className="px-3 pb-3">
       <div className="mb-2 flex items-center">
         <span className="flex-1 text-[length:var(--fs-sm)] font-semibold">{format(fromLocalDate(month), "MMMM yyyy")}</span>
         <button type="button" aria-label="Previous month" onClick={() => shift(-1)} className="btn btn-ghost btn-sm icon-btn text-muted">
@@ -132,33 +145,35 @@ function ArrangeTasks() {
     [derived, listId, minPriority],
   );
   return (
-    <div ref={setNodeRef} className={`flex min-h-0 flex-1 flex-col transition-colors ${isOver ? "bg-accent-soft" : ""}`}>
-      <div className="px-3 pt-3">
-        <h3 className="flex items-center gap-2"><span className="t-label text-muted">Arrange tasks</span><span className="t-count inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-surface-2 px-1.5 text-[length:var(--fs-xs)] font-semibold tabular-nums text-fg-2">{tasks.length}</span></h3>
-        <p className="mt-0.5 text-[length:var(--fs-xs)] text-muted">Drag onto the calendar to schedule; drag a block here to unschedule.</p>
-        <div className="mt-2 flex gap-1.5">
-          <select value={listId} onChange={(e) => setListId(e.target.value)} aria-label="Filter by list" className="input h-7 min-w-0 flex-1 px-1.5 text-xs">
-            <option value="">All lists</option>
-            {Object.values(lists)
-              .filter((l) => !l.archived)
-              .map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-          </select>
-          <select value={minPriority} onChange={(e) => setMinPriority(PRIORITIES.find((x) => x === Number(e.target.value)) ?? 0)} aria-label="Minimum priority" className="input h-7 w-auto px-1.5 text-xs">
-            {PRIORITIES.map((p) => (
-              <option key={p} value={p}>
-                {p === 0 ? "Any priority" : `${PRIORITY_LABEL[p]}+`}
+    <div ref={setNodeRef} className={`flex min-h-0 flex-1 flex-col gap-2.5 p-4 transition-colors ${isOver ? "bg-accent-soft" : ""}`}>
+      <h2 className="flex items-baseline justify-between text-[length:var(--fs-base)] font-semibold">
+        Not planned yet <span className="text-[length:var(--fs-sm)] font-normal tabular-nums text-muted">{tasks.length}</span>
+      </h2>
+      <p className="text-[length:var(--fs-sm)] leading-[1.45] text-fg-2" title="Drag a block here to unschedule it">
+        Drag onto the week, or Re-plan to find a spot.
+      </p>
+      <div className="flex gap-1.5">
+        <select value={listId} onChange={(e) => setListId(e.target.value)} aria-label="Filter by list" className="input h-7 min-w-0 flex-1 px-1.5 text-xs">
+          <option value="">All lists</option>
+          {Object.values(lists)
+            .filter((l) => !l.archived)
+            .map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
               </option>
             ))}
-          </select>
-        </div>
+        </select>
+        <select value={minPriority} onChange={(e) => setMinPriority(PRIORITIES.find((x) => x === Number(e.target.value)) ?? 0)} aria-label="Minimum priority" className="input h-7 w-auto px-1.5 text-xs">
+          {PRIORITIES.map((p) => (
+            <option key={p} value={p}>
+              {p === 0 ? "Any priority" : `${PRIORITY_LABEL[p]}+`}
+            </option>
+          ))}
+        </select>
       </div>
-      <ul className="mt-2 min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">
+      <ul className="-mx-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1">
         {tasks.map((vm) => (
-          <ArrangeItem key={vm.task.id} vm={vm} />
+          <ArrangeItem key={vm.task.id} vm={vm} list={lists[vm.task.listId]} />
         ))}
         {!tasks.length && (
           <li className="flex flex-col items-center gap-2 px-3 py-8 text-center text-[length:var(--fs-sm)] text-muted">
@@ -171,9 +186,10 @@ function ArrangeTasks() {
   );
 }
 
-function ArrangeItem({ vm }: { vm: TaskVM }) {
+function ArrangeItem({ vm, list }: { vm: TaskVM; list: TaskList | undefined }) {
   const t = vm.task;
   const { setNodeRef, attributes, listeners, isDragging } = useDraggable({ id: `arrange:${t.id}`, data: { type: "task", id: t.id, key: null } });
+  const meta = [list?.name, t.durationMin ? formatMinutes(t.durationMin) : null].filter(Boolean).join(" · ");
   return (
     <li
       ref={setNodeRef}
@@ -181,10 +197,16 @@ function ArrangeItem({ vm }: { vm: TaskVM }) {
       {...listeners}
       onClick={() => openTask(t.id)}
       onContextMenu={(e) => openContextMenu(e, taskMenu(t.id, null))}
-      className={`flex h-[var(--row)] cursor-grab items-center gap-2 rounded-control border border-border bg-surface px-2 text-[length:var(--fs-sm)] hover:border-border-strong ${isDragging ? "opacity-40" : ""}`}
+      className={`flex cursor-grab gap-2 rounded-[10px] border border-border bg-surface p-2.5 hover:border-border-strong ${isDragging ? "opacity-40" : ""}`}
     >
-      <TaskCheckbox status={t.status} priority={t.priority} onToggle={() => toggleDone(t.id)} label={`Complete ${t.title}`} size={15} />
-      <span className="truncate">{t.title}</span>
+      <span aria-hidden="true" className="leading-[1.2] tracking-[-1px] text-border-strong">⋮⋮</span>
+      <span className="flex min-w-0 flex-col gap-[3px]">
+        <span className="text-[length:var(--fs-sm)] font-medium">{t.title}</span>
+        <span className="flex items-center gap-[5px] text-[length:var(--fs-xs)] text-fg-2">
+          <span className="size-1.5 shrink-0 rounded-[2px]" style={{ background: list?.color ?? "var(--border-strong)" }} />
+          <span className="truncate">{meta}</span>
+        </span>
+      </span>
     </li>
   );
 }

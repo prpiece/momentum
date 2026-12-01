@@ -13,7 +13,7 @@ export function UndoHistory() {
   return (
     <Dialog onClose={close} label="Undo history" width="max-w-md">
       <div className="p-4">
-        <h2 className="t-title mb-3">Undo history</h2>
+        <h2 className="t-heading mb-3">Undo history</h2>
         {entries.length === 0 ? (
           <p className="py-6 text-center text-[length:var(--fs-sm)] text-muted">Nothing to undo yet. Changes are kept until you quit.</p>
         ) : (

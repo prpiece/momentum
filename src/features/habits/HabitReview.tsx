@@ -20,7 +20,7 @@ export function HabitReview({ habits }: { habits: Habit[] }) {
   const monthEnd = addDaysLocal(toLocalDate(addMonths(fromLocalDate(month), 1)), -1);
 
   return (
-    <div className="h-full space-y-8 overflow-y-auto p-6">
+    <div className="max-w-3xl space-y-8">
       <section>
         <Nav title={`Week of ${format(fromLocalDate(weekStart), "MMM d")}`} onPrev={() => setWeekStart(addDaysLocal(weekStart, -7))} onNext={() => setWeekStart(addDaysLocal(weekStart, 7))} />
         <table className="w-full text-sm">
@@ -28,7 +28,7 @@ export function HabitReview({ habits }: { habits: Habit[] }) {
             <tr>
               <th className="pb-2 text-left text-xs font-medium text-muted">Habit</th>
               {days.map((d) => (
-                <th key={d} className={`pb-2 text-center text-xs font-medium ${d === today ? "text-accent" : "text-muted"}`}>
+                <th key={d} className={`pb-2 text-center text-xs font-medium ${d === today ? "text-fg" : "text-muted"}`}>
                   {format(fromLocalDate(d), "EEEEE")}
                 </th>
               ))}

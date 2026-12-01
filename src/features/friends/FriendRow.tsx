@@ -1,15 +1,19 @@
-import { Ban, Flag, MoreHorizontal, UserMinus, UserPlus } from "lucide-react";
+import { Ban, Flag, MoreHorizontal, UserMinus, UserPlus, Video } from "lucide-react";
 import { useState } from "react";
+import { formatTime } from "../../domain/dates";
 import * as api from "../../lib/sync/social";
+import { useSettings } from "../../stores/settings";
 import { toast } from "../../stores/toast";
 import { confirm, openMenuAt, type MenuEntry } from "../../stores/ui";
 import { InviteToShareDialog } from "./InviteToShareDialog";
 import { ReportAccountDialog } from "./ReportAccountDialog";
 import { attempt } from "./attempt";
+import { joinFocus } from "./focusSession";
 
-/** One friend (or a request you sent) with its menu: invite to a share, remove, block, report. */
-export function FriendRow({ friend: f }: { friend: api.Friend }) {
+/** One friend (or a request you sent) as a card: status line, what you share with them, and their menu (invite, remove, block, report). */
+export function FriendRow({ friend: f, focusEnds, shared }: { friend: api.Friend; /** ISO end of their running focus session, if they share one. */ focusEnds?: string; /** Names of what you share with them. */ shared: string[] }) {
   const [dialog, setDialog] = useState<"invite" | "report" | null>(null);
+  const fmt = useSettings((s) => s.settings.timeFormat);
   const name = f.displayName || `@${f.handle}`;
   const waiting = f.status === "pending";
 
@@ -37,18 +41,38 @@ export function FriendRow({ friend: f }: { friend: api.Friend }) {
   ];
 
   return (
-    <li className="group/nav relative flex min-h-[var(--row)] items-center gap-3 px-3.5">
-      <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft text-[length:var(--fs-sm)] font-semibold uppercase">
-        {(f.displayName || f.handle).slice(0, 1)}
-      </span>
-      <span className="min-w-0 flex-1 truncate">
-        <b className="font-medium">{f.displayName || `@${f.handle}`}</b>
-        {f.displayName && <span className="ml-2 text-muted">@{f.handle}</span>}
-      </span>
-      {waiting && <span className="text-[length:var(--fs-sm)] text-muted">Requested</span>}
-      <button type="button" aria-label={`Options for ${name}`} onClick={(e) => openMenuAt(e.currentTarget, items())} className="btn btn-ghost icon-btn size-8 text-muted">
-        <MoreHorizontal size={16} />
-      </button>
+    <li className="group flex flex-col gap-3 rounded-card border border-border bg-surface px-4 py-3.5">
+      <div className="flex items-center gap-3">
+        <span aria-hidden className="relative grid size-[38px] shrink-0 place-items-center rounded-full bg-bg text-[length:var(--fs-base)] font-semibold uppercase">
+          {(f.displayName || f.handle).slice(0, 1)}
+          <span className={`absolute -bottom-px -right-px size-2.5 rounded-full border-2 border-surface ${focusEnds ? "bg-success" : "bg-border-strong"}`} />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="truncate font-semibold">
+            {f.displayName || `@${f.handle}`}
+            {f.displayName && <span className="ml-2 font-normal text-muted">@{f.handle}</span>}
+          </span>
+          <span className="truncate text-[length:var(--fs-sm)] tabular-nums text-fg-2">{waiting ? "Requested" : focusEnds ? `Focusing until ${formatTime(new Date(focusEnds), fmt)}` : "Not focusing right now"}</span>
+        </span>
+        {focusEnds && (
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => joinFocus(focusEnds)}>
+            <Video size={14} strokeWidth={1.75} /> Join focus
+          </button>
+        )}
+        <button type="button" aria-label={`Options for ${name}`} onClick={(e) => openMenuAt(e.currentTarget, items())} className="btn btn-ghost icon-btn size-8 text-muted">
+          <MoreHorizontal size={16} />
+        </button>
+      </div>
+      {!waiting && (
+        <div className="flex items-center justify-between gap-2.5 border-t border-border pt-2.5 text-[length:var(--fs-sm)]">
+          <span className="min-w-0 truncate text-fg-2">
+            You share: <span className="text-fg">{shared.length ? shared.join(", ") : "nothing yet"}</span>
+          </span>
+          <button type="button" onClick={() => setDialog("invite")} className="shrink-0 rounded-xs font-medium text-accent-text hover:underline">
+            Change
+          </button>
+        </div>
+      )}
       {dialog === "invite" && <InviteToShareDialog friend={f} onClose={() => setDialog(null)} />}
       {dialog === "report" && <ReportAccountDialog friend={f} onClose={() => setDialog(null)} />}
     </li>

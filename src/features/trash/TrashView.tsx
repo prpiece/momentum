@@ -19,8 +19,8 @@ export function TrashView() {
       </EmptyState>
     );
   return (
-    <div className="h-full overflow-y-auto px-[var(--gutter)] pb-10 pt-6">
-      <div className="mb-4">
+    <div className="h-full overflow-y-auto px-[var(--gutter)] pb-10 pt-[26px]">
+      <div className="mb-5">
         <PageHead title="Trash" sub={`Deleted tasks are removed after ${TRASH_DAYS} days.`}>
           <Button
             variant="danger"
@@ -45,7 +45,7 @@ export function TrashView() {
               Restore
             </Button>
             <Button
-              variant="danger"
+              variant="ghost" className="text-danger"
               onClick={async () => {
                 if (await confirm(`Delete “${task.title}” forever?`, "This can't be undone.", "Delete forever")) purgeTasks(ids);
               }}

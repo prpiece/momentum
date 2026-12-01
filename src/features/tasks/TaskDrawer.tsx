@@ -1,9 +1,8 @@
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { format } from "date-fns";
-import { Ban, CalendarCheck, CalendarDays, Check, ChevronRight, Copy, FastForward, Flag, GripVertical, Hash, Hourglass, ImagePlus, Paperclip, Pin, Plus, Send, Timer, Trash2, User, X } from "lucide-react";
+import { Ban, Check, ChevronRight, Copy, FastForward, GripVertical, Hash, Hourglass, ImagePlus, MoreHorizontal, Paperclip, Pin, Plus, Send, Timer, Trash2, X } from "lucide-react";
 import { skipMissedWithUndo } from "./taskMenu";
-import { ListGlyph } from "../../components/ui/AppIcon";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, IconButton } from "../../components/ui/Dialog";
 import { MenuItem, Popover, useMenu } from "../../components/ui/Popover";
@@ -16,10 +15,11 @@ import { importImage, MAX_IMAGE_BYTES, newFileAttachmentName, newImageName, writ
 import { missedKeys, scheduleForKey, summarizeSchedule } from "../../domain/recurrence";
 import { MAX_SUBTASK_DEPTH, PRIORITIES, PRIORITY_LABEL, PRIORITY_VAR, type Activity, type Task } from "../../domain/types";
 import { depthOf, duplicateTask, ensureTags, reorderTask, uid, updateTask, useData } from "../../stores/data";
-import { useFocus } from "../../stores/focus";
+import { startFocus, useFocus } from "../../stores/focus";
+import { dueIn } from "../../domain/courseStats";
 import { actualMinutes, actualVsEstimate } from "../../domain/timeReport";
 import { useSettings } from "../../stores/settings";
-import { closeDrawer, openTask, toast, useUi } from "../../stores/ui";
+import { closeDrawer, go, openTask, toast, useUi } from "../../stores/ui";
 import { openSend } from "../friends/friendsUi";
 import { confirmShareMove } from "../friends/moveGuard";
 import { deleteTasks, editTask, setWontDo, toggleDone } from "./actions";
@@ -76,7 +76,7 @@ export function TaskDrawer() {
       data-task-drawer
       key={task.id}
       aria-label="Task details"
-      className={`layer layer-raised ${side === "right" ? "vt-drawer-right right-0 border-y-0 border-r-0" : "vt-drawer-left left-0 border-y-0 border-l-0"} absolute bottom-0 top-12 z-40 flex w-[clamp(340px,36vw,440px)] max-w-full flex-col max-[719px]:w-full`}
+      className={`layer layer-raised ${side === "right" ? "vt-drawer-right right-2" : "vt-drawer-left left-2"} absolute bottom-2 top-2 z-40 flex w-[clamp(360px,36vw,460px)] max-w-[calc(100%-1rem)] flex-col overflow-hidden rounded-panel shadow-float max-[719px]:inset-0 max-[719px]:w-full max-[719px]:max-w-full max-[719px]:rounded-none`}
       onKeyDown={(e) => {
         if (e.key === "Escape" && !(e.target instanceof HTMLTextAreaElement)) closeSaving();
       }}
@@ -86,25 +86,59 @@ export function TaskDrawer() {
   );
 }
 
+type DrawerTab = "checklist" | "notes" | "activity";
+
 function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: string | null }) {
   const derived = useDerived();
   const lists = useData((s) => s.lists);
   const tags = useData((s) => s.tags);
   const parent = useData((s) => (t.parentId ? s.tasks[t.parentId] : undefined));
+  const section = useData((s) => (t.sectionId ? s.sections[t.sectionId] : undefined));
   const vm = derived.byId.get(t.id);
   const key = occurrenceKey ?? vm?.key ?? null;
   const shown = t.recurrence && key ? scheduleForKey(t.schedule, key) : (vm?.schedule ?? t.schedule);
   const set = (patch: Partial<Task>) => updateTask(t.id, patch);
   const tasksById = useData((s) => s.tasks);
+  const more = useMenu();
+  const kids = derived.childrenOf(t.id);
+  // Open on what the task has: its checklist or subtasks, else its notes.
+  const [tab, setTab] = useState<DrawerTab>(t.checklist.length || kids.length || !t.description ? "checklist" : "notes");
 
   const list = lists[t.listId];
-  const missed = t.status === "open" ? missedKeys(t, todayLocal()).length : 0;
+  const today = todayLocal();
+  const missed = t.status === "open" ? missedKeys(t, today).length : 0;
   const icon = (I: typeof Pin) => <I size={16} strokeWidth={1.75} />;
+  const minutes = durationMinutes(shown) ?? t.durationMin;
+  const schedulePop = () => (
+    <div className="w-80 max-w-full p-3">
+      <ScheduleEditor
+        schedule={shown}
+        recurrence={t.recurrence}
+        reminders={t.reminders}
+        onSchedule={(schedule) => void editTask(t.id, { schedule }, key)}
+        onRecurrence={(recurrence) => void editTask(t.id, { recurrence, ...(recurrence && t.schedule.kind === "none" ? { schedule: shown } : {}) }, key)}
+        onReminders={(reminders) => set({ reminders })}
+      />
+    </div>
+  );
+  const extraSet = !!t.waiting || t.tags.length > 0 || !!t.assigneeId;
+  const checklistDone = t.checklist.filter((c) => c.done).length;
+  const tabs: { id: DrawerTab; label: string }[] = [
+    { id: "checklist", label: t.checklist.length ? `Checklist · ${checklistDone} of ${t.checklist.length}` : kids.length ? `Subtasks · ${kids.filter((k) => k.task.status !== "open").length} of ${kids.length}` : "Checklist" },
+    { id: "notes", label: "Notes" },
+    { id: "activity", label: "Activity" },
+  ];
   return (
     <>
-      <header className="flex h-12 shrink-0 items-center gap-0.5 border-b border-border pl-5 pr-2">
+      <header className="flex h-12 shrink-0 items-center gap-0.5 pl-5 pr-2.5">
         <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1 text-[length:var(--fs-sm)] text-muted">
           <span className="truncate">{list?.name}</span>
+          {section && (
+            <>
+              <ChevronRight size={14} className="shrink-0" aria-hidden />
+              <span className="truncate">{section.name}</span>
+            </>
+          )}
           {parent && (
             <>
               <ChevronRight size={14} className="shrink-0" aria-hidden />
@@ -115,32 +149,39 @@ function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: str
           )}
         </nav>
         <div className="flex-1" />
-        <IconButton className="btn-sm" label={t.pinned ? "Unpin" : "Pin"} active={t.pinned} onClick={() => set({ pinned: !t.pinned })}>
-          {icon(Pin)}
+        <IconButton buttonRef={more.anchor} className="btn-sm" label="More" onClick={more.toggle}>
+          {icon(MoreHorizontal)}
         </IconButton>
-        <IconButton className="btn-sm" label="Duplicate" onClick={() => duplicateTask(t.id)}>
-          {icon(Copy)}
-        </IconButton>
-        {missed > 0 && (
-          <IconButton className="btn-sm" label={`Skip ${missed} missed to today`} onClick={() => skipMissedWithUndo(t.id)}>
-            {icon(FastForward)}
-          </IconButton>
+        {more.open && (
+          <Popover anchor={more.anchor} onClose={more.close} align="end">
+            <MenuItem icon={icon(Pin)} active={t.pinned} onSelect={() => (more.close(), set({ pinned: !t.pinned }))}>
+              {t.pinned ? "Unpin" : "Pin"}
+            </MenuItem>
+            <MenuItem icon={icon(Copy)} onSelect={() => (more.close(), duplicateTask(t.id))}>
+              Duplicate
+            </MenuItem>
+            {missed > 0 && (
+              <MenuItem icon={icon(FastForward)} onSelect={() => (more.close(), skipMissedWithUndo(t.id))}>
+                Skip {missed} missed to today
+              </MenuItem>
+            )}
+            <MenuItem icon={icon(Send)} onSelect={() => (more.close(), openSend(t.id))}>
+              Send to friend
+            </MenuItem>
+            <MenuItem icon={icon(Ban)} active={t.status === "wont_do"} onSelect={() => (more.close(), setWontDo(t.id, key))}>
+              {t.status === "wont_do" ? "Reopen" : "Won't do"}
+            </MenuItem>
+            <MenuItem danger icon={icon(Trash2)} onSelect={() => (more.close(), void deleteTasks([t.id], key))}>
+              Delete
+            </MenuItem>
+          </Popover>
         )}
-        <IconButton className="btn-sm" label="Send to friend" onClick={() => openSend(t.id)}>
-          {icon(Send)}
-        </IconButton>
-        <IconButton className="btn-sm" label={t.status === "wont_do" ? "Reopen" : "Won't do"} active={t.status === "wont_do"} onClick={() => setWontDo(t.id, key)}>
-          {icon(Ban)}
-        </IconButton>
-        <IconButton className="btn-sm" label="Delete" onClick={() => void deleteTasks([t.id], key)}>
-          {icon(Trash2)}
-        </IconButton>
         <IconButton className="btn-sm" label="Close" onClick={closeDrawer}>
           {icon(X)}
         </IconButton>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-6 py-5 max-[719px]:px-[var(--gutter)] anim-stagger [&>*]:shrink-0">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-[22px] pb-4 max-[719px]:px-[var(--gutter)] anim-stagger [&>*]:shrink-0">
         <div className="flex items-start gap-3">
           <div className="pt-1.5">
             <TaskCheckbox status={t.status} priority={t.priority} onToggle={() => toggleDone(t.id, key)} label="Complete" />
@@ -148,10 +189,10 @@ function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: str
           <TitleInput task={t} occurrenceKey={key} />
         </div>
 
-        {/* Properties (D198): chips under the title, each opening its editor; they wrap instead of clipping. */}
-        <div className="flex flex-wrap gap-1.5 pl-[30px]">
+        {/* Properties (v2): one calm column of rows; each opens its editor. Rarely used ones sit under More. */}
+        <dl className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-y-1">
           {!parent && (
-            <Prop label="List" text={list?.name ?? "None"} value={list ? <><ListGlyph icon={list.icon} color={list.color} size={14} />{list.name}</> : null}>
+            <Prop label="Course" text={list?.name ?? "None"} value={list ? <><span aria-hidden className="size-[7px] rounded-[2px]" style={{ background: list.color ?? "var(--border-strong)" }} />{list.name}</> : null}>
               {(close) => (
                 <div role="menu" className="max-h-64 min-w-44 overflow-y-auto">
                   {Object.values(lists)
@@ -166,24 +207,11 @@ function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: str
               )}
             </Prop>
           )}
-          <Prop label="Planned" text={summarizeSchedule(shown, t.recurrence?.rule ?? null)} value={shown.kind !== "none" ? <>{icon(CalendarDays)}{summarizeSchedule(shown, t.recurrence?.rule ?? null)}</> : null}>
-            {() => (
-              <div className="w-80 max-w-full p-3">
-                <ScheduleEditor
-                  schedule={shown}
-                  recurrence={t.recurrence}
-                  reminders={t.reminders}
-                  onSchedule={(schedule) => void editTask(t.id, { schedule }, key)}
-                  onRecurrence={(recurrence) => void editTask(t.id, { recurrence, ...(recurrence && t.schedule.kind === "none" ? { schedule: shown } : {}) }, key)}
-                  onReminders={(reminders) => set({ reminders })}
-                />
-              </div>
-            )}
-          </Prop>
           <Prop
-            label="Deadline"
-            text={t.deadline ? `by ${relativeDayLabel(t.deadline, todayLocal())}` : "None"}
-            value={t.deadline ? <span className={`inline-flex items-center gap-1.5 ${deadlinePassed(t, todayLocal()) ? "text-danger" : ""}`}>{icon(CalendarCheck)}by {relativeDayLabel(t.deadline, todayLocal())}</span> : null}
+            label="Due"
+            text={t.deadline ? `by ${relativeDayLabel(t.deadline, today)}` : "None"}
+            value={t.deadline ? <span className={deadlinePassed(t, today) ? "text-danger" : ""}>{relativeDayLabel(t.deadline, today)}</span> : null}
+            hint={t.deadline ? dueIn(t.deadline, today) : undefined}
           >
             {(close) => (
               <div className="p-3">
@@ -192,9 +220,10 @@ function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: str
             )}
           </Prop>
           <Prop
-            label="Duration"
-            text={(durationMinutes(shown) ?? t.durationMin) ? formatMinutes(durationMinutes(shown) ?? t.durationMin ?? 0) : "None"}
-            value={(durationMinutes(shown) ?? t.durationMin) ? <>{icon(Timer)}<span className="tabular-nums">{formatMinutes(durationMinutes(shown) ?? t.durationMin ?? 0)}</span></> : null}
+            label="Length"
+            text={minutes ? formatMinutes(minutes) : "None"}
+            value={minutes ? <span className="tabular-nums">{formatMinutes(minutes)}</span> : null}
+            hint={<ActualTime taskId={t.id} estimate={minutes} />}
           >
             {() => (
               <div className="p-3">
@@ -202,87 +231,152 @@ function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: str
               </div>
             )}
           </Prop>
-          <ActualTime taskId={t.id} estimate={durationMinutes(shown) ?? t.durationMin} />
-          <Prop
-            label="Waiting for"
-            text={t.waiting ? waitingText(t, tasksById) : "None"}
-            value={t.waiting ? <>{icon(Hourglass)}{waitingText(t, tasksById)}</> : null}
-          >
-            {(close) => (
-              <div className="p-3">
-                <WaitingEditor task={t} onChange={(waiting) => (set({ waiting }), close())} />
-              </div>
-            )}
+          <Prop label="Scheduled" text={summarizeSchedule(shown, null)} value={shown.kind !== "none" ? summarizeSchedule(shown, null) : null}>
+            {schedulePop}
           </Prop>
           <Prop
             label="Priority"
             text={PRIORITY_LABEL[t.priority]}
-            value={t.priority ? <><Flag size={16} strokeWidth={1.75} style={{ color: PRIORITY_VAR[t.priority] }} fill={PRIORITY_VAR[t.priority]} />{PRIORITY_LABEL[t.priority]}</> : null}
+            value={t.priority ? <><span aria-hidden className="size-2 rounded-full" style={{ background: PRIORITY_VAR[t.priority] }} />{PRIORITY_LABEL[t.priority]}</> : null}
           >
             {(close) => (
               <div role="menu" aria-label="Priority">
                 {[...PRIORITIES].reverse().map((p) => (
-                  <MenuItem key={p} active={t.priority === p} icon={<Flag size={16} strokeWidth={1.75} style={{ color: PRIORITY_VAR[p] }} fill={p ? PRIORITY_VAR[p] : "none"} />} onSelect={() => (set({ priority: p }), close())}>
+                  <MenuItem key={p} active={t.priority === p} icon={<span aria-hidden className="size-2 rounded-full" style={{ background: p ? PRIORITY_VAR[p] : "var(--border-strong)" }} />} onSelect={() => (set({ priority: p }), close())}>
                     {PRIORITY_LABEL[p]}
                   </MenuItem>
                 ))}
               </div>
             )}
           </Prop>
-          <AssignProp task={t} />
-          <Prop
-            label="Tags"
-            quiet
-            text={t.tags.length ? t.tags.map((id) => tags[id]?.name).filter(Boolean).map((n) => `#${n}`).join(" ") : "None"}
-            value={t.tags.length ? t.tags.map((id) => tags[id] && `#${tags[id].name}`).filter(Boolean).join(" ") : null}
-          >
-            {() => (
-              <div className="w-72 max-w-full p-3">
-                <TagEditor task={t} tags={tags} />
-              </div>
-            )}
+          <Prop label="Repeats" text={t.recurrence ? summarizeSchedule(shown, t.recurrence.rule) : "No"} value={t.recurrence ? summarizeSchedule(shown, t.recurrence.rule) : <span className="text-fg-2">No</span>}>
+            {schedulePop}
           </Prop>
-        </div>
+        </dl>
+        <details open={extraSet} className="group/more -mt-1">
+          <summary className="flex h-7 cursor-pointer list-none items-center gap-1 rounded-control px-2 text-[length:var(--fs-sm)] text-muted hover:text-fg">
+            <ChevronRight size={14} className="transition-transform group-open/more:rotate-90" aria-hidden /> More properties
+          </summary>
+          <dl className="mt-1 grid grid-cols-[96px_minmax(0,1fr)] items-center gap-y-1">
+            <Prop
+              label="Waiting for"
+              text={t.waiting ? waitingText(t, tasksById) : "None"}
+              value={t.waiting ? <><Hourglass size={14} strokeWidth={1.75} />{waitingText(t, tasksById)}</> : null}
+            >
+              {(close) => (
+                <div className="p-3">
+                  <WaitingEditor task={t} onChange={(waiting) => (set({ waiting }), close())} />
+                </div>
+              )}
+            </Prop>
+            <AssignProp task={t} />
+            <Prop
+              label="Tags"
+              text={t.tags.length ? t.tags.map((id) => tags[id]?.name).filter(Boolean).map((n) => `#${n}`).join(" ") : "None"}
+              value={t.tags.length ? t.tags.map((id) => tags[id] && `#${tags[id].name}`).filter(Boolean).join(" ") : null}
+            >
+              {() => (
+                <div className="w-72 max-w-full p-3">
+                  <TagEditor task={t} tags={tags} />
+                </div>
+              )}
+            </Prop>
+          </dl>
+        </details>
 
         <DrawerPlan task={t} shown={shown} occurrenceKey={key} />
         <StudyControl task={t} />
-        <Description task={t} />
-        <Blocking task={t} />
-        <Subtasks task={t} />
-        <Checklist task={t} />
-        <TaskComments task={t} />
-        <ActivityLog task={t} />
+
+        <div role="tablist" aria-label="Task sections" className="flex gap-4 border-b border-border" onKeyDown={(e) => {
+          const i = tabs.findIndex((x) => x.id === tab);
+          const next = e.key === "ArrowRight" ? tabs[(i + 1) % tabs.length] : e.key === "ArrowLeft" ? tabs[(i + tabs.length - 1) % tabs.length] : null;
+          if (!next) return;
+          e.preventDefault();
+          setTab(next.id);
+          requestAnimationFrame(() => document.getElementById(`drawer-tab-${next.id}`)?.focus());
+        }}>
+          {tabs.map((x) => (
+            <button
+              key={x.id}
+              id={`drawer-tab-${x.id}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === x.id}
+              aria-controls="drawer-tabpanel"
+              tabIndex={tab === x.id ? 0 : -1}
+              onClick={() => setTab(x.id)}
+              className={`-mb-px h-9 whitespace-nowrap border-b-2 text-[length:var(--fs-sm)] tabular-nums outline-none focus-visible:rounded-xs focus-visible:ring-2 focus-visible:ring-accent-text ${tab === x.id ? "border-fg font-semibold text-fg" : "border-transparent font-medium text-fg-2 hover:text-fg"}`}
+            >
+              {x.label}
+            </button>
+          ))}
+        </div>
+        <div id="drawer-tabpanel" role="tabpanel" aria-labelledby={`drawer-tab-${tab}`} className="flex flex-col gap-2">
+          {tab === "checklist" && (
+            <>
+              <Checklist task={t} />
+              <Subtasks task={t} />
+              <Blocking task={t} />
+            </>
+          )}
+          {tab === "notes" && <Description task={t} />}
+          {tab === "activity" && (
+            <>
+              <TaskComments task={t} />
+              <ActivityLog task={t} />
+            </>
+          )}
+        </div>
       </div>
 
+      <footer className="flex shrink-0 justify-end gap-2 border-t border-border px-[22px] py-3.5">
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={() => {
+            startFocus("pomodoro", t.id);
+            go("focus");
+          }}
+        >
+          <Timer size={16} strokeWidth={1.75} /> Focus on this
+        </button>
+        <button type="button" className="btn btn-primary" onClick={() => toggleDone(t.id, key)}>
+          <Check size={16} strokeWidth={2} /> {t.status === "open" ? "Mark done" : "Reopen"}
+        </button>
+      </footer>
     </>
   );
 }
 
 /**
- * One property chip under the title: its value (or its name, muted, when unset); opens its editor in a popover, and focus returns to the chip on close.
- * Set properties are filled chips; unset ones and tags (`quiet`) have no fill until hovered, the way rows show tags as plain text (D206).
+ * One property row (v2, mock 10): a grey label and the value, which opens its editor in a popover; focus returns to
+ * the button on close. An unset property reads "Add" in grey. `hint` is the small grey note after the value.
  */
-function Prop({ label, text, value, quiet, children }: { label: string; text: string; value: ReactNode; quiet?: boolean; children: (close: () => void) => ReactNode }) {
+function Prop({ label, text, value, hint, children }: { label: string; text: string; value: ReactNode; hint?: ReactNode; children: (close: () => void) => ReactNode }) {
   const m = useMenu();
   const close = () => (m.close(), m.anchor.current?.focus());
   return (
     <>
-      <button
-        ref={m.anchor}
-        type="button"
-        aria-label={`${label}: ${text}`}
-        aria-haspopup="dialog"
-        aria-expanded={m.open}
-        onClick={m.toggle}
-        className={`chip h-auto min-h-8 max-w-full gap-1.5 whitespace-normal break-words rounded-control px-2.5 py-1 text-left text-[length:var(--fs-sm)] max-[719px]:min-h-[var(--touch)] [&>svg]:shrink-0 ${value && !quiet ? "hover:bg-border" : "bg-transparent text-muted hover:bg-surface-2 hover:text-fg"}`}
-      >
-        {value ?? <><Plus size={14} strokeWidth={1.75} />{label}</>}
-      </button>
-      {m.open && (
-        <Popover anchor={m.anchor} onClose={close}>
-          {children(close)}
-        </Popover>
-      )}
+      <dt className="text-[length:var(--fs-sm)] text-muted">{label}</dt>
+      <dd className="m-0">
+        <button
+          ref={m.anchor}
+          type="button"
+          aria-label={`${label}: ${text}`}
+          aria-haspopup="dialog"
+          aria-expanded={m.open}
+          onClick={m.toggle}
+          className="flex min-h-8 w-full items-center gap-2 rounded-control px-2 text-left text-[length:var(--fs-base)] hover:bg-surface-2 max-[719px]:min-h-[var(--touch)] [&>svg]:shrink-0"
+        >
+          {value ? <span className="inline-flex min-w-0 items-center gap-2 font-medium">{value}</span> : <span className="inline-flex items-center gap-1 text-muted"><Plus size={14} strokeWidth={1.75} />Add</span>}
+          {hint && <span className="min-w-0 text-[length:var(--fs-xs)] text-muted">{hint}</span>}
+        </button>
+        {m.open && (
+          <Popover anchor={m.anchor} onClose={close}>
+            {children(close)}
+          </Popover>
+        )}
+      </dd>
     </>
   );
 }
@@ -294,9 +388,15 @@ function AssignProp({ task: t }: { task: Task }) {
   const label = useAssigneeLabel(t.assigneeId);
   if (!shared) return null;
   const text = !t.assigneeId ? "Unassigned" : label === "You" ? "You" : label ? `@${label}` : "Someone";
-  if (!canEdit(t.listId)) return t.assigneeId ? <span className="chip h-auto min-h-8 gap-1.5 px-2.5 text-[length:var(--fs-sm)]" aria-label={`Assigned to: ${text}`}><User size={16} strokeWidth={1.75} />{text}</span> : null;
+  if (!canEdit(t.listId))
+    return t.assigneeId ? (
+      <>
+        <dt className="text-[length:var(--fs-sm)] text-muted">Assign to</dt>
+        <dd className="m-0 px-2 py-1.5 font-medium" aria-label={`Assigned to: ${text}`}>{text}</dd>
+      </>
+    ) : null;
   return (
-    <Prop label="Assign to" text={text} value={t.assigneeId ? <><User size={16} strokeWidth={1.75} />{text}</> : null}>
+    <Prop label="Assign to" text={text} value={t.assigneeId ? text : null}>
       {(close) => (
         <div role="menu" aria-label="Assign to" className="max-h-64 min-w-44 overflow-y-auto">
           <MenuItem active={!t.assigneeId} onSelect={() => (close(), updateTask(t.id, { assigneeId: null }))}>
@@ -407,7 +507,7 @@ function TagEditor({ task, tags }: { task: Task; tags: Record<string, { id: stri
 function ActualTime({ taskId, estimate }: { taskId: string; estimate: number | null }) {
   const sessions = useFocus((s) => s.sessions);
   const text = useMemo(() => actualVsEstimate(actualMinutes(Object.values(sessions), taskId), estimate), [sessions, taskId, estimate]);
-  return text && <span className="px-1 text-[length:var(--fs-sm)] tabular-nums text-muted">{text}</span>;
+  return text ? <span className="tabular-nums">{text}</span> : null;
 }
 
 function Description({ task }: { task: Task }) {
@@ -721,9 +821,8 @@ function ActivityLog({ task }: { task: Task }) {
     setUndone((n) => n + 1);
   };
   return (
-    <details className="mt-3">
-      <summary className="t-label cursor-pointer rounded-xs pl-0.5 text-muted hover:text-fg">Activity</summary>
-      <ul className="mt-2 space-y-1 pl-0.5 text-[length:var(--fs-sm)] text-muted">
+    <section aria-label="Activity">
+      <ul className="space-y-1 pl-0.5 text-[length:var(--fs-sm)] text-muted">
         {items.filter((a) => a.kind !== "created").map((a) => (
           <li key={a.id}>
             <span className="tabular-nums">{format(new Date(a.at), "MMM d, HH:mm")}</span> · {ACTIVITY_TEXT[a.kind]} {a.detail}
@@ -740,7 +839,7 @@ function ActivityLog({ task }: { task: Task }) {
           <span className="tabular-nums">{format(new Date(task.createdAt), "MMM d, HH:mm")}</span> · Created
         </li>
       </ul>
-    </details>
+    </section>
   );
 }
 

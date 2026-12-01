@@ -75,7 +75,7 @@ describe("patchForQuadrant", () => {
     return { p, lands: quadrantOf(next, TODAY, r) };
   };
 
-  it("moving to Do First sets High and due today when there's no date", () => {
+  it("moving to Do sets High and due today when there's no date", () => {
     const { p, lands } = apply(vm(0), 1);
     expect(p).toEqual({ priority: 3, schedule: { kind: "day", date: TODAY } });
     expect(lands).toBe(1);

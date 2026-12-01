@@ -15,9 +15,9 @@ export function MonthView({ days, anchor, items, onViewDay }: { days: string[]; 
   const month = fromLocalDate(anchor).getMonth();
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="grid h-8 shrink-0 grid-cols-7 border-b border-border">
+      <div className="grid shrink-0 grid-cols-7 border-b border-border">
         {days.slice(0, 7).map((d) => (
-          <div key={d} className="t-label flex items-center pl-2.5 text-muted">
+          <div key={d} className="flex items-center px-2 pb-2 pt-2.5 text-[length:var(--fs-xs)] font-semibold uppercase tracking-[0.04em] text-muted">
             {format(fromLocalDate(d), "EEE")}
           </div>
         ))}
@@ -34,6 +34,21 @@ export function MonthView({ days, anchor, items, onViewDay }: { days: string[]; 
           />
         ))}
       </div>
+      <footer className="flex shrink-0 flex-wrap gap-x-5 gap-y-1 border-t border-border px-5 py-2.5 text-[length:var(--fs-xs)] text-fg-2">
+        {(
+          [
+            ["rounded-[4px] border border-dashed border-muted", "Study sessions, planned by Momentum"],
+            ["rounded-[4px] border border-border-strong", "Deadline"],
+            ["rounded-[4px] bg-fg", "Exam"],
+            ["rounded-[4px] bg-surface-2", "Busy"],
+          ] as const
+        ).map(([swatch, label]) => (
+          <span key={label} className="flex items-center gap-2">
+            <span className={`h-3 w-[18px] ${swatch}`} />
+            {label}
+          </span>
+        ))}
+      </footer>
       {draft && <CreatePopover draft={draft} onClose={() => setDraft(null)} />}
     </div>
   );
@@ -44,7 +59,6 @@ function MonthCell(props: { day: string; inMonth: boolean; items: CalItem[]; onV
   const more = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const isToday = props.day === todayLocal();
-  const weekend = [0, 6].includes(fromLocalDate(props.day).getDay());
   const hidden = props.items.length - VISIBLE;
   return (
     <div
@@ -52,14 +66,14 @@ function MonthCell(props: { day: string; inMonth: boolean; items: CalItem[]; onV
       role="group"
       aria-label={format(fromLocalDate(props.day), "EEEE, MMMM d")}
       onClick={(e) => e.target === e.currentTarget && props.onCreate({ x: e.clientX, y: e.clientY })}
-      className={`flex min-h-0 min-w-0 flex-col gap-0.5 overflow-hidden border-b border-border px-1 pt-1 [&:not(:nth-child(7n+1))]:border-l ${isOver ? "bg-accent-soft" : weekend ? "bg-bg" : ""}`}
+      className={`flex min-h-0 min-w-0 flex-col gap-0.5 overflow-hidden border-b border-border px-1 pt-1 [&:not(:nth-child(7n+1))]:border-l ${isOver ? "bg-accent-soft" : ""}`}
     >
       <button
         type="button"
         aria-label={`${format(fromLocalDate(props.day), "EEEE, MMMM d")}, ${props.items.length === 0 ? "no items" : props.items.length === 1 ? "1 item" : `${props.items.length} items`}`}
         aria-current={isToday ? "date" : undefined}
         onClick={() => props.onViewDay(props.day)}
-        className={`ml-0.5 grid size-6 shrink-0 place-items-center self-start rounded-full text-[length:var(--fs-sm)] font-medium tabular-nums ${isToday ? "bg-accent font-semibold text-accent-fg" : props.inMonth ? "text-fg hover:bg-surface-2" : "text-muted hover:bg-surface-2"}`}
+        className={`ml-0.5 grid size-6 shrink-0 place-items-center self-start rounded-full text-[length:var(--fs-sm)] font-medium tabular-nums ${isToday ? "bg-fg font-semibold text-surface" : props.inMonth ? "text-fg hover:bg-surface-2" : "text-muted hover:bg-surface-2"}`}
       >
         {format(fromLocalDate(props.day), "d")}
       </button>

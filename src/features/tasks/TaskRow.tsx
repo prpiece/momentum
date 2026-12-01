@@ -1,9 +1,9 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { ChevronRight, CornerDownRight, ListChecks, ListTree, Pin, Repeat, Bell, FileText, Hourglass, CalendarClock } from "lucide-react";
 import { memo, useMemo, useState } from "react";
-import { ListGlyph } from "../../components/ui/AppIcon";
 import { TaskCheckbox } from "../../components/ui/TaskCheckbox";
 import { formatMinutes, formatTime, relativeDayLabel, todayLocal } from "../../domain/dates";
+import type { RowStatus } from "../../domain/courseStats";
 import { dayOf, deadlinePassed, isOverdue } from "../../domain/taskViews";
 import { blockingCount } from "../../domain/waiting";
 import type { TreeRow } from "../../domain/taskViews";
@@ -33,6 +33,8 @@ export const TaskRow = memo(function TaskRow(props: {
   /** Today and Upcoming: a row of the same day takes the drop too, as a reorder (D331). */
   dayOrder?: boolean;
   showList: boolean;
+  /** A course page's table row (v2): Due, Length, Progress and Status columns instead of the inline meta. Phones keep the inline row. */
+  table?: { status: RowStatus; sub: string; last: boolean };
   onClick: RowClick;
 }) {
   const { vm, depth, shownKids, childCount, doneChildCount } = props.row;
@@ -92,7 +94,7 @@ export const TaskRow = memo(function TaskRow(props: {
           toggleDone(t.id, vm.key);
         }
       }}
-      className={`group relative flex h-[var(--row)] cursor-default items-center gap-3 rounded-control pr-2 text-[length:var(--fs-base)] max-[719px]:h-auto max-[719px]:min-h-[var(--row-touch)] max-[719px]:items-start max-[719px]:rounded-none max-[719px]:border-b max-[719px]:border-border max-[719px]:py-3 max-[719px]:[&>.check]:mt-0.5 outline-none transition-opacity duration-[var(--dur)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent-text)] focus-visible:outline-none ${
+      className={`group relative flex ${props.table ? `min-h-[52px] items-center border-x border-b border-border bg-surface py-1.5 pl-3 ${props.table.last ? "rounded-b-card" : ""} max-[719px]:rounded-none` : "h-[var(--row)] rounded-control"} cursor-default items-center gap-3 pr-2 text-[length:var(--fs-base)] max-[719px]:h-auto max-[719px]:min-h-[var(--row-touch)] max-[719px]:items-start max-[719px]:rounded-none max-[719px]:border-b max-[719px]:border-border max-[719px]:py-3 max-[719px]:[&>.check]:mt-0.5 outline-none transition-opacity duration-[var(--dur)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent-text)] focus-visible:outline-none ${
         isDragging ? "bg-accent-soft opacity-40" : ""
       } ${selected || open ? "bg-accent-soft" : "hover:bg-surface-2"} ${fresh ? "anim-rise" : ""} ${leaving ? "opacity-50" : ""}`}
     >
@@ -121,8 +123,9 @@ export const TaskRow = memo(function TaskRow(props: {
         )}
       </div>
       <TaskCheckbox status={leaving ? "done" : t.status} priority={t.priority} onToggle={complete} label={`Complete ${t.title}`} />
+      {props.table && <TableCells row={props.row} table={props.table} today={today} time={time} overdue={overdue} done={done || leaving} />}
       {/* One line on desktop; below 720px the title, then a second line with the due date first (D200). */}
-      <div className="flex min-w-0 flex-1 items-center gap-3 max-[719px]:flex-col max-[719px]:items-stretch max-[719px]:gap-0.5">
+      <div className={`flex min-w-0 flex-1 items-center gap-3 max-[719px]:flex-col max-[719px]:items-stretch max-[719px]:gap-0.5 ${props.table ? "min-[720px]:hidden" : ""}`}>
       <div className={`min-w-0 flex-1 truncate ${done || leaving ? "font-normal text-muted line-through decoration-1" : "font-medium"}`}>
         {t.title || <span className="text-muted">Untitled</span>}
       </div>
@@ -198,7 +201,7 @@ export const TaskRow = memo(function TaskRow(props: {
         )}
         {list && (
           <span className="inline-flex min-w-0 max-w-36 items-center gap-1.5">
-            <ListGlyph icon={list.icon} color={list.color} size={14} />
+            <span aria-hidden className="size-[7px] shrink-0 rounded-[2px]" style={{ background: list.color ?? "var(--control-border)" }} />
             <span className="truncate">{list.name}</span>
           </span>
         )}
@@ -214,3 +217,35 @@ export const TaskRow = memo(function TaskRow(props: {
     </div>
   );
 });
+
+const STATUS_CLS = { grey: "bg-surface-2 text-fg-2", open: "border border-dashed border-border-strong text-fg", danger: "bg-danger-soft text-danger" } as const;
+
+/** The v2 course table's cells (mock 08): title and a note, Due, Length, Progress, Status. Hidden below 720px, where the inline row shows. */
+function TableCells({ row, table, today, time, overdue, done }: { row: TreeRow; table: NonNullable<Parameters<typeof TaskRow>[0]["table"]>; today: string; time: string | null; overdue: boolean; done: boolean }) {
+  const t = row.vm.task;
+  const due = t.deadline ?? dayOf(row.vm);
+  const { status } = table;
+  const pct = status.total ? Math.round((status.done / status.total) * 100) : 0;
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-3 max-[719px]:hidden">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className={`truncate ${done ? "font-normal text-muted line-through decoration-1" : "font-medium"}`}>{t.title || <span className="text-muted">Untitled</span>}</span>
+        {table.sub && <span className="truncate text-[length:var(--fs-xs)] text-muted">{table.sub}</span>}
+      </div>
+      <span className={`w-[140px] shrink-0 tabular-nums ${overdue ? "text-danger" : "text-fg-2"}`}>{due ? `${relativeDayLabel(due, today)}${time && due === dayOf(row.vm) ? `, ${time}` : ""}` : ""}</span>
+      <span className="w-16 shrink-0 tabular-nums text-fg-2">{t.durationMin ? formatMinutes(t.durationMin) : ""}</span>
+      <span className="flex w-[170px] shrink-0 items-center gap-2">
+        <span className="h-1 flex-1 overflow-hidden rounded-[2px] bg-surface-2">
+          <span className="block h-1 bg-fg" style={{ width: `${pct}%` }} />
+        </span>
+        <span className="whitespace-nowrap text-[length:var(--fs-xs)] tabular-nums text-fg-2">{status.total ? `${status.done} / ${status.total}` : "—"}</span>
+      </span>
+      <span className="flex w-[110px] shrink-0 justify-end">
+        <span className={`inline-flex h-[22px] items-center gap-[5px] rounded-full px-[9px] text-[length:var(--fs-xs)] font-medium ${STATUS_CLS[status.tone]}`}>
+          {status.tone !== "danger" && <span className={`size-[5px] rounded-full ${status.tone === "open" ? "bg-border-strong" : "bg-muted"}`} />}
+          {status.label}
+        </span>
+      </span>
+    </div>
+  );
+}

@@ -38,11 +38,11 @@ export function withStructureUndo(message: string, fn: () => void) {
 
 const drop = (id: number) => useUndo.setState((s) => ({ entries: s.entries.filter((e) => e.id !== id) }));
 
-/** Offer Undo (and Ctrl+Z) for a change that brings its own revert, such as one that also creates lists. */
-export function pushUndo(message: string, revert: () => void) {
+/** Offer Undo (and Ctrl+Z) for a change that brings its own revert, such as one that also creates lists. `quiet`: no toast, the caller shows its own note. */
+export function pushUndo(message: string, revert: () => void, quiet = false) {
   const entry: Entry = { id: nextId++, message, source, at: Date.now(), revert };
   useUndo.setState((s) => ({ entries: pushEntry(s.entries, entry) }));
-  toast(message, {
+  if (!quiet) toast(message, {
     label: "Undo",
     run: () => {
       drop(entry.id);

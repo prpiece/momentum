@@ -36,6 +36,10 @@ import { LogbookView } from "./features/logbook/LogbookView";
 import { WindowControls } from "./features/shell/WindowControls";
 import { TaskDrawer } from "./features/tasks/TaskDrawer";
 import { TaskView } from "./features/tasks/TaskView";
+import { TodayView } from "./features/today/TodayView";
+import { PlanStudyingSheet } from "./features/study/PlanStudying";
+import { Onboarding } from "./features/onboarding/Onboarding";
+import { OfflineBar } from "./features/shell/OfflineBar";
 import { taskViewSpec, type TaskViewSpec } from "./features/tasks/viewSpec";
 import { useApplySettings } from "./lib/applySettings";
 import { DndRoot } from "./lib/dnd";
@@ -60,6 +64,7 @@ function View({ view, spec }: { view: ViewId; spec: TaskViewSpec | null }) {
   if (view === "activity") return <ActivityView />;
   if (view === "review") return <ReviewView />;
   if (view === "logbook") return <LogbookView />;
+  if (view === "today" && spec) return <TodayView spec={spec} />;
   if (spec) return <TaskView spec={spec} />;
   const nav = navFor(view);
   return (
@@ -115,6 +120,7 @@ export default function App() {
         {/* The content sits on a white panel inset 8px into the grey window, with a 16px radius (D385). */}
         <main className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-panel border border-border shell-surface max-[719px]:m-0 max-[719px]:rounded-none max-[719px]:border-0 ${panelInset}`}>
           <Header controls={controlsInBar ? "phone" : "always"} />
+          <OfflineBar />
           <div className="relative flex min-h-0 flex-1 flex-col">
             {spec && !PAGE_VIEWS.includes(view) && <BackgroundLayer />}
             <div key={view} data-scroller className="anim-view relative flex min-h-0 flex-1 flex-col overflow-auto">
@@ -132,6 +138,7 @@ export default function App() {
       </div>
       <CommandPalette />
       <PlanDialog />
+      <PlanStudyingSheet />
       <ShortcutSheet />
       <ImportDialog />
       <SnoozeDialog />
@@ -143,6 +150,7 @@ export default function App() {
       <FriendDialogs />
       <ContextMenu />
       <Tour />
+      <Onboarding />
       <Toaster />
       <WhatsNew />
       <UpdatePrompt />

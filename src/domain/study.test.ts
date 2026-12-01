@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AUTO_PLAN_DEFAULTS, autoPlan, planInputs } from "./autoPlan";
 import { addDaysLocal } from "./dates";
-import { NO_STUDY, STUDY_DEFAULTS, STUDY_GROUP, parseStudy, planStudy, plannerShort, reconcile, sessionize, studyDay, studyLine, summarizeSessions, wantsSessions, workingMinutes, type SessionChanges, type StudyPlanTask, type StudyPrefs, type StudyTaskInput } from "./study";
+import { catchUpSession, NO_STUDY, STUDY_DEFAULTS, STUDY_GROUP, parseStudy, planStudy, plannerShort, reconcile, sessionize, studyDay, studyLine, summarizeSessions, wantsSessions, workingMinutes, type SessionChanges, type StudyPlanTask, type StudyPrefs, type StudyTaskInput } from "./study";
 import type { Task } from "./types";
 
 const TODAY = "2026-11-30"; // a Monday
@@ -298,4 +298,25 @@ it("writes the progress line", () => {
   expect(studyLine(s, 300)).toBe("1 of 2 sessions done, 1h of 5h");
   expect(studyLine(s, null)).toBe("1 of 2 sessions done");
   expect(studyLine([], 300)).toBeNull();
+});
+
+describe("per-plan days and session length (v2 Plan studying)", () => {
+  it("keeps valid days and session length, drops bad ones", () => {
+    expect(parseStudy({ kind: "plan", mode: "exam", days: [1, 3, 9, 3], sessionMin: 30 })).toMatchObject({ days: [1, 3], sessionMin: 30 });
+    expect(parseStudy({ kind: "plan", mode: "exam", days: "x", sessionMin: 2 })).not.toHaveProperty("days");
+  });
+
+  it("studies only on the plan's weekdays, in its session length", () => {
+    const exam = addDaysLocal(TODAY, 14);
+    const r = planStudy({ today: TODAY, tasks: [input("e", exam, {}, { days: [1, 3], sessionMin: 30, targetMin: 240 })], prefs: prefs({ reviewPct: 0 }), room: flat(240) });
+    expect(sum(r.wanted)).toBe(240);
+    expect(r.wanted.every((w) => [1, 3].includes(new Date(`${w.day}T00:00:00Z`).getUTCDay()))).toBe(true);
+    expect(r.wanted.every((w) => w.minutes <= 45)).toBe(true);
+  });
+
+  it("makes a catch-up session planned for the day", () => {
+    expect(catchUpSession({ id: "e", listId: "chem", title: "Chem final" }, 45, TODAY)).toEqual({
+      title: "Catch-up: Chem final", listId: "chem", parentId: "e", generatedFrom: "e", durationMin: 45, deadline: TODAY, schedule: { kind: "day", date: TODAY },
+    });
+  });
 });

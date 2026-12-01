@@ -1,10 +1,11 @@
 import { Tip } from "../../components/ui/Tip";
-import { ChevronDown, ChevronLeft, ChevronRight, PanelRight, RefreshCw, SlidersHorizontal, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, PanelRight, SlidersHorizontal, X } from "lucide-react";
 import { useCallback, useMemo } from "react";
 import { MenuItem, MenuLabel, MenuSeparator, Popover, useMenu } from "../../components/ui/Popover";
 import { Switch } from "../../components/ui/Switch";
-import { ToolbarActions } from "../../components/ui/Toolbar";
-import { dayRange, rangeTitle, stepAnchor, viewDays } from "../../domain/calendar";
+import { PageHead } from "../../components/ui/PageHead";
+import { dayRange, stepAnchor, viewDays } from "../../domain/calendar";
+import { calendarHead, deadlinesInMonth } from "../../domain/calendarHead";
 import { addDaysLocal, todayLocal } from "../../domain/dates";
 import { CAL_VIEWS, type CalView, type CalendarSettings } from "../../domain/types";
 import { useViewKeys } from "../../lib/shortcuts";
@@ -46,6 +47,7 @@ export function CalendarView() {
   const days = useMemo(() => (span ? dayRange(anchor, span) : viewDays(view, anchor, settings.weekStart)), [span, view, anchor, settings.weekStart]);
   const step = useCallback((from: string, dir: 1 | -1) => (span ? addDaysLocal(from, span * dir) : stepAnchor(view, from, dir)), [span, view]);
   const items = useCalendarItems(days[0], days[days.length - 1]);
+  const head = useMemo(() => calendarHead(span ? "5day" : view, days, anchor, settings.weekStart, deadlinesInMonth(items, anchor)), [span, view, days, anchor, settings.weekStart, items]);
   const options = useMenu();
   const viewMenu = useMenu();
 
@@ -71,111 +73,114 @@ export function CalendarView() {
   return (
     <div className="flex h-full min-h-0">
       <div className="flex min-w-0 flex-1 flex-col">
-        <ToolbarActions>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <button type="button" onClick={() => setCalAnchor(todayLocal())} className="btn btn-secondary" title="Today (T)">
-            Today
-          </button>
-          <Tip label="Previous (←)">
-          <button type="button" aria-label="Previous" onClick={() => setCalAnchor(step(anchor, -1))} className="btn btn-ghost icon-btn">
-            <ChevronLeft size={18} strokeWidth={1.75} />
-          </button>
-          </Tip>
-          <Tip label="Next (→)">
-          <button type="button" aria-label="Next" onClick={() => setCalAnchor(step(anchor, 1))} className="btn btn-ghost icon-btn">
-            <ChevronRight size={18} strokeWidth={1.75} />
-          </button>
-          </Tip>
-          <h2 className="ml-1 mr-3 whitespace-nowrap text-[length:var(--fs-lg)] font-semibold leading-[var(--lh-lg)] @max-[800px]/tb:mr-1 @max-[800px]/tb:text-[length:var(--fs-base)] @max-[560px]/tb:hidden">{rangeTitle(span ? "5day" : view, days, anchor)}</h2>
-          {span && (
-            <button type="button" onClick={() => setCalSpan(null)} title="Back to the selected view" aria-pressed="true" className="anim-pop btn btn-ghost btn-sm @max-[800px]/tb:hidden">
-              {span} days <X size={14} strokeWidth={1.75} />
-            </button>
-          )}
-          <div role="radiogroup" aria-label="Calendar view" className="seg @max-[800px]/tb:hidden">
-            {CAL_VIEWS.map((v) => (
-              <button
-                key={v}
-                type="button"
-                role="radio"
-                aria-checked={!span && view === v}
-                title={`${LABEL[v][0]} (${LABEL[v][1]})`}
-                onClick={() => setCal({ view: v })}
-                className={`seg-item ${!span && view === v ? "is-on" : ""}`}
-              >
-                {LABEL[v][0]}
+        <div className="px-[var(--gutter)] pb-4 pt-[26px]">
+          <PageHead title={head.title} sub={head.sub}>
+            {settings.autoPlan.on && (
+              <button type="button" onClick={() => void replanNow()} className="btn btn-ghost" title="Plan the unplanned work now">
+                Re-plan
               </button>
-            ))}
-          </div>
-          {/* Narrow windows: the five views collapse to one menu button (it also shows a dragged day span). */}
-          <button ref={viewMenu.anchor} type="button" aria-label="Calendar view" aria-haspopup="menu" aria-expanded={viewMenu.open} onClick={viewMenu.toggle} className="btn btn-secondary @min-[800px]/tb:hidden">
-            {span ? `${span} days` : LABEL[view][0]} <ChevronDown size={14} strokeWidth={1.75} />
-          </button>
-          {viewMenu.open && (
-            <Popover anchor={viewMenu.anchor} onClose={viewMenu.close} align="end">
-              {CAL_VIEWS.map((v) => (
-                <MenuItem key={v} active={!span && view === v} onSelect={() => (setCal({ view: v }), viewMenu.close())}>
+            )}
+            {span && (
+              <button type="button" onClick={() => setCalSpan(null)} title="Back to the selected view" aria-pressed="true" className="anim-pop btn btn-ghost btn-sm max-[959px]:hidden">
+                {span} days <X size={14} strokeWidth={1.75} />
+              </button>
+            )}
+            <div role="radiogroup" aria-label="Calendar view" className="seg max-[959px]:hidden">
+              {CAL_VIEWS.filter((v) => v !== "5day" || (!span && view === "5day")).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="radio"
+                  aria-checked={!span && view === v}
+                  title={`${LABEL[v][0]} (${LABEL[v][1]})`}
+                  onClick={() => setCal({ view: v })}
+                  className={`seg-item ${!span && view === v ? "is-on" : ""}`}
+                >
                   {LABEL[v][0]}
-                </MenuItem>
+                </button>
               ))}
-            </Popover>
-          )}
-          <span className="tb-sep" aria-hidden />
-          <Tip label="View options">
-          <button ref={options.anchor} type="button" aria-label="View options" onClick={options.toggle} className="btn btn-ghost icon-btn">
-            <SlidersHorizontal size={16} strokeWidth={1.75} />
-          </button>
-          </Tip>
-          {settings.autoPlan.on && (
-            <Tip label="Re-plan now">
-            <button type="button" aria-label="Re-plan now" onClick={() => void replanNow()} className="btn btn-ghost icon-btn shrink-0">
-              <RefreshCw size={16} strokeWidth={1.75} />
+            </div>
+            {/* Narrow windows: the views collapse to one menu button (it also shows a dragged day span). */}
+            <button ref={viewMenu.anchor} type="button" aria-label="Calendar view" aria-haspopup="menu" aria-expanded={viewMenu.open} onClick={viewMenu.toggle} className="btn btn-secondary min-[960px]:hidden">
+              {span ? `${span} days` : LABEL[view][0]} <ChevronDown size={14} strokeWidth={1.75} />
             </button>
+            {viewMenu.open && (
+              <Popover anchor={viewMenu.anchor} onClose={viewMenu.close} align="end">
+                {CAL_VIEWS.map((v) => (
+                  <MenuItem key={v} active={!span && view === v} onSelect={() => (setCal({ view: v }), viewMenu.close())}>
+                    {LABEL[v][0]}
+                  </MenuItem>
+                ))}
+              </Popover>
+            )}
+            <div className="ml-1 flex items-center overflow-hidden rounded-[9px] border border-border bg-surface">
+              <Tip label="Previous (←)">
+                <button type="button" aria-label="Previous" onClick={() => setCalAnchor(step(anchor, -1))} className="grid h-[30px] w-8 place-items-center hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent-text">
+                  <ChevronLeft size={16} strokeWidth={1.75} />
+                </button>
+              </Tip>
+              <button type="button" onClick={() => setCalAnchor(todayLocal())} className="h-[30px] border-x border-border px-2.5 font-medium hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent-text" title="Today (T)">
+                Today
+              </button>
+              <Tip label="Next (→)">
+                <button type="button" aria-label="Next" onClick={() => setCalAnchor(step(anchor, 1))} className="grid h-[30px] w-8 place-items-center hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent-text">
+                  <ChevronRight size={16} strokeWidth={1.75} />
+                </button>
+              </Tip>
+            </div>
+            <Tip label="View options">
+              <button ref={options.anchor} type="button" aria-label="View options" onClick={options.toggle} className="btn btn-ghost icon-btn">
+                <SlidersHorizontal size={16} strokeWidth={1.75} />
+              </button>
             </Tip>
-          )}
-          <Tip label="Arrange tasks">
-          <button type="button" aria-label="Toggle side panel" aria-pressed={cal.arrangeOpen} onClick={() => setCal({ arrangeOpen: !cal.arrangeOpen })} className={`btn btn-ghost icon-btn shrink-0 ${cal.arrangeOpen ? "is-on" : ""}`}>
-            <PanelRight size={16} strokeWidth={1.75} />
-          </button>
-          </Tip>
-          {options.open && (
-            <Popover anchor={options.anchor} onClose={options.close} align="end" className="w-60 p-2">
-              <MenuLabel>Color by</MenuLabel>
-              <div className="seg mx-1.5 mb-1 flex">
-                {(["list", "priority", "tag"] as const).map((c) => (
-                  <button key={c} type="button" onClick={() => setCal({ colorBy: c })} className={`seg-item flex-1 justify-center capitalize ${cal.colorBy === c ? "is-on" : ""}`}>
-                    {c}
-                  </button>
-                ))}
-              </div>
-              <MenuSeparator />
-              <MenuLabel>Show</MenuLabel>
-              {(
-                [
-                  ["showCompleted", "Completed tasks"],
-                  ["showHabits", "Habits"],
-                  ["showFocus", "Focus records"],
-                ] as const
-              ).map(([k, label]) => (
-                <div key={k} className="menu-item justify-between">
-                  {label}
-                  <Switch checked={cal[k]} onChange={(v) => setCal({ [k]: v })} label={label} />
-                </div>
-              ))}
-              <MenuSeparator />
-              <MenuLabel>Density</MenuLabel>
-              <div className="seg mx-1.5 mb-1 flex">
-                {(["comfortable", "compact"] as const).map((d) => (
-                  <button key={d} type="button" onClick={() => setCal({ density: d })} className={`seg-item flex-1 justify-center capitalize ${cal.density === d ? "is-on" : ""}`}>
-                    {d}
-                  </button>
-                ))}
-              </div>
-              <p className="px-2 pt-1 text-[length:var(--fs-xs)] text-muted">Week start and 12/24-hour time are in Settings.</p>
-            </Popover>
-          )}
+            <Tip label="Not planned yet">
+              <button type="button" aria-label="Toggle side panel" aria-pressed={cal.arrangeOpen} onClick={() => setCal({ arrangeOpen: !cal.arrangeOpen })} className={`btn btn-ghost icon-btn shrink-0 ${cal.arrangeOpen ? "is-on" : ""}`}>
+                <PanelRight size={16} strokeWidth={1.75} />
+              </button>
+            </Tip>
+          </PageHead>
         </div>
-        </ToolbarActions>
+        {options.open && (
+          <Popover anchor={options.anchor} onClose={options.close} align="end" className="w-60 p-2">
+            <MenuLabel>View</MenuLabel>
+            <MenuItem active={!span && view === "5day"} onSelect={() => (setCal({ view: "5day" }), options.close())}>
+              5 days <span className="kbd ml-auto">X</span>
+            </MenuItem>
+            <MenuSeparator />
+            <MenuLabel>Color by</MenuLabel>
+            <div className="seg mx-1.5 mb-1 flex">
+              {(["list", "priority", "tag"] as const).map((c) => (
+                <button key={c} type="button" onClick={() => setCal({ colorBy: c })} className={`seg-item flex-1 justify-center capitalize ${cal.colorBy === c ? "is-on" : ""}`}>
+                  {c}
+                </button>
+              ))}
+            </div>
+            <MenuSeparator />
+            <MenuLabel>Show</MenuLabel>
+            {(
+              [
+                ["showCompleted", "Completed tasks"],
+                ["showHabits", "Habits"],
+                ["showFocus", "Focus records"],
+              ] as const
+            ).map(([k, label]) => (
+              <div key={k} className="menu-item justify-between">
+                {label}
+                <Switch checked={cal[k]} onChange={(v) => setCal({ [k]: v })} label={label} />
+              </div>
+            ))}
+            <MenuSeparator />
+            <MenuLabel>Density</MenuLabel>
+            <div className="seg mx-1.5 mb-1 flex">
+              {(["comfortable", "compact"] as const).map((d) => (
+                <button key={d} type="button" onClick={() => setCal({ density: d })} className={`seg-item flex-1 justify-center capitalize ${cal.density === d ? "is-on" : ""}`}>
+                  {d}
+                </button>
+              ))}
+            </div>
+            <p className="px-2 pt-1 text-[length:var(--fs-xs)] text-muted">Week start and 12/24-hour time are in Settings.</p>
+          </Popover>
+        )}
         {span ? (
           <TimeGrid days={days} items={items} onViewDay={openDay} />
         ) : view === "month" ? (

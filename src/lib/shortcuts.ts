@@ -12,7 +12,8 @@ import { focusQuickAdd } from "../features/tasks/QuickAdd";
 import { showInCurrentView } from "../features/tasks/viewOptions";
 import { setStatus, useData } from "../stores/data";
 import { useSettings } from "../stores/settings";
-import { closeDrawer, go, setPalette, setSelection, setShortcuts, toast, useUi } from "../stores/ui";
+import { closeDrawer, go, openPlanning, setPalette, setSelection, setShortcuts, toast, useUi } from "../stores/ui";
+import { replanNow } from "../stores/plan";
 import { undoLast, withUndo } from "../stores/undo";
 
 type KeyHandler = (e: KeyboardEvent) => boolean;
@@ -101,6 +102,15 @@ export function useGlobalShortcuts() {
         return update({ scale: e.key === "0" ? 1 : clampScale(settings.scale + (e.key === "-" ? -0.1 : 0.1)) });
       }
       if (typing(e) || dialogOpen()) return;
+      // Plan my day, and Re-plan now while auto-plan is on (the palette lists both with these keys).
+      if (mod && !e.altKey && e.shiftKey && e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        return openPlanning("plan");
+      }
+      if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "r" && useSettings.getState().settings.autoPlan.on) {
+        e.preventDefault();
+        return void replanNow();
+      }
       if (mod && e.key.toLowerCase() === "z") {
         e.preventDefault();
         return void undoLast();

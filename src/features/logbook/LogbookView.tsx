@@ -27,7 +27,7 @@ export function LogbookView() {
       </EmptyState>
     );
   return (
-    <div className="h-full overflow-y-auto px-[var(--gutter)] pb-10 pt-6">
+    <div className="h-full overflow-y-auto px-[var(--gutter)] pb-10 pt-[26px]">
       <div className="mx-auto flex max-w-[860px] flex-col gap-4">
         <PageHead title="Logbook" sub={`${total} finished ${total === 1 ? "task" : "tasks"}`}>
           <input className="input w-56" type="search" aria-label="Search the logbook" placeholder="Search finished tasks" value={q} onChange={(e) => (setQ(e.target.value), setLimit(PAGE))} />

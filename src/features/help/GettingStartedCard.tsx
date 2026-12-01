@@ -61,7 +61,7 @@ export function GettingStartedCard() {
         <ul aria-label="New" className="mb-2 border-b border-border pb-2">
           {items.fresh.map((f) => (
             <li key={f.id} className="flex items-start gap-2.5 py-1.5">
-              <span className="t-label mt-0.5 rounded-xs bg-accent-soft px-1.5 text-fg">New</span>
+              <span className="chip mt-0.5 !h-5 px-1.5">New</span>
               <div className="min-w-0">
                 <div className="font-medium">{f.title}</div>
                 <p className="text-[length:var(--fs-sm)] text-muted">{f.howTo}</p>

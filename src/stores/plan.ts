@@ -6,8 +6,10 @@
  */
 import { create } from "zustand";
 import * as repo from "../db/repo";
-import { AUTO_PLAN_DEFAULTS, asPlanBlocks, autoPlan, currentBlocks, planInputs, splitKey, toRecords, type Plan, type PlanBlockRecord, type PlanWarning, type Unplaced } from "../domain/autoPlan";
+import { AUTO_PLAN_DEFAULTS, asPlanBlocks, autoPlan, currentBlocks, planInputs, splitKey, toRecords, type Plan, type PlanBlockRecord, type PlanInput, type PlanWarning, type Unplaced } from "../domain/autoPlan";
 import { movedKeys, movedText } from "../domain/planMoves";
+import { blockMoves, type BlockMove } from "../domain/dayPlan";
+import type { Instant } from "../domain/types";
 import { AUTO_REPLAN_LIMIT, FREEZE_MIN, canAutoRebuild, countRebuild, planInputsChanged, type RebuildCount } from "../domain/replanLimit";
 import { todayLocal } from "../domain/dates";
 import { STUDY_GROUP } from "../domain/study";
@@ -32,15 +34,22 @@ export async function hydratePlan() {
  * Rebuilds the plan from the store's tasks and events, keeping still-valid blocks of the current plan, and
  * writes it under a new revision. Off (null) unless auto-plan is on. Runs in the device zone (planInputs).
  */
-export async function replan(now = new Date().toISOString(), zone = Intl.DateTimeFormat().resolvedOptions().timeZone, why: string | null = null): Promise<Plan | null> {
-  const { autoPlan: prefs, calendar, learn } =useSettings.getState().settings;
-  if (!prefs.on) return null;
+/** The planner's input from the stores as they are now (what `replan` runs), for previews such as "Doesn't fit" choices. */
+export function currentPlanInput(now = new Date().toISOString(), zone = Intl.DateTimeFormat().resolvedOptions().timeZone): PlanInput {
+  const { autoPlan: prefs, calendar, learn, study } = useSettings.getState().settings;
   const { on: _on, ...rest } = prefs;
   const settings = { ...rest, horizonDays: AUTO_PLAN_DEFAULTS.horizonDays };
   const { tasks, events } = useData.getState();
   const previous = currentBlocks(Object.values(usePlan.getState().blocks));
   const sources = planInputs({ tasks: Object.values(tasks), events: Object.values(events), now, zone, horizonDays: settings.horizonDays, allDay: calendar.allDay, minutes: plannerMinutes(Object.values(tasks), Object.values(useFocus.getState().sessions), learn) });
-  const plan = autoPlan({ now, zone, settings, ...sources, previous: asPlanBlocks(previous), groupCaps: { [STUDY_GROUP]: useSettings.getState().settings.study.dailyCapMin }, freezeMin: FREEZE_MIN });
+  return { now, zone, settings, ...sources, previous: asPlanBlocks(previous), groupCaps: { [STUDY_GROUP]: study.dailyCapMin }, freezeMin: FREEZE_MIN };
+}
+
+export async function replan(now = new Date().toISOString(), zone = Intl.DateTimeFormat().resolvedOptions().timeZone, why: string | null = null): Promise<Plan | null> {
+  if (!useSettings.getState().settings.autoPlan.on) return null;
+  const { tasks } = useData.getState();
+  const previous = currentBlocks(Object.values(usePlan.getState().blocks));
+  const plan = autoPlan(currentPlanInput(now, zone));
   // Above every revision seen, and time-ordered, so two devices' replans rarely tie.
   const revision = Math.max(Date.parse(now), ...previous.map((b) => b.revision + 1));
   const records = toRecords(plan.blocks, (id) => !!tasks[id], revision);
@@ -50,12 +59,28 @@ export async function replan(now = new Date().toISOString(), zone = Intl.DateTim
   return plan;
 }
 
-/** The "what moved and why" toast, with Undo (and Ctrl+Z) putting the old blocks back. */
+/** The last re-plan that moved blocks, for Today's corner note (v2: "Re-planned at 13:10. 2 blocks moved."). */
+export type MoveNote = { at: Instant; moves: BlockMove[]; undo: () => void };
+export const useMoveNote = create<{ note: MoveNote | null }>(() => ({ note: null }));
+export const dismissMoveNote = () => useMoveNote.setState({ note: null });
+let noteShown = false;
+/** Today calls this while it's on screen: it shows the note itself, so no toast. */
+export const setMoveNoteShown = (on: boolean) => void (noteShown = on);
+
+/**
+ * What moved, with Undo (and Ctrl+Z) putting the old blocks back. On Today it is the corner note; elsewhere the
+ * toast says it in words.
+ */
 function announceMoves(before: PlanBlockRecord[], after: PlanBlockRecord[], tasks: Record<string, Task>, now: string, why: string) {
   const keys = movedKeys(before, after, now);
   if (!keys.length) return;
   const title = (key: string) => tasks[splitKey(key, (id) => !!tasks[id]).taskId]?.title ?? "A task";
-  pushUndo(movedText(keys.map(title), why), () => void restoreBlocks(before));
+  const revert = () => {
+    dismissMoveNote();
+    void restoreBlocks(before);
+  };
+  pushUndo(movedText(keys.map(title), why), revert, noteShown);
+  useMoveNote.setState({ note: { at: now, moves: blockMoves(before, after, keys, now), undo: revert } });
 }
 
 async function restoreBlocks(old: PlanBlockRecord[]) {

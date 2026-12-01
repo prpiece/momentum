@@ -79,7 +79,7 @@ export function HabitDialog({ habit, onClose }: { habit?: Habit; onClose: () => 
           <legend className="mb-1.5 t-label text-muted">Type</legend>
           <div className="flex gap-1.5">
             {KINDS.map((k) => (
-              <button key={k[0]} type="button" aria-pressed={kind === k[0]} onClick={() => pickKind(k)} className={`h-8 flex-1 rounded-control text-xs ${kind === k[0] ? "bg-accent text-accent-fg" : "bg-surface-2 text-fg-2"}`}>
+              <button key={k[0]} type="button" aria-pressed={kind === k[0]} onClick={() => pickKind(k)} className={`h-8 flex-1 rounded-control text-xs ${kind === k[0] ? "bg-fg text-bg" : "bg-surface-2 text-fg-2"}`}>
                 {k[1]}
               </button>
             ))}
@@ -123,7 +123,7 @@ export function HabitDialog({ habit, onClose }: { habit?: Habit; onClose: () => 
                 type="button"
                 aria-pressed={goal.kind === k}
                 onClick={() => setGoal(k === "once" ? { kind: "once" } : { kind: k, target: goal.kind === "count" || goal.kind === "amount" ? goal.target : k === "count" ? 8 : 5, unit: goal.kind === "count" || goal.kind === "amount" ? goal.unit : k === "count" ? "times" : "km", period: goal.kind === "count" || goal.kind === "amount" ? goal.period : "day" })}
-                className={`h-8 flex-1 rounded-control text-xs ${goal.kind === k ? "bg-accent text-accent-fg" : "bg-surface-2 text-fg-2"}`}
+                className={`h-8 flex-1 rounded-control text-xs ${goal.kind === k ? "bg-fg text-bg" : "bg-surface-2 text-fg-2"}`}
               >
                 {label}
               </button>
@@ -160,7 +160,7 @@ export function HabitDialog({ habit, onClose }: { habit?: Habit; onClose: () => 
                 type="button"
                 aria-pressed={freq.kind === k}
                 onClick={() => setFreq(k === "daily" ? { kind: "daily" } : k === "weekdays" ? { kind: "weekdays", days: [1, 2, 3, 4, 5] } : { kind: "perWeek", count: 3 })}
-                className={`h-8 flex-1 rounded-control text-xs ${freq.kind === k ? "bg-accent text-accent-fg" : "bg-surface-2 text-fg-2"}`}
+                className={`h-8 flex-1 rounded-control text-xs ${freq.kind === k ? "bg-fg text-bg" : "bg-surface-2 text-fg-2"}`}
               >
                 {label}
               </button>
@@ -178,7 +178,7 @@ export function HabitDialog({ habit, onClose }: { habit?: Habit; onClose: () => 
                     const days = freq.days.includes(i) ? freq.days.filter((x) => x !== i) : [...freq.days, i];
                     if (days.length) setFreq({ kind: "weekdays", days });
                   }}
-                  className={`size-8 rounded-full text-xs font-semibold ${freq.days.includes(i) ? "bg-accent text-accent-fg" : "bg-surface-2 text-fg-2"}`}
+                  className={`size-8 rounded-full text-xs font-semibold ${freq.days.includes(i) ? "bg-fg text-bg" : "bg-surface-2 text-fg-2"}`}
                 >
                   {d}
                 </button>

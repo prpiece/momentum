@@ -13,10 +13,10 @@ export const QUADRANTS: readonly Quadrant[] = [1, 2, 3, 4];
 export const QUADRANT_VAR: Record<Quadrant, string> = { 1: "var(--q-do)", 2: "var(--q-schedule)", 3: "var(--q-delegate)", 4: "var(--q-drop)" };
 
 export const QUADRANT_INFO: Record<Quadrant, { title: string; hint: string; important: boolean; urgent: boolean }> = {
-  1: { title: "Do First", hint: "Urgent & important", important: true, urgent: true },
+  1: { title: "Do", hint: "Urgent & important", important: true, urgent: true },
   2: { title: "Schedule", hint: "Important, not urgent", important: true, urgent: false },
   3: { title: "Delegate", hint: "Urgent, not important", important: false, urgent: true },
-  4: { title: "Eliminate", hint: "Neither urgent nor important", important: false, urgent: false },
+  4: { title: "Drop", hint: "Neither urgent nor important", important: false, urgent: false },
 };
 
 export type MatrixRules = {

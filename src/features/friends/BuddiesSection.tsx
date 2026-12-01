@@ -14,20 +14,21 @@ export function BuddiesSection() {
   };
 
   return (
-    <section aria-label="Your buddies' habits">
-      <h3 className="t-label mb-2 text-muted">Your buddies' habits</h3>
+    <section aria-label="Check-in buddies" className="flex flex-col gap-2">
+      <h2 className="text-[length:var(--fs-base)] font-semibold text-fg-2">Check-in buddies</h2>
       <ul className="overflow-hidden rounded-card border border-border bg-surface [&>li+li]:border-t [&>li+li]:border-border">
         {habits.map((h) => (
-          <li key={`${h.owner.id}:${h.habitId}`} className="flex min-h-[var(--row)] items-center gap-3 px-3.5">
-            <span className="min-w-0 flex-1 truncate">
-              <b className="font-medium">{h.name}</b>
-              <span className="ml-2 text-muted">@{h.owner.handle}</span>
+          <li key={`${h.owner.id}:${h.habitId}`} className="flex items-center gap-3 py-2.5 pl-3.5 pr-3">
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="truncate font-semibold">
+                {h.name} <span className="font-normal text-muted">@{h.owner.handle}</span>
+              </span>
+              <span className="truncate text-[length:var(--fs-sm)] text-fg-2">{h.today > 0 ? `${h.owner.displayName || `@${h.owner.handle}`} checked in today` : "Not checked in yet today"}</span>
             </span>
-            <span className="shrink-0 text-[length:var(--fs-sm)] tabular-nums text-muted">Today: {h.today}</span>
-            <button type="button" className="btn btn-secondary" disabled={!h.canNudge} title={h.canNudge ? "Send a nudge" : "Nudged today, or nudges are off"} onClick={() => void nudge(h)}>
+            <button type="button" className="btn btn-ghost btn-sm text-fg-2" disabled={!h.canNudge} title={h.canNudge ? "Send a nudge" : "Nudged today, or nudges are off"} onClick={() => void nudge(h)}>
               <Bell size={14} strokeWidth={1.75} /> Nudge
             </button>
-            <button type="button" className="btn btn-ghost" title="Stop being their check-in buddy for this habit" onClick={() => void attempt(() => api.buddyDecline(h.owner.id, h.habitId))}>
+            <button type="button" className="btn btn-ghost btn-sm text-muted" title="Stop being their check-in buddy for this habit" onClick={() => void attempt(() => api.buddyDecline(h.owner.id, h.habitId))}>
               Leave
             </button>
           </li>

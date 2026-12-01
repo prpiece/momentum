@@ -21,7 +21,7 @@ export function TodayCard() {
   return (
     <HomeCard title="Today" onOpen={() => go("today")} className="min-[720px]:col-span-2">
       <div className="mb-3 flex items-baseline gap-3">
-        <span className="t-display tabular-nums">{open.length}</span>
+        <span className="t-stat text-[length:var(--fs-xl)] tabular-nums">{open.length}</span>
         <span className="text-fg-2">{open.length === 1 ? "task to do" : "tasks to do"}</span>
         {overdue > 0 && <span className="text-[length:var(--fs-sm)] font-medium text-danger tabular-nums">{overdue} overdue</span>}
       </div>

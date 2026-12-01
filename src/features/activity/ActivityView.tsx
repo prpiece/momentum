@@ -43,8 +43,8 @@ export function ActivityView() {
   };
 
   return (
-    <div className="h-full overflow-y-auto px-[var(--gutter)] pb-10 pt-6">
-      <div className="mb-4">
+    <div className="h-full overflow-y-auto px-[var(--gutter)] pb-10 pt-[26px]">
+      <div className="mb-5">
         <PageHead title="Activity" sub="Recent changes to your tasks, and who or what made them. Kept for 90 days.">
           {link && (
             <Button variant="secondary" onClick={() => useUi.setState({ activityLink: null })}>
@@ -54,7 +54,7 @@ export function ActivityView() {
         </PageHead>
       </div>
       {!link && (
-        <div className="mb-4">
+        <div className="mb-5">
           <Segmented name="activity-source" label="Source" value={filter} options={FILTER_OPTIONS} onChange={setFilter} />
         </div>
       )}

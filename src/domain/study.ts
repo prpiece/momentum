@@ -14,7 +14,20 @@ export const STUDY_WEIGHTS = [1, 2, 3] as const; // normal, important, critical
 export type StudyWeight = (typeof STUDY_WEIGHTS)[number];
 
 /** Not a study task, or one with a plan. `targetMin` null: use the subject's default, else the plan can't be made. `leadDays` null: the setting. */
-export type Study = { kind: "none" } | { kind: "plan"; mode: StudyMode; targetMin: number | null; weight: StudyWeight; leadDays: number | null; paused: boolean };
+export type Study =
+  | { kind: "none" }
+  | {
+      kind: "plan";
+      mode: StudyMode;
+      targetMin: number | null;
+      weight: StudyWeight;
+      leadDays: number | null;
+      paused: boolean;
+      /** Weekdays (0 = Sunday) this plan studies on; absent: every day with room. */
+      days?: number[];
+      /** Session length for this plan; absent: the setting. */
+      sessionMin?: number;
+    };
 export type StudyPlanTask = Extract<Study, { kind: "plan" }>;
 export const NO_STUDY: Study = { kind: "none" };
 
@@ -53,7 +66,12 @@ export function parseStudy(raw: unknown): Study {
   const mode = STUDY_MODES.find((m) => m === v.mode);
   const weight = STUDY_WEIGHTS.find((w) => w === v.weight) ?? 2;
   if (!mode) return NO_STUDY;
-  return { kind: "plan", mode, targetMin: whole(v.targetMin, 1, 60_000), weight, leadDays: whole(v.leadDays, 0, 60), paused: v.paused === true };
+  const days = Array.isArray(v.days) ? [...new Set(v.days.filter((d): d is number => whole(d, 0, 6) !== null))].sort() : null;
+  const sessionMin = whole(v.sessionMin, 5, 240);
+  return {
+    kind: "plan", mode, targetMin: whole(v.targetMin, 1, 60_000), weight, leadDays: whole(v.leadDays, 0, 60), paused: v.paused === true,
+    ...(days?.length ? { days } : {}), ...(sessionMin !== null ? { sessionMin } : {}),
+  };
 }
 
 /** The exam or due date: its Deadline, else its Planned day (a timed one in `zone`). */
@@ -95,6 +113,7 @@ export type StudyResult = {
 };
 
 const FIVE = 5;
+const weekdayOf = (d: LocalDate) => new Date(`${d}T00:00:00.000Z`).getUTCDay();
 const floor5 = (n: number) => Math.floor(n / FIVE) * FIVE;
 /** The days a plan spreads over: today to its last day, at most this many days back from the last day. */
 const WINDOW_DAYS = 28; // ponytail: a plan more than four weeks out starts four weeks before its end; the planner's horizon is 14 days anyway.
@@ -131,7 +150,8 @@ export function planStudy(input: { today: LocalDate; tasks: readonly StudyTaskIn
     const demand = Math.max(0, target - t.doneMin - t.heldMin);
     const last = addDaysLocal(t.day, -(t.plan.leadDays ?? prefs.leadDays));
     const first = last < today ? null : addDaysLocal(last, -(WINDOW_DAYS - 1)) > today ? addDaysLocal(last, -(WINDOW_DAYS - 1)) : today;
-    const days = first === null ? [] : Array.from({ length: daysBetween(first, last) + 1 }, (_, i) => addDaysLocal(first, i));
+    const allowed = t.plan.days;
+    const days = first === null ? [] : Array.from({ length: daysBetween(first, last) + 1 }, (_, i) => addDaysLocal(first, i)).filter((d) => !allowed || allowed.includes(weekdayOf(d)));
     if (demand > 0) jobs.push({ t, day: t.day, demand, days, slots: new Map() });
     if (demand > 0 && !days.length) short[t.id] = demand;
   }
@@ -194,8 +214,9 @@ export function planStudy(input: { today: LocalDate; tasks: readonly StudyTaskIn
   // 4. Cut each day into sessions.
   for (const j of jobs)
     for (const [day, s] of [...j.slots].sort(([a], [b]) => a.localeCompare(b))) {
-      for (const minutes of sessionize(s.study, prefs)) wanted.push({ taskId: j.t.id, day, minutes, review: false });
-      for (const minutes of sessionize(s.review, prefs)) wanted.push({ taskId: j.t.id, day, minutes, review: true });
+      const p = j.t.plan.sessionMin ? { ...prefs, sessionMin: j.t.plan.sessionMin, maxSessionMin: Math.max(prefs.maxSessionMin, j.t.plan.sessionMin) } : prefs;
+      for (const minutes of sessionize(s.study, p)) wanted.push({ taskId: j.t.id, day, minutes, review: false });
+      for (const minutes of sessionize(s.review, p)) wanted.push({ taskId: j.t.id, day, minutes, review: true });
     }
   return { wanted, short, needsTarget };
 }
@@ -275,4 +296,12 @@ export function plannerShort(unplaced: readonly { key: string; missingMin: numbe
     if (from && u.missingMin) out[from] = (out[from] ?? 0) + u.missingMin;
   }
   return out;
+}
+
+/**
+ * One-tap catch-up for an exam that's behind: one extra session planned for `day` (today, or tomorrow when today's
+ * working time is over). A Planned day makes it the user's, so the plan counts it as held and spreads the rest around it.
+ */
+export function catchUpSession(exam: Pick<Task, "id" | "listId" | "title">, minutes: number, day: LocalDate): NewSession & { schedule: { kind: "day"; date: LocalDate } } {
+  return { title: `Catch-up: ${exam.title}`, listId: exam.listId, parentId: exam.id, generatedFrom: exam.id, durationMin: minutes, deadline: day, schedule: { kind: "day", date: day } };
 }
