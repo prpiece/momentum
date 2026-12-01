@@ -53,6 +53,6 @@ export default function Search() {
 
 const s = StyleSheet.create({
   bar: { flexDirection: "row", alignItems: "center", paddingLeft: 4, paddingRight: INSET, paddingBottom: 8 },
-  field: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, height: 44, borderRadius: 14 },
+  field: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, height: 44, borderRadius: 12 },
   input: { flex: 1, fontSize: 16, fontFamily: FONTS[400], padding: 0 },
 });

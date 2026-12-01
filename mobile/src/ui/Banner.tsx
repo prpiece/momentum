@@ -72,6 +72,6 @@ export function SyncBanner() {
 
 const s = StyleSheet.create({
   line: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: GUTTER, paddingTop: 8 },
-  banner: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 16, marginTop: 12, paddingLeft: 12, borderRadius: 14, minHeight: 48 },
+  banner: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 16, marginTop: 12, paddingLeft: 12, borderRadius: 12, minHeight: 48 },
   retry: { minHeight: 44, paddingHorizontal: 14, justifyContent: "center" },
 });

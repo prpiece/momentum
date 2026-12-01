@@ -42,7 +42,7 @@ export function FocusBar() {
       <Text numberOfLines={1} style={{ flex: 1, fontSize: 15, fontWeight: "500" }}>
         {label}
       </Text>
-      <Text maxFontSizeMultiplier={1.4} style={{ fontFamily: FONTS.mono, fontSize: 20, fontVariant: ["tabular-nums"], color: running ? c.fg : c.muted }}>
+      <Text maxFontSizeMultiplier={1.4} style={{ fontFamily: FONTS[600], fontSize: 20, fontVariant: ["tabular-nums"], color: running ? c.fg : c.muted }}>
         {clock(ms)}
       </Text>
       <Pressable onPress={running ? pauseFocus : resumeFocus} accessibilityRole="button" accessibilityLabel={running ? "Pause" : "Resume"} style={s.button}>
@@ -53,7 +53,7 @@ export function FocusBar() {
 }
 
 const s = StyleSheet.create({
-  bar: { flexDirection: "row", alignItems: "center", gap: 10, height: FOCUS_BAR, marginHorizontal: 8, marginBottom: 6, paddingLeft: 14, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, ...SHADOW_FLOAT },
+  bar: { flexDirection: "row", alignItems: "center", gap: 10, height: FOCUS_BAR, marginHorizontal: 8, marginBottom: 6, paddingLeft: 14, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, ...SHADOW_FLOAT },
   button: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
 });
 

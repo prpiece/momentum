@@ -6,21 +6,23 @@ import { FocusBar } from "./FocusBar";
 import { Icon, Text, type IconName } from "./kit";
 import { openQuickAdd } from "./QuickAdd";
 
-const TABS: Record<string, { title: string; icon: IconName }> = {
-  index: { title: "Today", icon: "sun" },
-  calendar: { title: "Calendar", icon: "calendar" },
-  habits: { title: "Habits", icon: "target" },
-  browse: { title: "Browse", icon: "list" },
+const TABS: Record<string, { icon: IconName }> = {
+  index: { icon: "sun" },
+  calendar: { icon: "calendar" },
+  browse: { icon: "list" },
+  more: { icon: "more-horizontal" },
 };
 
-/** Today · Calendar · + · Habits · Browse (D254). The + isn't a route: it opens quick add from any tab. */
-export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
+/** Today · Calendar · + · Courses or Lists · More (D254, D385). The + isn't a route: it opens quick add from any tab. */
+export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const item = (index: number) => {
+  const item = (name: string) => {
+    const index = state.routes.findIndex((r) => r.name === name);
     const route = state.routes[index];
-    const tab = TABS[route.name];
-    if (!tab) return null;
+    const tab = TABS[name];
+    if (!route || !tab) return null;
+    const title = descriptors[route.key].options.title ?? name;
     const on = state.index === index;
     return (
       <Pressable
@@ -28,12 +30,12 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
         onPress={() => !on && navigateToTab(route.key)}
         accessibilityRole="tab"
         accessibilityState={{ selected: on }}
-        accessibilityLabel={tab.title}
+        accessibilityLabel={title}
         style={s.tab}
       >
-        <Icon name={tab.icon} size={22} color={on ? c.accentText : c.muted} />
-        <Text variant="tab" style={{ color: on ? c.accentText : c.muted }}>
-          {tab.title}
+        <Icon name={tab.icon} size={20} color={on ? c.fg : c.muted} />
+        <Text variant="tab" style={{ color: on ? c.fg : c.muted, fontWeight: on ? "600" : "500" }}>
+          {title}
         </Text>
       </Pressable>
     );
@@ -42,15 +44,15 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
     <View>
       <FocusBar />
       <View style={[s.bar, { backgroundColor: c.bg, borderColor: c.border, paddingBottom: insets.bottom }]} accessibilityRole="tablist">
-        {item(0)}
-        {item(1)}
+        {item("index")}
+        {item("calendar")}
         <View style={s.tab}>
-          <Pressable onPress={openQuickAdd} accessibilityRole="button" accessibilityLabel="Add task" style={({ pressed }) => [s.fab, { backgroundColor: c.accent }, pressed && { opacity: 0.9, transform: [{ scale: 0.96 }] }]}>
-            <Icon name="plus" size={26} color={c.accentFg} />
+          <Pressable onPress={openQuickAdd} accessibilityRole="button" accessibilityLabel="Add task" style={({ pressed }) => [s.fab, { backgroundColor: c.fg }, pressed && { opacity: 0.9, transform: [{ scale: 0.96 }] }]}>
+            <Icon name="plus" size={22} color={c.bg} />
           </Pressable>
         </View>
-        {item(2)}
-        {item(3)}
+        {item("browse")}
+        {item("more")}
       </View>
     </View>
   );
@@ -59,5 +61,5 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
 const s = StyleSheet.create({
   bar: { flexDirection: "row", borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 6 },
   tab: { flex: 1, alignItems: "center", justifyContent: "center", gap: 3, minHeight: 52 },
-  fab: { width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center" },
+  fab: { width: 46, height: 46, borderRadius: 15, alignItems: "center", justifyContent: "center" },
 });

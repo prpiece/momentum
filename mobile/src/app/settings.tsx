@@ -211,7 +211,7 @@ function Permissions() {
 const st = StyleSheet.create({
   switchRow: { flexDirection: "row", alignItems: "center", minHeight: 48 },
   page: { padding: 16 },
-  bar: { position: "absolute", left: 16, right: 16, bottom: 16, flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderRadius: 14, borderWidth: 1, elevation: 6 },
+  bar: { position: "absolute", left: 16, right: 16, bottom: 16, flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderRadius: 12, borderWidth: 1, elevation: 6 },
   swatches: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   swatch: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
 });

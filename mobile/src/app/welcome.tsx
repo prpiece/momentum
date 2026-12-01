@@ -1,10 +1,13 @@
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Image, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HABIT_HEX } from "@core/db/habitRows";
 import type { HabitFrequency, HabitGoal } from "@core/domain/habits";
 import { parseQuickAdd } from "@core/domain/quickAdd";
+import { WEEK_FILLS, WEEK_FILL_LABEL, type WeekFill } from "@core/domain/weekFill";
+import { loadSampleData } from "@core/lib/sampleData";
+import { useSettings } from "@core/stores/settings";
 import { setLocalState } from "@core/lib/sync/engine";
 import { addHabit } from "@core/stores/habits";
 import { createFromText, listNames } from "@core/stores/quickAddSubmit";
@@ -20,16 +23,22 @@ const HABITS: { name: string; sub: string; goal: HabitGoal; frequency: HabitFreq
   { name: "Less social media", sub: "At most 30 minutes a day", goal: { kind: "limit", cap: 30, unit: "min" }, frequency: { kind: "daily" }, color: HABIT_HEX.amber },
 ];
 
-/** The four-line ASCII rocket, the app mark (D382). */
-const MARK = [" /\\", "|()|", "|  |", "/||\\"].join("\n");
+const FILL_SUB: Record<WeekFill, string> = {
+  studying: "Courses, deadlines and study sessions",
+  working: "Lists, due dates and work sessions, 9 to 5",
+  both: "Study plans that fit around your shifts",
+  life: "Home, errands and habits, every day",
+};
+const FILL_ICON: Record<WeekFill, "book-open" | "briefcase" | "layers" | "home"> = { studying: "book-open", working: "briefcase", both: "layers", life: "home" };
 
 /** First run (S14): welcome, a first task that teaches the parser, an optional starter habit, then Today. No account, no permission asks. */
 export default function Welcome() {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const [step, setStep] = useState<"welcome" | "task" | "habit">("welcome");
+  const [step, setStep] = useState<"welcome" | "fill" | "task" | "habit">("welcome");
   const [text, setText] = useState("");
   const [habit, setHabit] = useState(0);
+  const [fill, setFill] = useState<WeekFill>(useSettings.getState().settings.weekFill ?? "studying");
   const chips = useMemo(() => (text.trim() ? parseQuickAdd(text, new Date(), true, listNames()).chips : []), [text]);
   const finish = (how: "new" | "existing" = "new") => {
     void setLocalState("onboarded", how);
@@ -45,19 +54,79 @@ export default function Welcome() {
     return (
       <View style={[s.page, { paddingTop: insets.top + 48, paddingBottom: insets.bottom + 24 }]}>
         <View style={{ flex: 1, justifyContent: "center", gap: 16 }}>
-          <Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ fontFamily: FONTS.mono, fontSize: 14, lineHeight: 14, color: c.accentText }}>
-            {MARK}
-          </Text>
-          <Text variant="display" style={{ fontSize: 44, lineHeight: 48 }} accessibilityRole="header">
-            Plan the day. Keep the <Text style={{ fontFamily: FONTS.titleItalic, color: c.accentText }}>habit.</Text>
+          <Image source={require("../../assets/images/icon.png")} accessibilityLabel="Momentum" style={{ width: 56, height: 56, borderRadius: 16 }} />
+          <Text variant="display" style={{ fontSize: 36, lineHeight: 42 }} accessibilityRole="header">
+            Plan the day. Keep the habit.
           </Text>
           <Text variant="secondary" style={{ color: c.fg2, fontSize: 17, lineHeight: 25 }}>
-            Tasks, calendar, habits and a focus timer in one place. Everything stays on this phone and works offline. Sync is optional.
+            Tasks, calendar, habits and a focus timer in one place. Everything works offline on this phone. Sync is optional.
           </Text>
         </View>
-        <Button label="Get started" onPress={() => setStep("task")} style={{ minHeight: 52 }} />
+        <Button label="Get started" onPress={() => setStep("fill")} style={{ minHeight: 52 }} />
         <Pressable onPress={() => (finish("existing"), router.push("/account"))} accessibilityRole="button" style={s.link}>
           <Text style={{ color: c.accentText, fontSize: 15, fontWeight: "500", textAlign: "center" }}>I use Momentum on a computer · Sign in</Text>
+        </Pressable>
+      </View>
+    );
+
+  if (step === "fill")
+    return (
+      <View style={[s.page, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}>
+        <View style={s.bar}>
+          <Image source={require("../../assets/images/icon.png")} accessibilityLabel="Momentum" style={{ width: 26, height: 26, borderRadius: 8 }} />
+          <View style={{ flex: 1 }} />
+          {skip(() => setStep("task"))}
+        </View>
+        <ScrollView contentContainerStyle={{ gap: 12 }}>
+          <Text variant="meta" style={{ color: c.muted, fontWeight: "600" }}>
+            Step 1 of 4
+          </Text>
+          <Text variant="title" accessibilityRole="header">
+            What fills your week?
+          </Text>
+          <Text variant="secondary" style={{ color: c.fg2 }}>
+            Momentum sets itself up around it. Change it any time in Settings.
+          </Text>
+          <View style={{ gap: 8, marginTop: 8 }} accessibilityRole="radiogroup">
+            {WEEK_FILLS.map((f) => {
+              const on = f === fill;
+              return (
+                <Pressable key={f} onPress={() => setFill(f)} accessibilityRole="radio" accessibilityState={{ selected: on }} style={[s.option, { minHeight: 72, borderRadius: 16, borderColor: on ? c.fg : c.border, backgroundColor: c.surface }]}>
+                  <View style={{ width: 38, height: 38, borderRadius: 11, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center", marginRight: 12 }}>
+                    <Icon name={FILL_ICON[f]} size={18} color={c.fg} />
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={{ fontWeight: "600" }}>{WEEK_FILL_LABEL[f]}</Text>
+                    <Text variant="meta" style={{ color: c.fg2 }}>
+                      {FILL_SUB[f]}
+                    </Text>
+                  </View>
+                  <View style={{ width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", borderWidth: on ? 0 : 1, borderColor: c.borderStrong, backgroundColor: on ? c.fg : c.surface }}>
+                    {on ? <Icon name="check" size={13} color={c.bg} /> : null}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        </ScrollView>
+        <Button
+          label="Continue"
+          style={{ minHeight: 52 }}
+          onPress={() => {
+            useSettings.getState().update({ weekFill: fill });
+            setStep("task");
+          }}
+        />
+        <Pressable
+          onPress={() => {
+            useSettings.getState().update({ weekFill: fill });
+            loadSampleData();
+            finish();
+          }}
+          accessibilityRole="button"
+          style={s.link}
+        >
+          <Text style={{ color: c.accentText, fontSize: 15, fontWeight: "500", textAlign: "center" }}>Just looking: open sample data</Text>
         </Pressable>
       </View>
     );
@@ -68,7 +137,7 @@ export default function Welcome() {
         <View style={[s.page, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}>
           <View style={s.bar}>{skip(() => setStep("habit"))}</View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12 }}>
-            <Text variant="title" style={{ fontSize: 28, lineHeight: 34 }} accessibilityRole="header">
+            <Text variant="title"  accessibilityRole="header">
               What's one thing you need to do?
             </Text>
             <Text variant="secondary" style={{ color: c.fg2 }}>
@@ -122,7 +191,7 @@ export default function Welcome() {
     <View style={[s.page, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}>
       <View style={s.bar}>{skip(() => finish())}</View>
       <ScrollView contentContainerStyle={{ gap: 12 }}>
-        <Text variant="title" style={{ fontSize: 28, lineHeight: 34 }} accessibilityRole="header">
+        <Text variant="title"  accessibilityRole="header">
           Something to do every day?
         </Text>
         <Text variant="secondary" style={{ color: c.fg2 }}>
@@ -163,12 +232,12 @@ export default function Welcome() {
 
 const s = StyleSheet.create({
   page: { flex: 1, paddingHorizontal: GUTTER, gap: 12 },
-  bar: { flexDirection: "row", justifyContent: "flex-end", minHeight: 44 },
+  bar: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", minHeight: 44 },
   skip: { minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
   link: { minHeight: 44, justifyContent: "center" },
-  input: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, minHeight: 56, fontSize: 18, fontFamily: FONTS[400], marginTop: 8 },
+  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, minHeight: 56, fontSize: 18, fontFamily: FONTS[400], marginTop: 8 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32, paddingHorizontal: 10, borderRadius: 8 },
   example: { minHeight: 44, justifyContent: "center", paddingHorizontal: 12, borderRadius: 8, borderWidth: 1 },
-  option: { flexDirection: "row", alignItems: "center", minHeight: 64, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, borderWidth: 1 },
+  option: { flexDirection: "row", alignItems: "center", minHeight: 64, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1 },
 });

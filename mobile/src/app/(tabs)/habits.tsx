@@ -35,7 +35,7 @@ export default function Habits() {
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
-      <PageHeader title="Habits" sub={total ? `${done.length} of ${total} kept today` : undefined} actions={<IconButton icon="plus" label="New habit" onPress={() => openHabit("new")} />} />
+      <PageHeader title="Habits" back={{ label: "More", onPress: () => router.back() }} sub={total ? `${done.length} of ${total} kept today` : undefined} actions={<IconButton icon="plus" label="New habit" onPress={() => openHabit("new")} />} />
       {!total && !notToday.length ? <Empty text="Build, limit or quit a habit" hint="Tap + at the top to start one. Each keeps a streak." /> : null}
       {todo.length ? (
         <>

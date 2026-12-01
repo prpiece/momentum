@@ -1,6 +1,4 @@
-import { InstrumentSerif_400Regular, InstrumentSerif_400Regular_Italic } from "@expo-google-fonts/instrument-serif";
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from "@expo-google-fonts/inter";
-import { JetBrainsMono_500Medium } from "@expo-google-fonts/jetbrains-mono";
 import { useFonts } from "expo-font";
 import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -31,7 +29,7 @@ async function firstRun(): Promise<boolean> {
 
 export default function RootLayout() {
   const c = useColors();
-  const [fonts] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, InstrumentSerif_400Regular, InstrumentSerif_400Regular_Italic, JetBrainsMono_500Medium });
+  const [fonts] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold });
   const [state, setState] = useState<"loading" | "ok" | Error>("loading");
   useEffect(() => {
     ready.then(() => setState("ok"), (e: unknown) => setState(e instanceof Error ? e : new Error(String(e))));

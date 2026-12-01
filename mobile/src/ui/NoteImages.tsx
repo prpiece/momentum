@@ -40,6 +40,6 @@ export function NoteImages({ description }: { description: string }) {
 }
 
 const s = StyleSheet.create({
-  img: { width: "100%", height: 220, marginTop: 8, borderRadius: 14 },
+  img: { width: "100%", height: 220, marginTop: 8, borderRadius: 12 },
   chip: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 },
 });

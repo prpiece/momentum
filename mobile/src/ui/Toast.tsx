@@ -53,7 +53,7 @@ export function ToastHost() {
 
 const s = StyleSheet.create({
   wrap: { position: "absolute", left: 16, right: 16, alignItems: "center" },
-  toast: { flexDirection: "row", alignItems: "center", borderRadius: 14, paddingLeft: 16, paddingRight: 4, maxWidth: "100%", minHeight: 48, ...SHADOW_FLOAT },
+  toast: { flexDirection: "row", alignItems: "center", borderRadius: 12, paddingLeft: 16, paddingRight: 4, maxWidth: "100%", minHeight: 48, ...SHADOW_FLOAT },
   text: { fontSize: 15, paddingVertical: 12, flexShrink: 1 },
   action: { paddingHorizontal: 12, minHeight: 44, justifyContent: "center" },
 });

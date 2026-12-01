@@ -33,7 +33,7 @@ export function IconButton({ icon, label, onPress, color, size = 22 }: { icon: I
 export function Button({ label, onPress, disabled, kind = "primary", icon, style }: { label: string; onPress: () => unknown; disabled?: boolean; kind?: "primary" | "secondary" | "danger" | "outline"; icon?: IconName; style?: StyleProp<ViewStyle> }) {
   const c = useColors();
   const bg = kind === "primary" ? c.accent : kind === "danger" ? c.danger : kind === "secondary" ? c.surface2 : "transparent";
-  const fg = kind === "primary" ? c.accentFg : kind === "danger" ? "#FFFFFF" : c.fg;
+  const fg = kind === "primary" ? c.accentFg : kind === "danger" ? c.accentFg : c.fg;
   return (
     <Pressable
       onPress={() => void onPress()}
@@ -53,7 +53,7 @@ export function Field(props: ComponentProps<typeof TextInput>) {
   return <TextInput placeholderTextColor={c.muted} maxFontSizeMultiplier={2} {...props} style={[s.field, { color: c.fg, backgroundColor: c.surface, borderColor: c.border }, props.style]} />;
 }
 
-/** The 12pt uppercase label. `inset` lines it up with full-width rows. */
+/** The sentence-case group label. `inset` lines it up with full-width rows. */
 export const Label = ({ children, inset }: { children: ReactNode; inset?: boolean }) => {
   const c = useColors();
   return (
@@ -175,7 +175,7 @@ export function PageHeader({ title, sub, actions, back, children }: { title: str
   );
 }
 
-/** A group's header: chevron (when collapsible), LABEL, count, and an optional action on the right. */
+/** A group's header: chevron (when collapsible), label, count, and an optional action on the right. */
 export function GroupHeader({ label, count, collapsed, onToggle, action }: { label: string; count?: number; collapsed?: boolean; onToggle?: () => void; action?: { label: string; onPress: () => void } }) {
   const c = useColors();
   return (
@@ -198,15 +198,15 @@ export function GroupHeader({ label, count, collapsed, onToggle, action }: { lab
 
 const s = StyleSheet.create({
   iconButton: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
-  button: { minHeight: 48, borderRadius: 24, paddingHorizontal: 16, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center" },
+  button: { minHeight: 48, borderRadius: 12, paddingHorizontal: 16, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center" },
   field: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, minHeight: 48, fontSize: 16, fontFamily: FONTS[400] },
   label: { marginTop: 20, marginBottom: 8 },
   navRow: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 48, paddingRight: GUTTER, paddingVertical: 6 },
   dot: { width: 10, height: 10, borderRadius: 5, marginHorizontal: 5 },
-  card: { marginHorizontal: INSET, borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, overflow: "hidden" },
+  card: { marginHorizontal: INSET, borderWidth: 1, borderRadius: 12, overflow: "hidden" },
   fieldRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingHorizontal: 14, paddingVertical: 8 },
-  seg: { flexDirection: "row", borderRadius: 22, padding: 3 },
-  segItem: { flex: 1, minHeight: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
+  seg: { flexDirection: "row", borderRadius: 12, padding: 3 },
+  segItem: { flex: 1, minHeight: 38, borderRadius: 9, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
   headerBar: { flexDirection: "row", alignItems: "center", paddingHorizontal: 8, minHeight: 44 },
   back: { flexDirection: "row", alignItems: "center", minHeight: 44, paddingRight: 8 },
   group: { flexDirection: "row", alignItems: "center", paddingLeft: GUTTER, paddingRight: 8, paddingTop: 16, minHeight: 44 },

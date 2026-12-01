@@ -1,7 +1,7 @@
 /*
  * Momentum's colours on the phone, from the desktop's tokens (tokens.ts is generated from
  * src/styles/tokens.css). Follows the user's synced Theme and Accent settings, like desktop.
- * Type roles, spacing and motion are the phone's own (docs/design/mobile/04-system.md), in the Night editorial look (D382).
+ * Type roles, spacing and motion are the phone's own (docs/design/mobile/04-system.md), in the v2 look (Inter only, ink and one blue).
  */
 import { useColorScheme, type TextStyle } from "react-native";
 import type { AccentId } from "@core/domain/color";
@@ -34,9 +34,7 @@ const base = (mode: Mode, accent: AccentId) => {
     success: v.success,
     successSoft: v["success-soft"],
     streak: v.streak,
-    scrim: mode === "dark" ? "rgba(8,7,26,0.62)" : "rgba(13,12,36,0.36)",
-    rocket: v.rocket,
-    flame: v.flame,
+    scrim: mode === "dark" ? "rgba(6,7,10,0.62)" : "rgba(14,15,21,0.36)",
     /** Any token by name, for `var(--x)` colours stored in data (priority, list and habit presets). */
     token: v,
   };
@@ -57,28 +55,25 @@ export function resolveColor(c: Colors, color: string | null | undefined, fallba
   return m ? (c.token[m[1]] ?? fallback) : color;
 }
 
-/** Custom fonts pick their weight by family name (Android ignores fontWeight for them). Loaded in the root layout. */
+/** Custom fonts pick their weight by family name (Android ignores fontWeight for them). Loaded in the root layout. Inter has no 650: headings use SemiBold with negative tracking. */
 export const FONTS = {
   400: "Inter_400Regular",
   500: "Inter_500Medium",
   600: "Inter_600SemiBold",
-  title: "InstrumentSerif_400Regular",
-  titleItalic: "InstrumentSerif_400Regular_Italic",
-  mono: "JetBrainsMono_500Medium",
 } as const;
 
 /** The type roles (04 §1). Sizes scale with the system text size; see `T` for the caps. */
 export const TYPE = {
-  display: { fontFamily: FONTS.title, fontSize: 42, lineHeight: 46, letterSpacing: -0.4 },
-  title: { fontFamily: FONTS.title, fontSize: 32, lineHeight: 36, letterSpacing: -0.3 },
-  heading: { fontFamily: FONTS.title, fontSize: 24, lineHeight: 30 },
+  display: { fontFamily: FONTS[600], fontSize: 30, lineHeight: 36, letterSpacing: -0.9 },
+  title: { fontFamily: FONTS[600], fontSize: 28, lineHeight: 32, letterSpacing: -0.8 },
+  heading: { fontFamily: FONTS[600], fontSize: 19, lineHeight: 26, letterSpacing: -0.4 },
   body: { fontFamily: FONTS[400], fontSize: 16, lineHeight: 22 },
   bodyStrong: { fontFamily: FONTS[500], fontSize: 16, lineHeight: 22 },
   secondary: { fontFamily: FONTS[400], fontSize: 15, lineHeight: 22 },
   meta: { fontFamily: FONTS[400], fontSize: 13, lineHeight: 18 },
-  label: { fontFamily: FONTS.mono, fontSize: 11, lineHeight: 16, letterSpacing: 1, textTransform: "uppercase" },
-  tab: { fontFamily: FONTS[500], fontSize: 12, lineHeight: 16 },
-  timer: { fontFamily: FONTS.mono, fontSize: 88, lineHeight: 100, fontVariant: ["tabular-nums"] },
+  label: { fontFamily: FONTS[600], fontSize: 12.5, lineHeight: 16 },
+  tab: { fontFamily: FONTS[500], fontSize: 10.5, lineHeight: 14 },
+  timer: { fontFamily: FONTS[600], fontSize: 88, lineHeight: 100, letterSpacing: -2, fontVariant: ["tabular-nums"] },
 } satisfies Record<string, TextStyle>;
 export type Role = keyof typeof TYPE;
 
@@ -87,4 +82,4 @@ export const GUTTER = 20;
 export const INSET = 16;
 
 /** The one floating-layer shadow, the phone's take on the desktop `--shadow-float` (its 0 8 24 layer; RN's radius is half the CSS blur). */
-export const SHADOW_FLOAT = { elevation: 8, shadowColor: "#08071A", shadowOpacity: 0.14, shadowRadius: 12, shadowOffset: { width: 0, height: 8 } } as const;
+export const SHADOW_FLOAT = { elevation: 8, shadowColor: "#0E0F15", shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 8 } } as const;

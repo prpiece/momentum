@@ -4,10 +4,10 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { todayLocal } from "@core/domain/dates";
 import { derive, inSmartList } from "@core/domain/taskViews";
 import { INBOX_ID, type Folder } from "@core/domain/types";
-import { statusText } from "@core/lib/sync/account";
-import { useSync } from "@core/lib/sync/engine";
+import { useSettings } from "@core/stores/settings";
+import { vocab } from "@core/domain/weekFill";
 import { updateFolder, useData } from "@core/stores/data";
-import { requestCount, useSocial } from "@core/stores/social";
+import { useSocial } from "@core/stores/social";
 import { roleFor } from "@/social/roles";
 import { GUTTER, INSET, resolveColor, useColors } from "@/theme";
 import { Icon, IconButton, Label, NavRow, PageHeader, Text } from "@/ui/kit";
@@ -16,16 +16,14 @@ import { useQuickAddContext } from "@/ui/QuickAdd";
 
 const open = (id: string) => router.push({ pathname: "/browse/list/[id]", params: { id } });
 
-/** Browse (D254): search, Inbox and Upcoming, folders and lists (managed here, S2), then Focus, settings and the account. */
+/** Courses or Lists (D254, D385): search, Inbox and Upcoming, folders and lists (managed here, S2). Focus, settings and the account live in More. */
 export default function Browse() {
   const c = useColors();
+  const fill = useSettings((s) => s.settings.weekFill);
   const tasks = useData((s) => s.tasks);
   const lists = useData((s) => s.lists);
   const folders = useData((s) => s.folders);
-  const account = useSync((s) => s.account);
-  const status = useSync((s) => s.status);
   const shares = useSocial((s) => s.shares);
-  const requests = useSocial(requestCount);
   useQuickAddContext({});
   const { counts, inbox, upcoming, someday, waiting } = useMemo(() => {
     const today = todayLocal();
@@ -71,7 +69,7 @@ export default function Browse() {
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
-      <PageHeader title="Browse" />
+      <PageHeader title={vocab(fill).lists} />
       <Pressable onPress={() => router.push("/browse/search")} accessibilityRole="search" accessibilityLabel="Search tasks" style={[s.search, { backgroundColor: c.surface2 }]}>
         <Icon name="search" color={c.muted} />
         <Text variant="body" style={{ color: c.muted }}>
@@ -95,21 +93,12 @@ export default function Browse() {
         </Text>
       )}
       {archivedCount ? <NavRow icon="archive" title="Archived lists" detail={String(archivedCount)} onPress={() => void archivedMenu()} /> : null}
-      <View style={[s.divider, { backgroundColor: c.border }]} />
-      <NavRow icon="clock" title="Focus" onPress={() => router.push("/focus")} />
-      <NavRow icon="users" title="Friends" detail={requests ? `${requests} new` : undefined} onPress={() => router.push("/friends")} />
-      <NavRow icon="rotate-ccw" title="Activity" onPress={() => router.push("/activity" as "/friends") /* typed routes regenerate on the next expo start */} />
-      <NavRow icon="settings" title="Settings" onPress={() => router.push("/settings")} />
-      <NavRow icon="gift" title="What's new" onPress={() => router.push("/whats-new")} />
-      <NavRow icon="alert-circle" title="Report a problem" onPress={() => router.push("/report")} />
-      <NavRow icon={account ? "user-check" : "user"} title={account ? "Account" : "Sign in to sync"} sub={account ? statusText(status) : "Optional. Share tasks with your computer."} onPress={() => router.push("/account")} />
     </ScrollView>
   );
 }
 
 const s = StyleSheet.create({
-  search: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: INSET, marginBottom: 8, paddingHorizontal: 12, height: 44, borderRadius: 14 },
+  search: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: INSET, marginBottom: 8, paddingHorizontal: 12, height: 44, borderRadius: 12 },
   listsHead: { flexDirection: "row", alignItems: "flex-end", paddingRight: 8 },
   folder: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 48, paddingRight: GUTTER },
-  divider: { height: StyleSheet.hairlineWidth, marginHorizontal: GUTTER, marginVertical: 12 },
 });

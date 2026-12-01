@@ -1,17 +1,19 @@
 import { useToday } from "@/ui/useToday";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
-import { FlatList, View } from "react-native";
-import { formatMinutes, fromLocalDate } from "@core/domain/dates";
+import { FlatList, Pressable, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { formatMinutes, formatTime, fromLocalDate } from "@core/domain/dates";
 import { derive, inSmartList, inSmartScope, plannedMinutes, sortVMs, type TaskVM } from "@core/domain/taskViews";
 import { useData } from "@core/stores/data";
 import { useSettings } from "@core/stores/settings";
 import { OneThing } from "@/ui/OneThing";
-import { useColors } from "@/theme";
+import { GUTTER, useColors } from "@/theme";
 import { SyncBanner } from "@/ui/Banner";
 import { ApprovalCard } from "@/ui/ApprovalCard";
 import { GettingStarted } from "@/ui/GettingStarted";
-import { Empty, GroupHeader, IconButton, PageHeader } from "@/ui/kit";
+import { Empty, GroupHeader, Icon, IconButton, Text } from "@/ui/kit";
+import { DeadlinesCard, NowCard, useNow } from "@/ui/TodayCards";
 import { useQuickAddContext } from "@/ui/QuickAdd";
 import { reschedule } from "@/ui/reschedule";
 import { TaskRow } from "@/ui/TaskRow";
@@ -24,6 +26,8 @@ export default function Today() {
   const tasks = useData((s) => s.tasks);
   const lists = useData((s) => s.lists);
   const today = useToday();
+  const insets = useSafeAreaInsets();
+  const timeFormat = useSettings((s) => s.settings.timeFormat);
   const [showDone, setShowDone] = useState(false);
   const oneThing = useSettings((s) => s.settings.oneThing);
   useQuickAddContext({ schedule: { kind: "day", date: today } });
@@ -46,8 +50,13 @@ export default function Today() {
   ];
   const total = due.length + done.length;
   const date = fromLocalDate(today).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  const now = useMemo(() => new Date(), [tasks, today]); // eslint-disable-line react-hooks/exhaustive-deps
+  const nowBlock = useNow(useMemo(() => [...overdue, ...due], [overdue, due]), now);
   const planned = plannedMinutes([...overdue, ...due]);
-  const progress = (total ? `${done.length} of ${total} done` : `Nothing planned today${overdue.length ? ` · ${overdue.length} overdue` : ""}`) + (planned ? ` · ${formatMinutes(planned)} planned` : "");
+  const lastEnd = due.reduce((m, vm) => (vm.schedule.kind === "timed" && vm.schedule.end > m ? vm.schedule.end : m), "");
+  const progress = total
+    ? `${done.length} of ${total} done${planned ? ` · ${formatMinutes(planned)}` : ""}${lastEnd ? ` · done by ${formatTime(new Date(lastEnd), timeFormat)}` : ""}`
+    : `Nothing planned today${overdue.length ? ` · ${overdue.length} overdue` : ""}`;
   const toggleOneThing = () => useSettings.getState().update({ oneThing: { ...oneThing, on: !oneThing.on } });
 
   return (
@@ -57,21 +66,33 @@ export default function Today() {
       contentContainerStyle={{ paddingBottom: 24 }}
       ListHeaderComponent={
         <>
-          <PageHeader title="Today" sub={`${date} · ${progress}`} actions={
-              <>
-                <IconButton icon="crosshair" label={oneThing.on ? "Show all of Today" : "One thing"} onPress={toggleOneThing} />
-                <IconButton icon="search" label="Search" onPress={() => router.push("/browse/search")} />
-              </>
-            }
-          >
-            <View style={{ height: 4, borderRadius: 2, backgroundColor: c.surface2, marginTop: 12, overflow: "hidden" }} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: total, now: done.length }}>
-              <View style={{ width: `${total ? (done.length / total) * 100 : 0}%`, height: "100%", backgroundColor: c.success, borderRadius: 2 }} />
+          <View style={{ paddingTop: insets.top + 12, paddingHorizontal: GUTTER, paddingBottom: 14, gap: 4 }}>
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <Text style={{ flex: 1, fontSize: 13, fontWeight: "600", color: c.fg2 }}>{date}</Text>
+              <IconButton icon="crosshair" label={oneThing.on ? "Show all of Today" : "One thing"} onPress={toggleOneThing} />
+              <IconButton icon="search" label="Search" onPress={() => router.push("/browse/search")} />
+              <Pressable onPress={() => router.push("/account")} accessibilityRole="button" accessibilityLabel="Account" style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: c.fg, alignItems: "center", justifyContent: "center", marginLeft: 4 }}>
+                <Icon name="user" size={16} color={c.bg} />
+              </Pressable>
             </View>
-          </PageHeader>
+            <Text variant="display" accessibilityRole="header">
+              Today
+            </Text>
+            <Text style={{ color: c.fg2, fontSize: 14, fontVariant: ["tabular-nums"] }}>{progress}</Text>
+            <View style={{ height: 4, borderRadius: 2, backgroundColor: c.surface2, marginTop: 8, overflow: "hidden" }} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: total, now: done.length }}>
+              <View style={{ width: `${total ? (done.length / total) * 100 : 0}%`, height: "100%", backgroundColor: c.fg, borderRadius: 2 }} />
+            </View>
+          </View>
           <SyncBanner />
           <ApprovalCard />
           <GettingStarted />
           {oneThing.on ? <OneThing vms={[...overdue, ...due]} /> : null}
+          {oneThing.on ? null : (
+            <>
+              {nowBlock ? <NowCard now={nowBlock} /> : null}
+              <DeadlinesCard now={now} />
+            </>
+          )}
         </>
       }
       ListEmptyComponent={oneThing.on ? undefined : <Empty text="All clear for today" hint="Tap + to add a task. It lands here with today's date." />}
@@ -81,7 +102,7 @@ export default function Today() {
         ) : item.id === "overdue" ? (
           <GroupHeader label="Overdue" count={item.count} action={{ label: "Reschedule", onPress: () => void reschedule(overdue.map((vm) => ({ source: "task", id: vm.task.id, key: vm.key }))) }} />
         ) : item.id === "today" ? (
-          <GroupHeader label="Today" count={item.count} />
+          <GroupHeader label={nowBlock ? "Later today" : "Today"} count={item.count} />
         ) : (
           <GroupHeader label="Done" count={item.count} collapsed={!showDone} onToggle={() => setShowDone(!showDone)} />
         )
