@@ -239,14 +239,13 @@ const holePath = (b: Box) =>
   `path(evenodd, "M0 0H${window.innerWidth}V${window.innerHeight}H0Z M${b.left} ${b.top}h${b.width}v${b.height}h${-b.width}Z")`;
 
 /**
- * The first-run guided tour, and Settings → "Take the tour". Dims the app, spotlights one part at a
- * time and explains it in a card beside it. Skipping or finishing marks it seen (settings.onboarded).
+ * The short guided tour, run from the palette's "Take the tour" (first run is the four setup steps, features/onboarding).
+ * Dims the app, spotlights one part at a time and explains it in a card beside it. Skipping or finishing marks it seen.
  */
 export function Tour() {
-  const onboarded = useSettings((s) => s.settings.onboarded);
   const version = useAppVersion();
   const reopened = useUi((s) => s.tourOpen);
-  const open = !onboarded || reopened;
+  const open = reopened;
   const [i, setI] = useState(0);
   const [box, setBox] = useState<Box | null>(null);
   const [cardH, setCardH] = useState(260);

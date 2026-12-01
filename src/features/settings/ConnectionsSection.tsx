@@ -11,8 +11,8 @@ import { useNow } from "../focus/FocusView";
 import { CalendarAccountsSection } from "./CalendarAccountsSection";
 import { accessLabel } from "../../domain/agentPermissions";
 import { AccessPicker } from "./AccessPicker";
-import { AgentsSection } from "./AgentsSection";
 import { ConnectionRow } from "./ConnectionRow";
+import { SubscriptionsPanel } from "./SubscriptionsPanel";
 
 const CODE_MS = 10 * 60_000;
 const SOURCE: Record<api.Connection["source"], string> = { discord: "Discord", slack: "Slack", telegram: "Telegram" };
@@ -211,8 +211,17 @@ function Webhook() {
   );
 }
 
-/** Settings → Connections: agents (D379), chats that add tasks and send a Digest, and a private webhook (D263, ADR 0008). */
-export function ConnectionsSection() {
+const NeedAccount = ({ what }: { what: string }) => (
+  <div className="space-y-3">
+    <p className="text-fg-2">{what} needs an account. Sign in to use it; everything else works without one.</p>
+    <button type="button" className="btn btn-secondary" onClick={() => openSettingsPage("settings-account")}>
+      Go to Account
+    </button>
+  </div>
+);
+
+/** Settings → Agents, second half: chats that add tasks and send a Digest, and a private webhook (D263, ADR 0008). */
+export function ChatsSection() {
   const account = useSync((s) => s.account);
   const behind = useServerVersion((s) => s.state) === "behind";
   const [chats, setChats] = useState<api.Connection[]>([]);
@@ -224,30 +233,10 @@ export function ConnectionsSection() {
   }, [account]);
   useEffect(load, [load]);
 
-  if (!account)
-    return (
-      <>
-        <AgentsSection />
-        <div className="space-y-3">
-          <p className="text-fg-2">Chats, calendars and the webhook need an account. Sign in to link Discord, Slack or Telegram, to connect Google Calendar or Outlook, or to make a webhook.</p>
-          <button type="button" className="btn btn-secondary" onClick={() => openSettingsPage("settings-account")}>
-            Go to Account
-          </button>
-        </div>
-      </>
-    );
-
-  if (behind)
-    return (
-      <>
-        <AgentsSection />
-        <ServerUpdateNotice />
-      </>
-    );
-
+  if (!account) return <NeedAccount what="Linking Discord, Slack or Telegram, and the webhook" />;
+  if (behind) return <ServerUpdateNotice />;
   return (
     <>
-      <AgentsSection />
       <LinkChat onLinked={load} />
       <div>
         <span className="font-medium">Linked chats</span>
@@ -262,7 +251,21 @@ export function ConnectionsSection() {
         )}
       </div>
       <Webhook />
-      <CalendarAccountsSection />
+    </>
+  );
+}
+
+/** Settings → Calendars: Google Calendar and Outlook (FEAT-01, D345) and calendar links (.ics subscriptions). */
+export function CalendarsSection() {
+  const account = useSync((s) => s.account);
+  const behind = useServerVersion((s) => s.state) === "behind";
+  return (
+    <>
+      {!account ? <NeedAccount what="Connecting Google Calendar or Outlook" /> : behind ? <ServerUpdateNotice /> : <CalendarAccountsSection />}
+      <div className="space-y-2">
+        <span className="font-medium">Calendar links</span>
+        <SubscriptionsPanel />
+      </div>
     </>
   );
 }

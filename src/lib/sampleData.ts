@@ -5,6 +5,8 @@
  */
 import { addDaysLocal, atLocalTime, timed, todayLocal } from "../domain/dates";
 import type { LocalDate, Priority, Schedule } from "../domain/types";
+import type { WeekFill } from "../domain/weekFill";
+import { useSettings } from "../stores/settings";
 import { addFolder, addList, addSection, addTask, type NewTask, removeFolder, removeList, uid, updateList, useData } from "../stores/data";
 
 export const SAMPLE_FOLDER = "Sample data";
@@ -12,8 +14,8 @@ export const SAMPLE_FOLDER = "Sample data";
 const sampleFolder = () => Object.values(useData.getState().folders).find((f) => f.name === SAMPLE_FOLDER);
 export const hasSampleData = () => !!sampleFolder();
 
-/** Adds the sample folder, lists and tasks, dated around `today`. Returns false when it is already there. */
-export function loadSampleData(today: LocalDate = todayLocal()): boolean {
+/** Adds the sample folder, lists and tasks, dated around `today`: a student week for studying and both, else a work week. Returns false when it is already there. */
+export function loadSampleData(today: LocalDate = todayLocal(), fill: WeekFill | null = useSettings.getState().settings.weekFill): boolean {
   if (sampleFolder()) return false;
   const folder = addFolder(SAMPLE_FOLDER);
   if (!folder) return false;
@@ -21,6 +23,21 @@ export function loadSampleData(today: LocalDate = todayLocal()): boolean {
   const at = (n: number, time: string, minutes: number): Schedule => timed(atLocalTime(addDaysLocal(today, n), time), minutes);
   const add = (listId: string, title: string, p: Partial<NewTask> = {},sectionId: string | null = null, parentId: string | null = null) =>
     addTask({ title, listId, sectionId, parentId, ...p }, "bottom");
+
+  if (fill === "studying" || fill === "both") {
+    const study = (mode: "exam" | "assignment", targetMin: number | null) => ({ study: { kind: "plan", mode, targetMin, weight: 2, leadDays: null, paused: false } as const });
+    const chem = addList("Sample: CHEM 201", folder.id);
+    updateList(chem.id, { icon: "work", color: "#9970c4" });
+    add(chem.id, "Chem final", { priority: 3 as Priority, deadline: addDaysLocal(today, 21), ...study("exam", 540) });
+    add(chem.id, "Problem set 5, Q4–8", { priority: 2 as Priority, schedule: at(0, "18:30", 60), deadline: addDaysLocal(today, 2) });
+    add(chem.id, "Lab report 4", { schedule: d(2), deadline: addDaysLocal(today, 4) });
+    const hist = addList("Sample: HIST 110", folder.id);
+    updateList(hist.id, { icon: "work", color: "#c16e2d" });
+    add(hist.id, "History essay", { priority: 2 as Priority, deadline: addDaysLocal(today, 5), ...study("assignment", 360) });
+    add(hist.id, "Outline the essay argument", { schedule: at(0, "12:15", 45) });
+    add(hist.id, "Read chapter 9", { schedule: d(1) });
+    return true;
+  }
 
   const launch = addList("Sample: Launch plan", folder.id);
   updateList(launch.id, { icon: "work", color: "#2f6fed", layout: "kanban" });

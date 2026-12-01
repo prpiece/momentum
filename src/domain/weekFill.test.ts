@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planningHours, planningHoursLabel, vocab } from "./weekFill";
+import { fillPreviewLine, fillSwitchNote, followsFill, planningHours, planningHoursLabel, sampleWeekLabel, vocab } from "./weekFill";
 
 describe("vocab", () => {
   it("calls lists Courses only for people who study", () => {
@@ -24,5 +24,18 @@ describe("planningHours", () => {
     h[3] = [];
     expect(planningHoursLabel(h)).toBe("09:00–17:00, Mon, Tue, Thu, Fri");
     expect(planningHoursLabel(Array.from({ length: 7 }, () => []))).toBe("No planning hours");
+  });
+});
+
+describe("week fill switching", () => {
+  it("says what changed, as the settings mock", () => {
+    expect(fillSwitchNote("studying", "working", true)).toBe("Switched to Working. Courses are now called Lists, and planning runs 09:00–17:00, Monday to Friday. Your tasks didn't change.");
+    expect(fillSwitchNote("working", "life", false)).toBe("Switched to Mostly life. Your planning hours stay as you set them. Your tasks didn't change.");
+  });
+  it("previews the answer and follows hours until edited", () => {
+    expect(fillPreviewLine("studying")).toBe("Lists are called Courses, deadlines get study sessions, and planning runs 9:00–21:00, Monday to Saturday.");
+    expect(followsFill(planningHours("working"), null)).toBe(true);
+    expect(followsFill(planningHours("working"), "studying")).toBe(false);
+    expect(sampleWeekLabel("working")).toBe("Add a work week");
   });
 });

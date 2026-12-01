@@ -1,18 +1,17 @@
 import { formatTime } from "../../domain/dates";
-import { CalendarClock, Trash2, Bell, ChevronLeft, ChevronRight, CircleUser, Database, Info, LifeBuoy, type LucideIcon, Mic, Palette, Plug, Search, Settings2, Wrench } from "lucide-react";
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
-import { PageHead } from "../../components/ui/PageHead";
+import { ChevronDown, ChevronLeft, Search, Trash2 } from "lucide-react";
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Switch } from "../../components/ui/Switch";
 import { Segmented } from "../../components/ui/Segmented";
 import { AllDayChoices, AutoPlanSection } from "./AutoPlanSection";
 import { LearnRows, StudyRows } from "./LearnStudySection";
 import { Row, Toggle } from "./Row";
 import { AccountSection } from "./AccountSection";
-import { ConnectionsSection } from "./ConnectionsSection";
+import { AgentsSection } from "./AgentsSection";
+import { CalendarsSection, ChatsSection } from "./ConnectionsSection";
 import { AboutSection, DataSection } from "./DataSection";
 import { NotificationSection } from "./NotificationSection";
 import { SoundsSection } from "./SoundsSection";
-import { SubscriptionsPanel } from "./SubscriptionsPanel";
 import { UpdatesSection } from "./UpdatesSection";
 import { VoiceSection } from "./VoiceSection";
 import { keyLabel, trayName } from "../../lib/platform";
@@ -24,7 +23,10 @@ import { HELP_SECTION_ID } from "../help/featureIcons";
 import { BackgroundSection, pruneBackgrounds } from "./BackgroundSection";
 import { LayoutPicker } from "./LayoutPicker";
 import { ACCENTS, type AccentId } from "../../domain/color";
-import { SampleDataButton } from "../help/SampleDataButton";
+import { fillSwitchNote, followsFill, planningHours, planningHoursLabel, sampleWeekLabel, WEEK_FILL_LABEL, WEEK_FILLS, type WeekFill } from "../../domain/weekFill";
+import { hasSampleData, loadSampleData, removeSampleData } from "../../lib/sampleData";
+import { useSettings } from "../../stores/settings";
+import { reopenSetup } from "../onboarding/Onboarding";
 import { DATE_FORMATS, PRIORITIES, PRIORITY_LABEL, SCALE_MAX, SCALE_MIN, SCALE_STEP, type Priority, type Settings, type ViewId } from "../../domain/types";
 import { saveWorkspace } from "../../db/repo";
 import { hydrate, useData } from "../../stores/data";
@@ -32,14 +34,15 @@ import { hydrateFocus, saveSessions } from "../../stores/focus";
 import { hydrateHabits, saveHabitData } from "../../stores/habits";
 import { openSettingsPage, useSettingsPage } from "../../stores/settings";
 import { discardDraft, draftIsDirty, saveDraft, useSettingsDraft } from "../../stores/settingsDraft";
-import { askSave, setLeaveGuard, toast, useUi } from "../../stores/ui";
+import { askSave, go, setLeaveGuard, toast, useUi } from "../../stores/ui";
 import { HOME_NAV, MODULE_NAV, SMART_LIST_NAV } from "../shell/nav";
 
-/** One bordered card per page (D198); each direct child is a row with a hairline above it. */
+/** One page's rows (mock 31): no card, each child a row with a hairline under it. */
 function Card({ children }: { children: ReactNode }) {
-  return <div className="overflow-hidden rounded-card border border-border bg-surface [&>*]:px-3.5 [&>*]:py-3 [&>*+*]:border-t [&>*+*]:border-border">{children}</div>;
+  return <div className="[&>*]:border-b [&>*]:border-bg [&>*]:py-[14px]">{children}</div>;
 }
 
+const SubHead = ({ children }: { children: ReactNode }) => <h2 className="t-label mt-6 text-muted">{children}</h2>;
 
 function AccentPicker({ value, onChange }: { value: AccentId; onChange: (id: AccentId) => void }) {
   const swatch = "size-[22px] rounded-full swatch";
@@ -94,39 +97,41 @@ function ShortcutInput({ value, onChange }: { value: string; onChange: (v: strin
 
 const DEFAULT_VIEWS: { id: ViewId; label: string }[] = [HOME_NAV, ...SMART_LIST_NAV, ...MODULE_NAV].filter((n) => n.id !== "trash");
 
-type Page = { id: string; title: string; icon: LucideIcon };
+type Page = { id: string; title: string };
 const PAGES: Page[] = [
-  { id: "settings-account", title: "Account", icon: CircleUser },
-  { id: "settings-connections", title: "Connections", icon: Plug },
-  { id: "settings-general", title: "General", icon: Settings2 },
-  { id: "settings-appearance", title: "Appearance", icon: Palette },
-  { id: "settings-notifications", title: "Notifications & sounds", icon: Bell },
-  { id: "settings-planning", title: "Planning", icon: CalendarClock },
-  { id: VOICE_SECTION_ID, title: "Voice", icon: Mic },
-  { id: "settings-data", title: "Data", icon: Database },
-  { id: HELP_SECTION_ID, title: "Help", icon: LifeBuoy },
-  { id: "settings-about", title: "About & updates", icon: Info },
-  ...(import.meta.env.DEV ? [{ id: "settings-developer", title: "Developer", icon: Wrench }] : []),
+  { id: "settings-general", title: "General" },
+  { id: "settings-planning", title: "Planning" },
+  { id: "settings-calendars", title: "Calendars" },
+  { id: "settings-appearance", title: "Appearance" },
+  { id: "settings-notifications", title: "Notifications" },
+  { id: "settings-friends", title: "Friends and sharing" },
+  { id: "settings-agents", title: "Agents" },
+  { id: "settings-data", title: "Data" },
+  { id: "settings-account", title: "Account" },
+  { id: HELP_SECTION_ID, title: "Help" },
 ];
-/** Pages the list shows together, like the groups on a phone's settings screen. */
-const GROUPS = [["settings-account", "settings-connections"], ["settings-general", "settings-appearance", "settings-notifications", "settings-planning"], [VOICE_SECTION_ID, "settings-data"], [HELP_SECTION_ID, "settings-about"], ["settings-developer"]];
+/** Page ids from before the regrouping (and the voice link in other files) land on the page that now holds them. */
+const ALIAS: Record<string, string> = { "settings-connections": "settings-calendars", [VOICE_SECTION_ID]: "settings-general", "settings-about": HELP_SECTION_ID, "settings-developer": "settings-data" };
+const pageFor = (id: string | null) => PAGES.find((p) => p.id === (id && (ALIAS[id] ?? id))) ?? null;
 
 /** Searchable settings: [page, label as shown on that page]. The label is found in the page text to scroll to it. */
 const INDEX: [string, string][] = [
-  ["settings-general", "Start view"], ["settings-general", "Week starts on"], ["settings-general", "Time format"], ["settings-general", "Date format"], ["settings-general", "Sample data"], ["settings-general", "Smart parsing in quick add"],
+  ["settings-general", "What fills your week"], ["settings-general", "Planning hours"], ["settings-general", "Open to"], ["settings-general", "Week starts on"], ["settings-general", "Time format"], ["settings-general", "Date format"], ["settings-general", "Sample data"], ["settings-general", "Smart parsing in quick add"],
   ["settings-general", "Closing the window"], ["settings-general", "Launch at login"], ["settings-general", "Global quick add"], ["settings-general", "Mini window"], ["settings-general", "Tags"],
-  ["settings-general", "New task list"], ["settings-general", "New task priority"], ["settings-general", "New timed task reminder"], ["settings-general", "Templates"],
+  ["settings-general", "New task list"], ["settings-general", "New task priority"], ["settings-general", "New timed task reminder"], ["settings-general", "Templates"], ["settings-general", "Set up again"],
+  ["settings-general", "Voice model"], ["settings-general", "Microphone"], ["settings-general", "Push to talk"],
   ["settings-appearance", "Theme"], ["settings-appearance", "High contrast"], ["settings-appearance", "Accent"], ["settings-appearance", "Layout"], ["settings-appearance", "Task list background"], ["settings-appearance", "Sidebar position"], ["settings-appearance", "Animations"],
   ["settings-appearance", "Density"], ["settings-appearance", "Scale"],
-  ["settings-notifications", "Notifications"], ["settings-notifications", "Task reminders"], ["settings-notifications", "When things start"], ["settings-notifications", "Habit reminders"],
+  ["settings-notifications", "Task reminders"], ["settings-notifications", "When things start"], ["settings-notifications", "Habit reminders"],
   ["settings-notifications", "Daily summary"], ["settings-notifications", "Streak at risk"], ["settings-notifications", "Start focus at time blocks"], ["settings-notifications", "Focus timer"], ["settings-notifications", "Style"], ["settings-notifications", "Popup position"], ["settings-notifications", "Chime"],
   ["settings-notifications", "Timer sounds"], ["settings-notifications", "Volume"],
   ["settings-planning", "Auto-plan"], ["settings-planning", "Plan late tasks"], ["settings-planning", "Most planned per day"], ["settings-planning", "All-day events"], ["settings-planning", "Learn from my finished tasks"], ["settings-planning", "Study session length"], ["settings-planning", "Most study per day"],
-  [VOICE_SECTION_ID, "Voice model"], [VOICE_SECTION_ID, "Microphone"], [VOICE_SECTION_ID, "Push to talk"],
   ["settings-account", "Sync now"], ["settings-account", "Sign out"],
-  ["settings-connections", "Agents"], ["settings-connections", "Add an agent on this computer"], ["settings-connections", "Link a chat"], ["settings-connections", "Linked chats"], ["settings-connections", "Webhook"],
+  ["settings-calendars", "Google Calendar"], ["settings-calendars", "Outlook"], ["settings-calendars", "Calendar links"],
+  ["settings-agents", "Agents"], ["settings-agents", "Add an agent on this computer"], ["settings-agents", "Link a chat"], ["settings-agents", "Linked chats"], ["settings-agents", "Webhook"],
+  ["settings-friends", "Friends"],
   ["settings-data", "Export backup"], ["settings-data", "Restore from backup"], ["settings-data", "Import calendar"],
-  ["settings-about", "Check at launch"], ["settings-about", "Check now"],
+  [HELP_SECTION_ID, "Check at launch"], [HELP_SECTION_ID, "Check now"],
 ];
 
 /** The row whose label is `label`: the smallest element starting with that text, and the flex row around it. */
@@ -136,22 +141,65 @@ function findRow(root: HTMLElement, label: string): HTMLElement | null {
   return hit ? (hit.closest<HTMLElement>("div.flex") ?? hit) : null;
 }
 
-function Group({ children }: { children: ReactNode }) {
-  return <ul className="overflow-hidden rounded-card border border-border bg-surface [&>li+li]:border-t [&>li+li]:border-border">{children}</ul>;
+/** "What fills your week" (D385): the answer, its switched note with Undo, and the planning hours that follow it. Applies at once, like Undo. */
+function WeekFillBlock({ s, update }: { s: Settings; update: (p: Partial<Settings>) => void }) {
+  const [note, setNote] = useState<{ text: string; undo: Partial<Settings> } | null>(null);
+  const apply = (patch: Partial<Settings>) => (useSettings.getState().update(patch), update(patch));
+  const choose = (fill: WeekFill) => {
+    if (fill === s.weekFill) return;
+    const moves = followsFill(s.autoPlan.workingHours, s.weekFill);
+    apply({ weekFill: fill, ...(moves && { autoPlan: { ...s.autoPlan, workingHours: planningHours(fill) } }) });
+    setNote({ text: fillSwitchNote(s.weekFill, fill, moves), undo: { weekFill: s.weekFill, autoPlan: s.autoPlan } });
+  };
+  return (
+    <div className="flex flex-col gap-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="flex flex-col gap-[3px]">
+          <span className="font-semibold">What fills your week</span>
+          <span className="text-[length:var(--fs-sm)] text-fg-2">Sets names, planning hours and sample data. Never changes your tasks.</span>
+        </div>
+        <Segmented name="weekFill" label="What fills your week" value={s.weekFill ?? "working"} onChange={choose} options={WEEK_FILLS.map((f) => ({ value: f, label: WEEK_FILL_LABEL[f] }))} />
+      </div>
+      {note && (
+        <div role="status" className="flex items-center justify-between gap-4 rounded-card border border-fg py-3 pl-3.5 pr-3">
+          <span className="leading-normal">{note.text}</span>
+          <button type="button" className="btn btn-secondary btn-sm shrink-0" onClick={() => (apply(note.undo), setNote(null))}>
+            Undo
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }
 
-function PageRow({ icon: Icon, title, hint, onClick }: { icon: LucideIcon; title: string; hint?: string; onClick: () => void }) {
+/** Adds the sample week for the current answer, or removes exactly what it added. */
+function SampleWeek({ fill }: { fill: WeekFill | null }) {
+  const folders = useData((st) => st.folders);
+  const has = useMemo(() => hasSampleData() && Object.keys(folders).length > 0, [folders]);
   return (
-    <li>
-      <button type="button" onClick={onClick} className="flex h-[var(--row)] w-full items-center gap-3 px-3.5 text-left hover:bg-surface-2">
-        <span className="grid size-[1.625rem] shrink-0 place-items-center rounded-control bg-accent-soft text-accent-text">
-          <Icon size={16} strokeWidth={1.75} />
-        </span>
-        <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
-        {hint && <span className="shrink-0 truncate text-[length:var(--fs-sm)] text-muted">{hint}</span>}
-        <ChevronRight size={16} className="shrink-0 text-muted" aria-hidden />
-      </button>
-    </li>
+    <button
+      type="button"
+      className="btn btn-secondary"
+      onClick={() => {
+        if (has) (removeSampleData(), toast("Sample data removed."));
+        else if (loadSampleData()) toast("Added the “Sample data” folder. Remove it here any time.");
+      }}
+    >
+      {has ? "Remove sample data" : sampleWeekLabel(fill)}
+    </button>
+  );
+}
+
+/** Voice (D81) lives under General now: the model, the microphone and push to talk. */
+function VoiceBlock({ s, setShortcut }: { s: Settings; setShortcut: (which: "voiceShortcut", v: string) => void }) {
+  return (
+    <div className="space-y-3">
+      <VoiceSection />
+      <Row label="Push to talk">
+        <ShortcutInput value={s.voiceShortcut} onChange={(v) => setShortcut("voiceShortcut", v)} />
+      </Row>
+      <p className="text-[length:var(--fs-sm)] text-muted">Hold the shortcut, say a task, let go, then press Enter. Or say “start focus”, “stop focus”, “open today”, “show matrix”, “show completed” or “open calendar”.</p>
+    </div>
   );
 }
 
@@ -173,8 +221,9 @@ export function SettingsView() {
   /** The label a search result led to; scrolled to and marked once its page is on screen. */
   const [target, setTarget] = useState<string | null>(null);
   const pane = useRef<HTMLDivElement>(null);
-  const current = PAGES.find((p) => p.id === page) ?? null;
-  const open = (id: string | null, label: string | null = null) => (openSettingsPage(id), setTarget(label), setQuery(""));
+  const current = pageFor(page);
+  const shown = current ?? PAGES[0];
+  const open = (id: string | null, label: string | null = null) => (openSettingsPage(id && (pageFor(id)?.id ?? id)), setTarget(label), setQuery(""));
 
   // Leaving Settings returns to the category list next time. (Not on a React dev remount: the view is still Settings then.)
   useEffect(() => () => (useUi.getState().view !== "settings" ? openSettingsPage(null) : undefined), []);
@@ -202,7 +251,7 @@ export function SettingsView() {
   useEffect(() => {
     const root = pane.current;
     if (!root) return;
-    const row = target && current ? findRow(root, target) : null;
+    const row = target ? findRow(root, target) : null;
     if (!row) return void root.scrollTo({ top: 0 });
     row.scrollIntoView({ block: "center" });
     row.classList.add("settings-hit");
@@ -211,7 +260,7 @@ export function SettingsView() {
   }, [page, target]);
 
   const q = query.trim().toLowerCase();
-  const pageOf = (id: string) => PAGES.find((p) => p.id === id);
+  const pageOf = (id: string) => pageFor(id);
   const results = q
     ? [
         ...PAGES.filter((p) => p.title.toLowerCase().includes(q)).map((p) => ({ page: p.id, label: p.title, jump: null as string | null })),
@@ -222,7 +271,14 @@ export function SettingsView() {
   const bodies: Record<string, ReactNode> = {
     "settings-general": (
       <Card>
-        <Row label="Open to">
+        <WeekFillBlock s={s} update={update} />
+        <Row label="Planning hours" hint={followsFill(s.autoPlan.workingHours, s.weekFill) ? "Follows “What fills your week” until you change it here." : "Set by you. Change them under Planning."}>
+          <button type="button" className="btn btn-secondary" onClick={() => open("settings-planning", "Auto-plan")}>
+            {planningHoursLabel(s.autoPlan.workingHours)}
+            <ChevronDown size={13} className="text-muted" aria-hidden />
+          </button>
+        </Row>
+        <Row label="Open to" hint="What you see when Momentum starts.">
           <select
             aria-label="Open to"
             value={s.defaultView}
@@ -239,7 +295,7 @@ export function SettingsView() {
             ))}
           </select>
         </Row>
-        <Row label="Week starts on">
+        <Row label="Week starts on" hint="Calendar and weekly review.">
           <Segmented
             name="weekStart"
             label="Week starts on"
@@ -339,8 +395,8 @@ export function SettingsView() {
             </ul>
           </Row>
         )}
-        <Row label="Sample data">
-          <SampleDataButton />
+        <Row label="Sample data" hint="A sample week to explore. Removing it takes away exactly what it added.">
+          <SampleWeek fill={s.weekFill} />
         </Row>
         <Row label="Closing the window">
           <Toggle checked={s.closeToTray} onChange={(v) => update({ closeToTray: v })} text={`Keep running in the ${trayName}`} />
@@ -355,9 +411,15 @@ export function SettingsView() {
           <ShortcutInput value={s.miniShortcut} onChange={(v) => setShortcut("miniShortcut", v)} />
         </Row>
         <div className="space-y-2">
-          <span className="font-medium">Tags</span>
+          <span className="font-semibold">Tags</span>
           <TagsSection />
         </div>
+        <VoiceBlock s={s} setShortcut={setShortcut} />
+        <Row label="Set up again" hint="The four setup steps: what fills your week, your calendars and your next deadline.">
+          <button type="button" className="btn btn-secondary" onClick={reopenSetup}>
+            Set up again
+          </button>
+        </Row>
       </Card>
     ),
     "settings-appearance": (
@@ -476,136 +538,130 @@ export function SettingsView() {
         <SoundsSection />
       </Card>
     ),
-    [VOICE_SECTION_ID]: (
-      <Card>
-        <VoiceSection />
-        <Row label="Push to talk">
-          <ShortcutInput value={s.voiceShortcut} onChange={(v) => setShortcut("voiceShortcut", v)} />
-        </Row>
-        <p className="text-[length:var(--fs-sm)] text-muted">Hold the shortcut, say a task, let go, then press Enter. Or say “start focus”, “stop focus”, “open today”, “show matrix”, “show completed” or “open calendar”.</p>
-      </Card>
-    ),
     "settings-planning": (
       <>
         <Card>
           <AutoPlanSection s={s} update={update} />
         </Card>
-        <h2 className="t-label -mb-2 text-muted">All-day events</h2>
+        <SubHead>All-day events</SubHead>
         <Card>
           <AllDayChoices s={s} update={update} />
         </Card>
-        <h2 className="t-label -mb-2 text-muted">Learned durations</h2>
+        <SubHead>Learned durations</SubHead>
         <Card>
           <LearnRows s={s} update={update} />
         </Card>
-        <h2 className="t-label -mb-2 text-muted">Study</h2>
+        <SubHead>Study</SubHead>
         <Card>
           <StudyRows s={s} update={update} />
         </Card>
       </>
     ),
-    "settings-account": (
-      <Card>
-        <AccountSection />
-      </Card>
+    "settings-calendars": (
+      <div className="space-y-5 py-4">
+        <CalendarsSection />
+      </div>
     ),
-    "settings-connections": (
-      <Card>
-        <ConnectionsSection />
-      </Card>
+    "settings-friends": (
+      <div className="space-y-4 py-4">
+        <p className="text-fg-2">Friends see nothing of yours unless you share it. Share a whole list, or send a single task. Friends and shared lists need a free account, which also syncs your devices.</p>
+        <button type="button" className="btn btn-secondary" onClick={() => go("friends")}>
+          Open Friends
+        </button>
+      </div>
+    ),
+    "settings-agents": (
+      <div className="space-y-5 py-4">
+        <AgentsSection />
+        <ChatsSection />
+      </div>
+    ),
+    "settings-account": (
+      <div className="py-4">
+        <AccountSection />
+      </div>
     ),
     "settings-data": (
-      <Card>
+      <div className="space-y-5 py-4">
         <DataSection />
-        {/* Track C moves this to Connections (D258) */}
-        <div className="mt-5 space-y-2 border-t border-border pt-4">
-          <span className="font-medium">Calendar subscriptions</span>
-          <SubscriptionsPanel />
-        </div>
-      </Card>
+        {import.meta.env.DEV && (
+          <Row label="Developer sample data">
+            <button
+              type="button"
+              onClick={async () => {
+                const seed = await import("../../dev/seed");
+                const ws = seed.sampleWorkspace();
+                await saveWorkspace(ws);
+                await saveHabitData(seed.sampleHabits());
+                await saveSessions(seed.sampleFocus(ws.tasks));
+                await Promise.all([hydrate(), hydrateHabits(), hydrateFocus()]);
+                toast("Sample data loaded");
+              }}
+              className="btn btn-secondary"
+            >
+              Load sample data
+            </button>
+          </Row>
+        )}
+      </div>
     ),
     [HELP_SECTION_ID]: (
-      <Card>
+      <div className="space-y-6 py-4">
         <HelpSection />
-      </Card>
-    ),
-    "settings-about": (
-      <Card>
         <UpdatesSection />
         <AboutSection />
-      </Card>
-    ),
-    "settings-developer": (
-      <Card>
-        <Row label="Sample data">
-          <button
-            type="button"
-            onClick={async () => {
-              const seed = await import("../../dev/seed");
-              const ws = seed.sampleWorkspace();
-              await saveWorkspace(ws);
-              await saveHabitData(seed.sampleHabits());
-              await saveSessions(seed.sampleFocus(ws.tasks));
-              await Promise.all([hydrate(), hydrateHabits(), hydrateFocus()]);
-              toast("Sample data loaded");
-            }}
-            className="btn btn-secondary"
-          >
-            Load sample data
-          </button>
-        </Row>
-      </Card>
+      </div>
     ),
   };
 
   return (
     <div className="relative h-full min-h-0">
-    <div ref={pane} className="h-full min-h-0 overflow-y-auto">
-      {/* Keyed by page, so each one slides in from the side it comes from (D208). */}
-      <div key={current?.id ?? "home"} data-dir={current ? "fwd" : "back"} className="anim-page mx-auto flex max-w-[640px] flex-col gap-5 px-[var(--gutter)] py-8">
-        {current ? (
-          <>
-            <button type="button" onClick={() => open(null)} className="btn btn-ghost -ml-2 w-fit self-start text-accent-text">
-              <ChevronLeft size={16} aria-hidden /> Settings
+      <div className="flex h-full min-h-0">
+        <nav aria-label="Settings" className={`w-[212px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-bg px-3 py-[26px] ${current ? "max-[719px]:hidden" : "max-[719px]:w-full max-[719px]:border-r-0"} flex`}>
+          <h1 className="px-2.5 pb-3.5 text-[18px] font-[650] tracking-[-0.02em]">Settings</h1>
+          <label className="relative mb-2 block">
+            <Search size={14} aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
+            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search settings" aria-label="Search settings" className="input pl-8" />
+          </label>
+          {PAGES.map((p) => (
+            <button key={p.id} type="button" onClick={() => open(p.id)} aria-current={!q && p.id === shown.id ? "page" : undefined} className="nav-item max-[719px]:h-11">
+              {p.title}
             </button>
-            <PageHead title={current.title} />
-            {bodies[current.id]}
-          </>
-        ) : (
-          <>
-            <PageHead title="Settings" />
-            <label className="relative block">
-              <Search size={16} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search settings" aria-label="Search settings" className="input pl-9" />
-            </label>
+          ))}
+        </nav>
+        <div ref={pane} className={`min-w-0 flex-1 overflow-y-auto ${current || q ? "" : "max-[719px]:hidden"}`}>
+          {/* Keyed by page, so each one slides in from the side it comes from (D208). */}
+          <div key={q ? "search" : shown.id} data-dir="fwd" className="anim-page flex max-w-[700px] flex-col px-[var(--gutter)] py-[26px] min-[720px]:px-11">
             {q ? (
-              results.length ? (
-                <Group>
-                  {results.map((r) => (
-                    <PageRow key={`${r.page}:${r.label}`} icon={pageOf(r.page)?.icon ?? Settings2} title={r.label} hint={r.jump ? pageOf(r.page)?.title : undefined} onClick={() => open(r.page, r.jump)} />
-                  ))}
-                </Group>
-              ) : (
-                <p className="py-6 text-center text-muted">No settings match “{query.trim()}”.</p>
-              )
+              <>
+                <h2 className="t-title mb-2.5">Search</h2>
+                {results.length ? (
+                  <ul>
+                    {results.map((r) => (
+                      <li key={`${r.page}:${r.label}`}>
+                        <button type="button" onClick={() => open(r.page, r.jump)} className="flex h-11 w-full items-center justify-between gap-3 border-b border-bg text-left hover:bg-surface-2">
+                          <span className="truncate font-medium">{r.label}</span>
+                          {r.jump && <span className="shrink-0 text-[length:var(--fs-sm)] text-muted">{pageOf(r.page)?.title}</span>}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="py-6 text-muted">No settings match “{query.trim()}”.</p>
+                )}
+              </>
             ) : (
-              GROUPS.map((ids) => {
-                const pages = ids.flatMap((id) => PAGES.filter((p) => p.id === id));
-                return (
-                  pages.length > 0 && (
-                    <Group key={ids[0]}>
-                      {pages.map((p) => (
-                        <PageRow key={p.id} icon={p.icon} title={p.title} onClick={() => open(p.id)} />
-                      ))}
-                    </Group>
-                  )
-                );
-              })
+              <>
+                <button type="button" onClick={() => open(null)} className="btn btn-ghost -ml-2 mb-2 w-fit self-start text-accent-text min-[720px]:hidden">
+                  <ChevronLeft size={16} aria-hidden /> Settings
+                </button>
+                <h2 className="t-title mb-2.5">{shown.title}</h2>
+                {bodies[shown.id]}
+              </>
             )}
-          </>
-        )}
+          </div>
+        </div>
       </div>
-    </div>
     {dirty && (
       <div role="status" className="layer absolute inset-x-0 bottom-4 z-20 mx-auto flex w-fit max-w-[calc(100%-32px)] items-center gap-3 rounded-card py-2 pl-4 pr-2 shadow-float">
         <span className="font-medium">Unsaved changes</span>
