@@ -318,6 +318,8 @@ export type QuadrantColors = [QuadrantColor | null, QuadrantColor | null, Quadra
 export type Settings = {
   /** "What fills your week?" (D385): names, default planning hours and sample data only. null until answered. */
   weekFill: WeekFill | null;
+  /** The setup flow last finished or skipped (D387): below SETUP_VERSION, onboarding opens once, also for people who set up before v2. */
+  setupVersion: number;
   theme: (typeof THEMES)[number];
   /** #rrggbb */
   /** Theme accent preset (D198); tokens.css styles it per theme. */

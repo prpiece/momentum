@@ -44,8 +44,12 @@ import {
   type ViewOptions,
 } from "./types";
 
+/** The current setup flow (D387): the v2 four steps. Bump it to show setup again to everyone. */
+export const SETUP_VERSION = 2;
+
 export const DEFAULT_SETTINGS: Settings = {
   weekFill: null,
+  setupVersion: 0,
   theme: "system",
   accent: "blue",
   density: "comfortable",
@@ -408,7 +412,9 @@ export function parseSettings(raw: unknown): Settings {
   const r = isRecord(raw) ? raw : {};
   const d = DEFAULT_SETTINGS;
   return {
-    weekFill: oneOf(WEEK_FILLS, r.weekFill) ? r.weekFill : null,
+    // Settings saved before v2 have no weekFill key: those people set up already, so they start on Both (D387).
+    weekFill: oneOf(WEEK_FILLS, r.weekFill) ? r.weekFill : !("weekFill" in r) && r.onboarded === true ? "both" : null,
+    setupVersion: typeof r.setupVersion === "number" && Number.isInteger(r.setupVersion) && r.setupVersion >= 0 ? r.setupVersion : 0,
     theme: oneOf(THEMES, r.theme) ? r.theme : d.theme,
     // Only the presets: each has a matching app icon (D55). Custom colors from before fall back.
     accent: parseAccent(r.accent) ?? d.accent,
@@ -468,7 +474,7 @@ export function parseSettings(raw: unknown): Settings {
 export const USER_SETTING_KEYS = [
   "theme", "accent", "taskOpen", "defaultView", "weekStart", "timeFormat", "dateFormat", "contrast", "smartParse", "showCompleted", "viewOptions",
   "savedFilters", "calendar", "matrix", "matrixColors", "pomodoro", "streakReminder", "sounds", "onboarded", "gettingStarted",
-  "dayEndHour", "manualOrder", "templates", "taskDefaults", "autoPlan", "learn", "study", "weekFill",
+  "dayEndHour", "manualOrder", "templates", "taskDefaults", "autoPlan", "learn", "study", "weekFill", "setupVersion",
 ] as const satisfies readonly (keyof Settings)[];
 
 /** Settings that stay on this device: hardware, window and OS integration, and the local background image. */

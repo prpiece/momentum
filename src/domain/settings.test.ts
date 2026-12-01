@@ -4,6 +4,14 @@ import { DEFAULT_SETTINGS, DEVICE_SETTING_KEYS, USER_SETTING_KEYS, parseSettings
 import type { Settings } from "./types";
 
 describe("parseSettings", () => {
+  it("starts people who set up before v2 on Both and shows them setup once (D387)", () => {
+    const old = parseSettings({ onboarded: true, theme: "dark" });
+    expect(old.weekFill).toBe("both");
+    expect(old.setupVersion).toBe(0);
+    expect(parseSettings({ onboarded: true, weekFill: null, setupVersion: 2 }).weekFill).toBeNull();
+    expect(parseSettings({}).weekFill).toBeNull();
+  });
+
   it("returns defaults for garbage", () => {
     expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS);
     expect(parseSettings("nope")).toEqual(DEFAULT_SETTINGS);
@@ -39,7 +47,7 @@ describe("parseSettings", () => {
 
   it("round-trips every non-default setting through save and load", () => {
     const s: Settings = {
-      weekFill: "studying", theme: "dark", accent: "teal", density: "compact", motion: "on", scale: 1.25, layout: "bar", barPosition: "bottom", barStyle: "floating", background: { kind: "image", file: "a1-b2.webp", dim: 55, blur: false }, sidebarSide: "right", taskOpen: "center",
+      weekFill: "studying", setupVersion: 2, theme: "dark", accent: "teal", density: "compact", motion: "on", scale: 1.25, layout: "bar", barPosition: "bottom", barStyle: "floating", background: { kind: "image", file: "a1-b2.webp", dim: 55, blur: false }, sidebarSide: "right", taskOpen: "center",
       sidebarCollapsed: true, defaultView: "inbox", weekStart: 0, timeFormat: "12h", dateFormat: "dmy", contrast: "high", smartParse: false, showCompleted: false,
       viewOptions: { inbox: { groupBy: "priority", sortBy: "date", mode: "timeline" } }, savedFilters: [{ id: "f", name: "Work", query: "#work" }],
       calendar: { view: "month", colorBy: "priority", showCompleted: false, showHabits: true, showFocus: true, density: "compact", arrangeOpen: false, allDay: {} },

@@ -5,6 +5,18 @@ Each top-level bullet is one item. For a bigger release, give items a screenshot
 `  ![Alt text](whats-new/0.5.0/name.png)`, with the image in `public/whats-new/`. "What's new" then becomes a
 step-by-step tour. Screenshot lines are left out of the GitHub notes.
 
+## v1.5.0
+
+- **A calmer Momentum.** A new, quieter look on desktop and phone: grey and white, one blue button for the main thing on each screen, and red only when you're behind. Lists show their colour as a small dot. Your lists, tasks and settings are all still here.
+- **Today is your day's plan.** Today now shows the day as a timeline: classes and meetings, the blocks Momentum planned, free gaps, and what's on now with a Start focus button. Your deadlines and habits sit beside it.
+- **On track, or behind.** Every exam, assignment or deadline with planned time says whether you're on track. If you fall behind, one tap adds a catch-up session.
+- **Plan studying, step by step.** Pick the total time, session length, which days to study and when to finish, and see where the sessions land before you place them. If it doesn't all fit, Momentum offers ways to make room: study on a free day, use two late evenings, or move other sessions later.
+- **What fills your week?** Momentum now asks whether you're studying, working, both, or mostly living life, and sets up its words and planning hours around it. If you used Momentum before, it starts on Both and walks you through the new setup once; change it any time in Settings → General.
+- **A clearer sidebar.** Today, Inbox, Upcoming and Calendar come first, then your Courses or Lists, with Habits, Focus, Progress, Friends and the rest under More. Your account and sync status sit at the bottom.
+- **Upcoming warns about full days.** A day with more work than free time says so and offers to move something.
+- **Opens faster.** Momentum shows its first screen sooner and no longer flashes an empty window at launch.
+- **New shortcuts.** Ctrl Shift P opens Plan my day and Ctrl R re-plans.
+
 ## v1.4.1
 
 - **Updates install with an AI agent connected.** On Windows, the update to 1.4.0 stopped with "Can't write momentum-cli.exe" if Claude or another agent was connected to Momentum. The installer now closes the agent's connection first, and the agent reconnects by itself.

@@ -1,3 +1,4 @@
+import { SETUP_VERSION } from "../../domain/settings";
 import { Check } from "lucide-react";
 import { useState } from "react";
 import { create } from "zustand";
@@ -75,12 +76,14 @@ function TodayPreview({ fill }: { fill: WeekFill }) {
  * and again from Settings → General → Set up again. The short tour (Tour.tsx) stays a palette command.
  */
 export function Onboarding() {
-  const onboarded = useSettings((s) => s.settings.onboarded);
+  const onboarded = useSettings((s) => s.settings.onboarded && s.settings.setupVersion >= SETUP_VERSION);
   const saved = useSettings((s) => s.settings.weekFill);
   const forced = useSetup((s) => s.open);
   const version = useAppVersion();
   const [step, setStep] = useState(1);
-  const [fill, setFill] = useState<WeekFill>(saved ?? "studying");
+  // Read the saved answer when it arrives (settings hydrate after mount); someone from before v2 starts on Both.
+  const [picked, setFill] = useState<WeekFill | null>(null);
+  const fill: WeekFill = picked ?? saved ?? "studying";
   const [outcome, setOutcome] = useState<Outcome>({ kind: "none" });
   const study = fill === "studying" || fill === "both";
   const phone = typeof window !== "undefined" && window.matchMedia("(max-width: 719px)").matches;
@@ -91,7 +94,7 @@ export function Onboarding() {
     const { settings, update } = useSettings.getState();
     // A new install has seen everything up to now, so nothing shows as "New:" until the next update.
     const gs = settings.gettingStarted;
-    update({ onboarded: true, gettingStarted: gs.seenVersion || !version ? gs : { ...gs, seenVersion: version } });
+    update({ onboarded: true, setupVersion: SETUP_VERSION, gettingStarted: gs.seenVersion || !version ? gs : { ...gs, seenVersion: version } });
     useSetup.setState({ open: false });
     setStep(1);
     setOutcome({ kind: "none" });
