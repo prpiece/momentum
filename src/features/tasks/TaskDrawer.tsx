@@ -347,7 +347,7 @@ function TitleInput({ task, occurrenceKey }: { task: Task; occurrenceKey: string
           e.currentTarget.blur();
         }
       }}
-      className={`field-sizing-content min-h-8 w-full resize-none bg-transparent font-[family-name:var(--font-head)] text-[length:var(--fs-xl)] font-semibold leading-[var(--lh-xl)] outline-none focus-visible:outline-none ${task.status !== "open" ? "text-muted line-through" : ""}`}
+      className={`field-sizing-content min-h-8 w-full resize-none bg-transparent text-[length:var(--fs-xl)] font-semibold leading-[var(--lh-xl)] outline-none focus-visible:outline-none ${task.status !== "open" ? "text-muted line-through" : ""}`}
       />
       {offer && (
         <div role="group" aria-label="Apply tokens from the title" className="mt-1 flex flex-wrap items-center gap-1.5 text-[length:var(--fs-sm)]">

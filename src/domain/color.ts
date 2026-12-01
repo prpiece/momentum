@@ -13,9 +13,10 @@ export const ACCENT_PRESETS = [
 /**
  * The theme accent (D198): a preset id that tokens.css styles per theme through html[data-accent].
  * light/dark repeat each preset's --accent there (tokens.test.ts keeps them equal) for swatches,
- * the app icon and quadrant colours. Marigold, the Night editorial yellow, is the default (D382).
+ * the app icon and quadrant colours. Icon blue is the default (D385); Marigold, the old default, still resolves.
  */
 export const ACCENTS = [
+  { id: "blue", name: "Blue", light: "#0157fe", dark: "#0157fe" },
   { id: "marigold", name: "Marigold", light: "#e5a800", dark: "#ffe066" },
   { id: "indigo", name: "Indigo", light: "#5151cc", dark: "#9c9cf2" },
   { id: "ocean", name: "Ocean", light: "#2563d9", dark: "#7aa8f7" },

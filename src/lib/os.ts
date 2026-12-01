@@ -120,9 +120,9 @@ export function testNotification() {
   deliver({ key: `test:${Date.now()}`, at: new Date().toISOString(), title: "Momentum notifications work", body: "This is how reminders will look.", target: { kind: "digest" } });
 }
 
-/** The app mark (assets/app-icon.svg, D382) with the accent for its yellow, as PNG bytes for the taskbar and tray. */
+/** The app mark (assets/app-icon.svg, D385) with the accent for its tile, as PNG bytes for the taskbar and tray. */
 async function appIconPng(accent: string): Promise<Uint8Array> {
-  const svg = iconSvg.replace('width="1024" height="1024"', 'width="256" height="256"').replace(/#FFE066/g, accent);
+  const svg = iconSvg.replace('width="1024" height="1024"', 'width="256" height="256"').replace(/#0157FE/g, accent);
   const img = new Image();
   img.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
   await img.decode();
@@ -460,7 +460,7 @@ export async function initOs() {
   // The taskbar and tray icons take the accent color (D55).
   const syncIcon = async (accent: AccentId) => {
     try {
-      const png = await appIconPng(accentHex(accent, "dark"));
+      const png = await appIconPng(accentHex(accent, "light"));
       await getCurrentWindow().setIcon(png);
       await (await TrayIcon.getById("momentum"))?.setIcon(png);
     } catch (err) {

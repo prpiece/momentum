@@ -15,7 +15,7 @@ export function HomeView() {
   return (
     <div className="h-full overflow-y-auto px-[var(--gutter)] pb-10 pt-6">
       <div className="mx-auto flex max-w-[960px] flex-col gap-4">
-        <PageHead title={<Greeting text={greeting(now.getHours())} />} sub={format(now, "EEEE d MMMM")}>
+        <PageHead title={greeting(now.getHours())} sub={format(now, "EEEE d MMMM")}>
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => openPlanning("plan")}>
             <Sun size={14} /> Plan my day
           </button>
@@ -38,12 +38,3 @@ export function HomeView() {
   );
 }
 
-/** "Good evening" with the time of day in the accent italic: the one emphasised phrase on the page (D382). */
-function Greeting({ text }: { text: string }) {
-  const [hello, part] = text.split(" ");
-  return (
-    <>
-      {hello} <em className="t-em">{part}</em>
-    </>
-  );
-}

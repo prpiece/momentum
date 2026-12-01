@@ -162,11 +162,11 @@ function Shutdown() {
       <div className="grid grid-cols-2 gap-3">
         <div className="card">
           <div className="t-label text-muted">Done today</div>
-          <div className="t-serif text-[length:var(--fs-title)] leading-[var(--lh-title)] tabular-nums">{sum.done.length}</div>
+          <div className="t-stat text-[length:var(--fs-title)] leading-[var(--lh-title)] tabular-nums">{sum.done.length}</div>
         </div>
         <div className="card">
           <div className="t-label text-muted">Focus</div>
-          <div className="t-serif text-[length:var(--fs-title)] leading-[var(--lh-title)] tabular-nums">{formatMinutes(sum.focusMinutes)}</div>
+          <div className="t-stat text-[length:var(--fs-title)] leading-[var(--lh-title)] tabular-nums">{formatMinutes(sum.focusMinutes)}</div>
         </div>
       </div>
       {sum.done.length > 0 && (

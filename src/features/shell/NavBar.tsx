@@ -103,7 +103,7 @@ export function NavBar({ position, style }: { position: BarPosition; style: BarS
       <div data-tauri-drag-region className={`flex shrink-0 select-none items-center gap-2 px-3 ${floating ? "mx-auto h-14 w-full max-w-[1100px] rounded-panel bg-raised shadow-float" : "h-14 shell-bg"}`}>
         <div className="pointer-events-none flex shrink-0 items-center gap-2.5 pl-1 pr-2">
           <Logo size={30} />
-          <span className="t-serif text-[1.375rem] leading-none max-[999px]:hidden">Momentum</span>
+          <span className="t-stat text-[1.375rem] leading-none max-[999px]:hidden">Momentum</span>
         </div>
         <nav ref={navRef} aria-label="Navigation" data-tour="nav" className="relative flex min-w-0 flex-1 items-center justify-center gap-0.5">
           <div className="relative flex min-w-0 items-center gap-0.5 overflow-hidden">

@@ -3,7 +3,7 @@
 @import "./print.css";
 
 /* Tailwind utilities map onto the runtime variables below, e.g. bg-raised, text-fg-2, rounded-card.
-   The values are the v1.0 design tokens (docs/design/momentum-tokens.css, PLAN D198). */
+   The values are the v2 tokens (docs/design/momentum-hifi.html, PLAN D385). */
 @theme inline {
   /* Tailwind's text sizes follow the type tokens, so they step up below 720px (D200). Desktop values are unchanged. */
   --text-xs: var(--fs-xs);
@@ -68,37 +68,34 @@
   --shadow-float: var(--shadow);
 
   --font-sans: var(--font-ui);
-  --font-mono: var(--font-timer);
 }
 
 /* ==========================================================================
    Light is the default. Dark: html[data-theme="dark"].
-   Accent: html[data-accent="ocean" | …], set by src/lib/applySettings.ts. Marigold is the default (D382).
+   Accent: html[data-accent="ocean" | …], set by src/lib/applySettings.ts. Icon blue is the default (D385).
    All colour pairs listed as "text" meet WCAG AA (4.5:1) on their surfaces;
    rings, borders and icons meet 3:1 (src/styles/tokens.test.ts).
    ========================================================================== */
 :root {
-  /* ---------- Type: families ---------- */
+  /* ---------- Type: Inter only (D385). Headings 650 with slight negative tracking; times and counts tabular ---------- */
   --font-ui: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-head: 'Instrument Serif', Georgia, 'Times New Roman', serif; /* Night editorial (D382): titles and big numbers, 20px+ */
-  --font-timer: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', monospace; /* timer digits, labels, keycaps, the rocket */
   --font-features-ui: "cv05", "cv08";   /* distinct l, I and 1 */
   --numeric-counts: tabular-nums;       /* counts, dates, times, stats */
 
   /* ---------- Type: scale (desktop, ≥720px). rem so the Text size setting scales it ---------- */
-  --fs-xs: 0.75rem;      --lh-xs: 1rem;        /* 12/16 · 500 · uppercase labels +0.04em */
-  --fs-sm: 0.8125rem;    --lh-sm: 1.125rem;    /* 13/18 · 400 */
-  --fs-base: 0.875rem;   --lh-base: 1.25rem;   /* 14/20 · 400, 500 task titles */
-  --fs-lg: 1rem;         --lh-lg: 1.375rem;    /* 16/22 · 600 card titles */
-  --fs-xl: 1.5rem;       --lh-xl: 1.875rem;    /* 24/30 · serif section titles */
-  --fs-title: 2.25rem;   --lh-title: 2.5rem;   /* 36/40 · serif page titles */
-  --fs-display: 3rem;    --lh-display: 3rem;   /* 48/48 · serif −0.01em big numbers */
-  --fs-timer: 4rem;      --lh-timer: 1;        /* 64 · timer 500 */
+  --fs-xs: 0.75rem;      --lh-xs: 1rem;        /* 12/16 · meta, counts */
+  --fs-sm: 0.8125rem;    --lh-sm: 1.125rem;    /* 13/18 · buttons, sidebar */
+  --fs-base: 0.875rem;   --lh-base: 1.25rem;   /* 14/20 · body, task titles 500 */
+  --fs-lg: 0.9375rem;    --lh-lg: 1.375rem;    /* 15/22 · card titles 650 */
+  --fs-xl: 1.375rem;     --lh-xl: 1.75rem;     /* 22/28 · dialog and panel headings 650 */
+  --fs-title: 1.625rem;  --lh-title: 2rem;     /* 26/32 · page titles 650, −0.025em */
+  --fs-display: 2rem;    --lh-display: 2.25rem; /* 32/36 · onboarding and proof headlines, −0.035em */
+  --fs-timer: 4rem;      --lh-timer: 1;        /* 64 · focus timer 600, tabular */
   --fs-timer-sm: 2rem;   --lh-timer-sm: 2.25rem; /* 32/36 · mini window timer */
-  --tracking-label: 0.08em;
-  --tracking-display: -0.01em;
-  --tracking-timer: -0.02em;
-  --weight-regular: 400; --weight-medium: 500; --weight-semibold: 600; --weight-bold: 700;
+  --tracking-label: 0.02em;
+  --tracking-display: -0.025em;
+  --tracking-timer: -0.03em;
+  --weight-regular: 400; --weight-medium: 500; --weight-semibold: 600; --weight-bold: 650;
 
   /* ---------- Spacing (4px grid) ---------- */
   --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px; --space-5: 20px;
@@ -118,11 +115,11 @@
   --breakpoint-narrow: 720px;
 
   /* ---------- Radius ---------- */
-  --r-xs: 6px;        /* keycaps, inline token highlight, tabs inside a 24px track */
-  --r-control: 8px;   /* inputs, rows, menu items (buttons, chips and segments are pills) */
-  --r-card: 14px;     /* cards, menus, list groups, quadrants */
-  --r-panel: 20px;    /* dialogs, palette, sheets, mini window, tour card */
-  --r-full: 999px;    /* buttons, checkboxes, toggles, pills, progress */
+  --r-xs: 5px;        /* keycaps, inline tokens, colour dots */
+  --r-control: 8px;   /* buttons, inputs, rows, menu items, segments */
+  --r-card: 12px;     /* cards, timeline blocks, menus, quadrants */
+  --r-panel: 16px;    /* the content panel, dialogs, palette, drawers */
+  --r-full: 999px;    /* checkboxes, toggles, avatars, progress */
 
   /* ---------- Motion ---------- */
   --dur-fast: 150ms;  /* fades, menus */
@@ -137,113 +134,112 @@
   --toast-undo: 10s;
   /* Hover and press are instant (no transition). */
 
-  /* ---------- Colour: light ("day": lavender paper, ink text, marigold) ---------- */
-  --bg: #F2F0FA;              /* window, sidebar */
-  --surface: #FBFAFF;         /* content */
-  --surface-2: #ECE9F7;       /* hover, input tracks, chips */
+  /* ---------- Colour: light. A cool 12-step grey scale (#F8FAFE … #3D3E42), ink #0E0F15, icon blue #0157FE ----------
+     The mock's tertiary grey #797A7D is 4.3:1 on white, so --muted is the nearest step that is AA on the window grey. */
+  --bg: #EDEFF3;              /* window, sidebar */
+  --surface: #FFFFFF;         /* the content panel (inset 8px, 16px radius) */
+  --surface-2: #F4F6F9;       /* hover, chips, events, input tracks */
   --raised: #FFFFFF;          /* menus, dialogs, palette, toasts */
-  --border: #DEDAEE;
-  --border-strong: #CBC5E2;
-  --control-border: #7F79A6;  /* checkbox ring, toggle off (3:1) */
-  --fg: #17153B;
-  --fg-2: #3B3566;
-  --muted: #5F5A86;
+  --border: #E0E2E5;
+  --border-strong: #CACCCF;
+  --control-border: #86878A;  /* checkbox ring, toggle off (3:1) */
+  --fg: #0E0F15;
+  --fg-2: #626366;
+  --muted: #6B6C6F;
 
-  --accent: #E5A800;          /* marigold: fills only, ink text on it */
-  --accent-hover: #EDB621;
-  --accent-press: #D49B00;
-  --accent-soft: #FFF7DA;     /* selection; text on it stays --fg */
-  --accent-fg: #17153B;
-  --accent-text: #765300;     /* icons, links, focus ring */
+  --accent: #0157FE;          /* icon blue: the one main action per view */
+  --accent-hover: #0148D6;
+  --accent-press: #013FBD;
+  --accent-soft: #EAF0FE;     /* selection; text on it stays --fg */
+  --accent-fg: #FFFFFF;
+  --accent-text: #154FC3;     /* links, the NOW label, focus ring */
 
-  --danger: #C42F3A;
-  --danger-hover: #AF2933;
-  --danger-press: #9C242D;
-  --danger-soft: #FBE9EB;
+  --danger: #C0322D;          /* behind and overdue only */
+  --danger-hover: #A82B27;
+  --danger-press: #9E2D28;
+  --danger-soft: #FFE9E5;
   --danger-fg: #FFFFFF;
-  --success: #1F7A45;
-  --success-soft: #E6F4EC;
+  --success: #2B7A4E;
+  --success-soft: #E7F4EC;
 
-  --prio-high: #C42F3A;
-  --prio-high-tint: #FBE9EB;  /* fill inside the high-priority ring */
-  --prio-med: #A05E00;
-  --prio-low: #3366C4;
+  --prio-high: #C0322D;
+  --prio-high-tint: #FFE9E5;  /* fill inside the high-priority ring */
+  --prio-med: #B25E00;
+  --prio-low: #154FC3;
 
   /* Matrix quadrants (D74): fixed, independent of the accent. A picked colour replaces them inline (D85). */
-  --q-do: #C42F3A;
-  --q-schedule: #3366C4;
-  --q-delegate: #A05E00;
-  --q-drop: #5F5A86;
+  --q-do: #C0322D;
+  --q-schedule: #154FC3;
+  --q-delegate: #B25E00;
+  --q-drop: #6B6C6F;
 
-  --streak: #A05E00;          /* habit streak flame */
-  --rocket: #3B3566;          /* the ASCII rocket body (D382) */
-  --flame: #D9822B;           /* its exhaust */
+  --streak: #C16E2D;          /* habit streak */
+  --mark: #0157FE;            /* the M app icon tile */
   --on-strong: #FFFFFF;       /* text/icons on streak, quadrant, habit fills */
 
-  /* User-picked colours (lists, habits, events). Fixed per theme. */
-  --l-violet: #6E4BD8; --l-amber: #A05E00; --l-blue: #3366C4; --l-green: #1F7A45; --l-coral: #C8432B; --l-teal: #0B7A75;
-  --h-blue: #3366C4;   --h-violet: #6E4BD8; --h-coral: #C8432B; --h-amber: #A05E00; --h-teal: #0B7A75;
+  /* Course and list colours are data, shown as dots only. */
+  --l-violet: #9970C4; --l-amber: #C16E2D; --l-blue: #4F7BD9; --l-green: #349D62; --l-coral: #BF6291; --l-teal: #009BAB;
+  --h-blue: #4F7BD9;   --h-violet: #9970C4; --h-coral: #BF6291; --h-amber: #C16E2D; --h-teal: #009BAB;
 
-  --scrim: rgba(13, 12, 36, .36);
-  --shadow: 0 1px 2px rgba(23, 21, 59, .06), 0 12px 32px rgba(23, 21, 59, .12);
+  --scrim: rgba(14, 15, 21, .32);
+  --shadow: 0 24px 56px rgba(14, 15, 21, .16), 0 2px 6px rgba(14, 15, 21, .06);
   --focus-ring-input: 0 0 0 3px var(--accent-soft);  /* with border-color: var(--accent-text) */
 
   color-scheme: light;
 }
 
-/* ---------- Colour: dark ("night": ink surfaces, lavender text, one yellow; layered, never pure black) ---------- */
+/* ---------- Colour: dark. The same rules on the icon's near-black: layered greys, never pure black ---------- */
 :root[data-theme="dark"] {
-  --bg: #0D0C24;
-  --surface: #121030;
-  --surface-2: #1C1A45;
-  --raised: #1A1840;
-  --border: #2B2860;
-  --border-strong: #3A3672;
-  --control-border: #7570AE;
-  --fg: #F4F1FF;
-  --fg-2: #ADA8D8;
-  --muted: #8F89B8;
+  --bg: #0E0F15;
+  --surface: #16171E;
+  --surface-2: #1F2029;
+  --raised: #1C1D25;
+  --border: #2A2B33;
+  --border-strong: #3A3B44;
+  --control-border: #6E7078;
+  --fg: #F4F6F9;
+  --fg-2: #B1B3B6;
+  --muted: #8B8C8F;
 
-  --accent: #FFE066;
-  --accent-hover: #FFF0A8;
-  --accent-press: #E8C94F;
-  --accent-soft: #29265A;
-  --accent-fg: #17153B;
-  --accent-text: #FFE066;
+  --accent: #0157FE;
+  --accent-hover: #2A71FF;
+  --accent-press: #0148D6;
+  --accent-soft: #172443;
+  --accent-fg: #FFFFFF;
+  --accent-text: #7FA8FF;
 
   --danger: #FF8A80;
   --danger-hover: #FFA39B;
   --danger-press: #E87A71;
-  --danger-soft: #3A1F3F;
-  --danger-fg: #17153B;
-  --success: #4ADE80;
-  --success-soft: #173A3A;
+  --danger-soft: #3A1F22;
+  --danger-fg: #0E0F15;
+  --success: #5CC48A;
+  --success-soft: #16302A;
 
   --prio-high: #FF8A80;
-  --prio-high-tint: #3A1F3F;
-  --prio-med: #FFB547;
-  --prio-low: #8FB8FF;
+  --prio-high-tint: #3A1F22;
+  --prio-med: #E09A5E;
+  --prio-low: #7FA8FF;
 
   --q-do: #FF8A80;
-  --q-schedule: #8FB8FF;
-  --q-delegate: #FFB547;
-  --q-drop: #8F89B8;
+  --q-schedule: #7FA8FF;
+  --q-delegate: #E09A5E;
+  --q-drop: #8B8C8F;
 
-  --streak: #FFB547;
-  --rocket: #CFC8FF;
-  --flame: #FFB547;
-  --on-strong: #17153B;
+  --streak: #E09A5E;
+  --mark: #0E0F15;
+  --on-strong: #0E0F15;
 
-  --l-violet: #B9A8FF; --l-amber: #FFB547; --l-blue: #8FB8FF; --l-green: #4ADE80; --l-coral: #FF8A80; --l-teal: #4CC9F0;
-  --h-blue: #8FB8FF;   --h-violet: #B9A8FF; --h-coral: #FF8A80; --h-amber: #FFB547; --h-teal: #4CC9F0;
+  --l-violet: #B79AE0; --l-amber: #E09A5E; --l-blue: #7FA8FF; --l-green: #5CC48A; --l-coral: #E08AB4; --l-teal: #3CC4D4;
+  --h-blue: #7FA8FF;   --h-violet: #B79AE0; --h-coral: #E08AB4; --h-amber: #E09A5E; --h-teal: #3CC4D4;
 
-  --scrim: rgba(8, 7, 26, .62);
-  --shadow: 0 1px 2px rgba(4, 3, 16, .5), 0 16px 40px rgba(4, 3, 16, .45);
+  --scrim: rgba(4, 5, 8, .6);
+  --shadow: 0 24px 56px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .3);
 
   color-scheme: dark;
 }
 /* Inside a raised layer in dark (palette, menus), step hover/chip fills up one level: */
-[data-theme="dark"] .layer-raised { --surface-2: #25225A; --border: #3A3672; --border-strong: #4A4690; --accent-soft: #312E6C; }
+[data-theme="dark"] .layer-raised { --surface-2: #272832; --border: #3A3B44; --border-strong: #4A4B55; --accent-soft: #1D2D52; }
 
 /* ---------- High contrast (FEAT-15): html[data-contrast="high"], from Settings or the OS (prefers-contrast: more). ----------
    One extra theme per mode, whatever the accent: text 7:1 (AAA), marks and borders 3:1+. src/styles/tokens.test.ts checks it. */
@@ -276,10 +272,11 @@
   .check[aria-checked="true"] { background: Highlight; border-color: Highlight; forced-color-adjust: none; }
 }
 
-/* ---------- Accent presets: light (ids match ACCENTS in src/domain/color.ts). Marigold, the default, is :root. ---------- */
+/* ---------- Accent presets: light (ids match ACCENTS in src/domain/color.ts). Blue, the default, is :root (D385). ---------- */
+[data-accent="marigold"] { --accent:#E5A800; --accent-hover:#EDB621; --accent-press:#D49B00; --accent-soft:#FFF7DA; --accent-fg:#0E0F15; --accent-text:#765300; }
 [data-accent="indigo"]   { --accent:#5151CC; --accent-hover:#4949B8; --accent-press:#4141A3; --accent-soft:#EEEDF8; --accent-fg:#FFFFFF; --accent-text:#5151CC; }
 [data-accent="ocean"]    { --accent:#2563D9; --accent-hover:#2159C3; --accent-press:#1E4FAE; --accent-soft:#ECF0F7; --accent-fg:#FFFFFF; --accent-text:#2563D9; }
-[data-accent="teal"]     { --accent:#0B7A75; --accent-hover:#0A6E69; --accent-press:#09625E; --accent-soft:#EAF2EF; --accent-fg:#FFFFFF; --accent-text:#0B7A75; }
+[data-accent="teal"]     { --accent:#0B7A75; --accent-hover:#0A6E69; --accent-press:#09625E; --accent-soft:#EAF2EF; --accent-fg:#FFFFFF; --accent-text:#0A736E; }
 [data-accent="fern"]     { --accent:#277F4B; --accent-hover:#237244; --accent-press:#1F663C; --accent-soft:#ECF2EC; --accent-fg:#FFFFFF; --accent-text:#23733F; }
 [data-accent="amber"]    { --accent:#E0A021; --accent-hover:#CA901E; --accent-press:#B8831B; --accent-soft:#FBF5E9; --accent-fg:#141519; --accent-text:#8C5B00; }
 [data-accent="coral"]    { --accent:#C8432B; --accent-hover:#B43C27; --accent-press:#A03622; --accent-soft:#F9EDE9; --accent-fg:#FFFFFF; --accent-text:#C8432B; }
@@ -289,8 +286,9 @@
 [data-accent="graphite"] { --accent:#3A3733; --accent-hover:#4E4B47; --accent-press:#5D5B58; --accent-soft:#EDECEA; --accent-fg:#FFFFFF; --accent-text:#3A3733; }
 
 /* ---------- Accent presets: dark ---------- */
-[data-theme="dark"][data-accent="marigold"],
-[data-theme="dark"]:not([data-accent])     { --accent:#FFE066; --accent-hover:#FFF0A8; --accent-press:#E8C94F; --accent-soft:#29265A; --accent-fg:#17153B; --accent-text:#FFE066; }
+[data-theme="dark"][data-accent="blue"],
+[data-theme="dark"]:not([data-accent])     { --accent:#0157FE; --accent-hover:#2A71FF; --accent-press:#0148D6; --accent-soft:#172443; --accent-fg:#FFFFFF; --accent-text:#7FA8FF; }
+[data-theme="dark"][data-accent="marigold"] { --accent:#FFE066; --accent-hover:#FFF0A8; --accent-press:#E8C94F; --accent-soft:#2E2A1A; --accent-fg:#0E0F15; --accent-text:#FFE066; }
 [data-theme="dark"][data-accent="indigo"]   { --accent:#9C9CF2; --accent-hover:#AAAAF4; --accent-press:#8989D5; --accent-soft:#2E2C57; --accent-fg:#0D0C24; --accent-text:#9C9CF2; }
 [data-theme="dark"][data-accent="ocean"]    { --accent:#7AA8F7; --accent-hover:#8DB4F8; --accent-press:#6B94D9; --accent-soft:#272E58; --accent-fg:#0D0C24; --accent-text:#7AA8F7; }
 [data-theme="dark"][data-accent="teal"]     { --accent:#4FC4BC; --accent-hover:#68CCC5; --accent-press:#46ACA5; --accent-soft:#1E344C; --accent-fg:#0D0C24; --accent-text:#4FC4BC; }
@@ -319,9 +317,9 @@
     --fs-sm: 0.875rem;   --lh-sm: 1.25rem;    /* 14/20 */
     --fs-base: 1rem;     --lh-base: 1.375rem; /* 16/22 */
     --fs-lg: 1.0625rem;  --lh-lg: 1.5rem;     /* 17/24 */
-    --fs-xl: 1.625rem;   --lh-xl: 2rem;       /* 26/32 */
-    --fs-title: 2.25rem; --lh-title: 2.5rem;  /* 36/40 */
-    --fs-display: 2.375rem; --lh-display: 2.625rem; /* 38/42 */
+    --fs-xl: 1.5rem;      --lh-xl: 1.875rem;  /* 24/30 */
+    --fs-title: 1.875rem; --lh-title: 2.25rem; /* 30/36, phone Today */
+    --fs-display: 1.75rem; --lh-display: 2.125rem; /* 28/34, phone onboarding */
     --fs-timer: 3.5rem;                       /* 56 */
     --control: 44px; --control-lg: 44px;
     /* App additions (D200): a 16px page gutter and 36px small controls. */
@@ -370,14 +368,14 @@
 .shell-bg { background: var(--bg); }
 .shell-surface { background: var(--surface); }
 
-/* ---------- Text styles ---------- */
-.t-label   { font-family: var(--font-timer); font-size: 0.6875rem; line-height: var(--lh-xs); font-weight: 500; letter-spacing: var(--tracking-label); text-transform: uppercase; }
-.t-title   { font-family: var(--font-head); font-size: var(--fs-title); line-height: var(--lh-title); font-weight: 400; letter-spacing: var(--tracking-display); }
-.t-display { font-family: var(--font-head); font-size: var(--fs-display); line-height: var(--lh-display); font-weight: 400; letter-spacing: var(--tracking-display); font-variant-numeric: lining-nums tabular-nums; }
-.t-serif   { font-family: var(--font-head); font-weight: 400; letter-spacing: var(--tracking-display); }
-/* One phrase per headline in italics, in the accent text colour (the launch site's yellow italic). */
-.t-em      { font-style: italic; color: var(--accent-text); }
-.t-timer   { font-family: var(--font-timer); font-size: var(--fs-timer); line-height: var(--lh-timer); font-weight: 500; letter-spacing: var(--tracking-timer); font-variant-numeric: tabular-nums; }
+/* ---------- Text styles (Inter only, D385) ---------- */
+/* Group labels ("Courses", "Deadlines" captions): 11.5px 600, sentence case. */
+.t-label   { font-size: 0.71875rem; line-height: var(--lh-xs); font-weight: 600; letter-spacing: var(--tracking-label); color: var(--muted); }
+.t-title   { font-size: var(--fs-title); line-height: var(--lh-title); font-weight: 650; letter-spacing: var(--tracking-display); }
+.t-display { font-size: var(--fs-display); line-height: var(--lh-display); font-weight: 650; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+/* Stat numbers; the size comes from a utility. */
+.t-stat    { font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.t-timer   { font-size: var(--fs-timer); line-height: var(--lh-timer); font-weight: 600; letter-spacing: var(--tracking-timer); font-variant-numeric: tabular-nums; }
 .t-count   { font-variant-numeric: var(--numeric-counts); }
 
 /* ---------- motion ---------- */
@@ -561,5 +559,5 @@ html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] [data-close-bu
 /* A modal or the tour is open: the page behind must not scroll (lib/scrollLock.ts). */
 html[data-scroll-lock] [data-scroller] { overflow: hidden !important; }
 
-/* Dialog and panel headings: the serif at 24px (Night editorial, D382). */
-.t-heading { font-family: var(--font-head); font-size: var(--fs-xl); line-height: var(--lh-xl); font-weight: 400; letter-spacing: var(--tracking-display); }
+/* Dialog and panel headings: 22px 650 (D385). */
+.t-heading { font-size: var(--fs-xl); line-height: var(--lh-xl); font-weight: 650; letter-spacing: -0.02em; }

@@ -16,7 +16,7 @@ export function FocusCard() {
 
   return (
     <HomeCard title="Focus" onOpen={() => go("focus")}>
-      <div className="t-serif text-[length:var(--fs-title)] leading-[var(--lh-title)] tabular-nums">{formatMinutes(minutes)}</div>
+      <div className="t-stat text-[length:var(--fs-title)] leading-[var(--lh-title)] tabular-nums">{formatMinutes(minutes)}</div>
       <Quiet>{count ? `${count} ${count === 1 ? "session" : "sessions"} today` : "No focus sessions yet today."}</Quiet>
     </HomeCard>
   );

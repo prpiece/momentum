@@ -140,7 +140,7 @@ function Stat({ label, value, className = "" }: { label: string; value: ReactNod
   return (
     <section className={`card flex flex-col gap-0.5 ${className}`}>
       <h3 className="t-label text-muted">{label}</h3>
-      <div className="t-serif text-[length:var(--fs-title)] leading-[var(--lh-title)] tabular-nums">{value}</div>
+      <div className="t-stat text-[length:var(--fs-title)] leading-[var(--lh-title)] tabular-nums">{value}</div>
     </section>
   );
 }

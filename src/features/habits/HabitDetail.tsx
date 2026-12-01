@@ -116,7 +116,7 @@ function Stat({ icon, label, value, unit }: { icon?: React.ReactNode; label: str
         {icon}
         {label}
       </div>
-      <div className="mt-1 whitespace-nowrap t-serif text-[length:var(--fs-title)] leading-[var(--lh-title)] tabular-nums">
+      <div className="mt-1 whitespace-nowrap t-stat text-[length:var(--fs-title)] leading-[var(--lh-title)] tabular-nums">
         {value}
         <span className="ml-1 text-[length:var(--fs-sm)] font-normal text-muted">{unit}</span>
       </div>

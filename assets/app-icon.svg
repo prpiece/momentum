@@ -1,19 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- Momentum mark (D382): the four-line ASCII rocket " /\ |()| |  | /||\" drawn as strokes, yellow on ink.
-       src/lib/os.ts swaps #FFE066 for the chosen accent at runtime. -->
-  <rect x="40" y="40" width="944" height="944" rx="220" fill="#0D0C24"/>
-  <g fill="none" stroke="#FFE066" stroke-width="44" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M428 342 L500 212"/>
-    <path d="M524 212 L596 342"/>
-    <path d="M368 392 L368 512"/>
-    <path d="M462 382 Q420 452 462 522"/>
-    <path d="M562 382 Q604 452 562 522"/>
-    <path d="M656 392 L656 512"/>
-    <path d="M368 552 L368 672"/>
-    <path d="M656 552 L656 672"/>
-    <path d="M338 832 L398 712"/>
-    <path d="M464 712 L464 832"/>
-    <path d="M560 712 L560 832"/>
-    <path d="M626 712 L686 832"/>
-  </g>
+  <!-- Momentum mark (D385): the M app icon, white on icon blue. src/lib/os.ts swaps #0157FE for the chosen accent at runtime.
+       The path is M_PATH in src/components/Logo.tsx. -->
+  <rect x="40" y="40" width="944" height="944" rx="220" fill="#0157FE"/>
+  <path fill="#FFFFFF" d="M232 720 L372 372 Q392 322 442 322 Q492 322 512 372 L560 492 L612 372 Q632 322 682 322 Q732 322 752 372 L852 620 Q872 672 832 700 Q800 720 760 700 L682 520 L602 720 Q590 744 562 744 L522 744 Q494 744 482 720 L442 520 L362 720 Q350 744 322 744 L272 744 Q222 744 232 720 Z"/>
 </svg>

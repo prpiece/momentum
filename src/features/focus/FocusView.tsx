@@ -206,7 +206,7 @@ export function FocusView() {
       <aside className="flex shrink-0 flex-col gap-6 border-t border-border bg-surface px-4 py-5 lg:w-[280px] lg:border-l lg:border-t-0" aria-label="Today's focus">
         <div>
           <h2 className="t-label mb-1 text-muted">Today</h2>
-          <div className="t-serif text-[length:var(--fs-title)] leading-[var(--lh-title)] tabular-nums">
+          <div className="t-stat text-[length:var(--fs-title)] leading-[var(--lh-title)] tabular-nums">
             {Math.floor(todayMin / 60)}
             <span className="ml-0.5 mr-1.5 font-sans text-[length:var(--fs-sm)] font-normal text-muted">h</span>
             {todayMin % 60}
