@@ -83,7 +83,8 @@ export function Onboarding() {
   const [step, setStep] = useState(1);
   // Read the saved answer when it arrives (settings hydrate after mount); someone from before v2 starts on Both.
   const [picked, setFill] = useState<WeekFill | null>(null);
-  const fill: WeekFill = picked ?? saved ?? "studying";
+  const before = useSettings((s) => s.settings.onboarded); // set up before v2 (D387)
+  const fill: WeekFill = picked ?? saved ?? (before ? "both" : "studying");
   const [outcome, setOutcome] = useState<Outcome>({ kind: "none" });
   const study = fill === "studying" || fill === "both";
   const phone = typeof window !== "undefined" && window.matchMedia("(max-width: 719px)").matches;
@@ -102,7 +103,9 @@ export function Onboarding() {
   };
   const chooseFill = () => {
     const { settings, update } = useSettings.getState();
-    const moves = followsFill(settings.autoPlan.workingHours, settings.weekFill);
+    // People who set up before v2 keep their planning hours (D387); otherwise hours follow the answer until edited.
+    const earlier = settings.onboarded && settings.setupVersion < SETUP_VERSION;
+    const moves = !earlier && followsFill(settings.autoPlan.workingHours, settings.weekFill);
     update({ weekFill: fill, ...(moves && { autoPlan: { ...settings.autoPlan, workingHours: planningHours(fill) } }) });
   };
   const onSkip = () => close();
