@@ -24,6 +24,7 @@
       },
       {
         "label": "quickadd",
+        "create": false,
         "title": "Momentum Quick Add",
         "url": "index.html?window=quickadd",
         "width": 620,
@@ -38,6 +39,7 @@
       },
       {
         "label": "mini",
+        "create": false,
         "title": "Momentum Mini",
         "url": "index.html?window=mini",
         "width": 320,
@@ -53,6 +55,7 @@
       },
       {
         "label": "reminder",
+        "create": false,
         "title": "Momentum Reminders",
         "url": "index.html?window=reminder",
         "width": 380,

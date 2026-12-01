@@ -7,8 +7,11 @@ mod voice;
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, Ordering},
-    time::{SystemTime, UNIX_EPOCH},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        OnceLock,
+    },
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
@@ -22,6 +25,16 @@ use tauri_plugin_sql::{Migration, MigrationKind};
 const DB_URL: &str = "sqlite:momentum.db";
 const DB_FILE: &str = "momentum.db";
 const KEEP_BACKUPS: usize = 10;
+
+/// `MOMENTUM_TRACE_STARTUP=1` prints each startup step's time since launch to stderr (D386).
+/// The unix time lets it be lined up with the webview's `performance.timeOrigin`.
+fn trace(step: &str) {
+    static START: OnceLock<Option<Instant>> = OnceLock::new();
+    if let Some(start) = START.get_or_init(|| std::env::var_os("MOMENTUM_TRACE_STARTUP").map(|_| Instant::now())) {
+        let unix = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis());
+        eprintln!("startup {:>6.1} ms  {step}  (unix {unix})", start.elapsed().as_secs_f64() * 1000.0);
+    }
+}
 
 fn migrations() -> Vec<Migration> {
     vec![
@@ -287,6 +300,35 @@ fn show_main(app: &AppHandle) {
     }
 }
 
+/// The main window has drawn its first frame (D386): show it, unless launched into the tray, then build the
+/// popups (`create: false` in tauri.conf.json). Built before setup, their three webviews held the window
+/// back about 400 ms and competed with its first paint. Runs once; setup calls it too, late, as a fallback.
+#[tauri::command]
+fn first_paint(app: AppHandle) {
+    app_ready(&app);
+}
+
+fn app_ready(app: &AppHandle) {
+    static DONE: AtomicBool = AtomicBool::new(false);
+    if DONE.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    trace("first paint");
+    // Launched at login: start in the tray so reminders run without a window popping up.
+    if !std::env::args().any(|a| a == "--minimized") {
+        show_main(app);
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        for cfg in app.config().app.windows.iter().filter(|w| !w.create) {
+            if let Err(e) = tauri::WebviewWindowBuilder::from_config(&app, cfg).and_then(|b| b.build()) {
+                eprintln!("could not create the {} window: {e}", cfg.label);
+            }
+        }
+        trace("popups created");
+    });
+}
+
 /// Physical-pixel rectangle: (x, y, width, height).
 type Rect = (i32, i32, u32, u32);
 
@@ -386,6 +428,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    trace("run");
     // reqwest is built with `rustls-no-provider` (via the updater), and only the updater installed a
     // provider, lazily: a calendar refresh or voice download before the update check panicked. Once, here.
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -398,7 +441,7 @@ pub fn run() {
     }
     let migrations = migrations();
     let latest = migrations.iter().map(|m| m.version).max().unwrap_or(0);
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         // Must be first: a second launch (e.g. from the Start menu while in the tray) focuses the
         // running instance instead of opening the database twice and double-firing reminders.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
@@ -431,10 +474,14 @@ pub fn run() {
             if webview.label() == "main" && matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
                 agent::page_loading(webview.app_handle());
             }
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                trace(&format!("page loaded: {}", webview.label()));
+            }
         })
         .invoke_handler(tauri::generate_handler![
             set_close_to_tray,
             quit_app,
+            first_paint,
             agent::agent_reply,
             agent::agent_ready,
             agent::agent_tokens,
@@ -495,6 +542,7 @@ pub fn run() {
             }
         })
         .setup(move |app| {
+            trace("setup (config windows created)");
             // A failed backup or tray must not stop the app from opening; the backup retries next launch.
             if let Err(e) = backup_before_migrate(&app.path().app_config_dir()?, latest) {
                 eprintln!("could not back up the database before migrating: {e}");
@@ -517,31 +565,35 @@ pub fn run() {
             if let Err(e) = fit_main_to_work_area(app, first_run) {
                 eprintln!("could not fit the main window to the work area: {e}");
             }
-            // Launched at login: start in the tray so reminders run without a window popping up.
-            if !std::env::args().any(|a| a == "--minimized") {
-                show_main(app.handle());
-            }
+            // The window shows on the frontend's `first_paint`; if that never comes (a script error), show it anyway.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+                app_ready(&handle);
+            });
+            trace("setup done");
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building Momentum")
-        .run(|_app, _event| {
-            // Cmd+Q, Dock > Quit and OS shutdown: let the main window flush settings first (once).
-            if let tauri::RunEvent::ExitRequested { api, code: None, .. } = &_event {
-                if !QUITTING.swap(true, Ordering::Relaxed) {
-                    api.prevent_exit();
-                    request_quit(_app);
-                }
+        .expect("error while building Momentum");
+    trace("built (plugins initialised)");
+    app.run(|_app, _event| {
+        // Cmd+Q, Dock > Quit and OS shutdown: let the main window flush settings first (once).
+        if let tauri::RunEvent::ExitRequested { api, code: None, .. } = &_event {
+            if !QUITTING.swap(true, Ordering::Relaxed) {
+                api.prevent_exit();
+                request_quit(_app);
             }
-            if let tauri::RunEvent::Exit = _event {
-                agent::stop(_app);
-            }
-            // Clicking the Dock icon while the window is hidden in the menu bar (close-to-tray).
-            #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Reopen { .. } = _event {
-                show_main(_app);
-            }
-        });
+        }
+        if let tauri::RunEvent::Exit = _event {
+            agent::stop(_app);
+        }
+        // Clicking the Dock icon while the window is hidden in the menu bar (close-to-tray).
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen { .. } = _event {
+            show_main(_app);
+        }
+    });
 }
 
 #[cfg(test)]

@@ -41,7 +41,8 @@ export async function loadWorkspace(purge = true): Promise<Workspace> {
   const cutoff = new Date(Date.now() - TRASH_DAYS * 86_400_000).toISOString();
   // A live subtask parked under an expired trashed parent is detached first: parent_id cascades and would delete it silently (DATA-04).
   if (purge) await write(["UPDATE tasks SET parent_id = NULL WHERE deleted_at IS NULL AND parent_id IN (SELECT id FROM tasks WHERE deleted_at IS NOT NULL AND deleted_at < $1)", [cutoff]], ["DELETE FROM tasks WHERE deleted_at IS NOT NULL AND deleted_at < $1", [cutoff]], ["DELETE FROM calendar_events WHERE deleted_at IS NOT NULL"]);
-  if (purge) await pruneLog();
+  // The workspace doesn't read the activity log, so its pruning needn't hold up startup (D386).
+  if (purge) void pruneLog().catch(console.error);
   const [tasks, events, lists, folders, sections, tags] = await Promise.all(
     ["tasks", "calendar_events", "lists", "folders", "sections", "tags"].map((t) => selectAfterWrites<Row>(`SELECT * FROM ${t}`)),
   );

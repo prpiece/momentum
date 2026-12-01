@@ -37,9 +37,12 @@ export async function select<T>(sql: string, params: unknown[] = []): Promise<T[
   return (await db()).select<T[]>(sql, params);
 }
 
-/** A read queued behind every write made so far, so it can't miss an edit that is still being saved (SYNC-14). */
+/**
+ * A read queued behind every write made so far, so it can't miss an edit that is still being saved (SYNC-14).
+ * It doesn't hold up later writes or other reads: startup's dozen reads run side by side (D386).
+ */
 export const selectAfterWrites = <T>(sql: string, params: unknown[] = []): Promise<T[]> =>
-  open ? transact((d) => d.select<T[]>(sql, params)) : Promise.resolve([]);
+  open ? chain.then(async () => (await db()).select<T[]>(sql, params)) : Promise.resolve([]);
 
 type WriteErrorListener = (err: unknown) => void;
 const errorListeners = new Set<WriteErrorListener>();

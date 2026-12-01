@@ -38,15 +38,15 @@ if (popup === "mini") {
   const { ReminderWindow } = await import("./windows/ReminderWindow");
   root.render(<React.StrictMode>{popup === "quickadd" ? <QuickAddWindow /> : <ReminderWindow />}</React.StrictMode>);
 } else {
-  const [{ default: App }, data, habits, focus, { useSettings }, { go }, { initOs }] = await Promise.all([
+  const [{ default: App }, data, habits, focus, { useSettings }, { go }] = await Promise.all([
     import("./App"),
     import("./stores/data"),
     import("./stores/habits"),
     import("./stores/focus"),
     import("./stores/settings"),
     import("./stores/ui"),
-    import("./lib/os"),
   ]);
+  performance.mark("boot:modules");
   // Hydrate before first paint so the saved theme applies without a flash.
   try {
     await Promise.all([useSettings.getState().hydrate(), data.hydrate(), habits.hydrateHabits(), focus.hydrateFocus()]);
@@ -64,15 +64,10 @@ if (popup === "mini") {
     b.textContent = "Quit";
     b.onclick = () => void invoke("quit_app");
     box.append(h, p, b);
+    if (isTauri) void invoke("first_paint");
     throw e;
   }
-  void import("./stores/plan").then(async (p) => (await p.hydratePlan(), p.startAutoReplan()));
-  if (isTauri)
-    void import("./stores/subscriptions").then(async (s) => {
-      s.setFeedFetcher(async (url) => (await import("@tauri-apps/api/core")).invoke<string>("fetch_ics", { url }));
-      await s.hydrateSubscriptions();
-      s.startSubscriptionRefresh();
-    });
+  performance.mark("boot:hydrated");
   if (!isTauri && import.meta.env.DEV && !Object.keys(data.useData.getState().tasks).length) {
     // Plain-browser dev mode has no database: show sample data so the UI is populated.
     const seed = await import("./dev/seed");
@@ -80,6 +75,30 @@ if (popup === "mini") {
     habits.replaceHabits(seed.sampleHabits());
     focus.replaceSessions(seed.sampleFocus(Object.values(data.useData.getState().tasks)));
   }
+  go(useSettings.getState().settings.defaultView);
+  root.render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>,
+  );
+  // Background work starts once the first frame is up, so it doesn't compete with it (D386). A window started
+  // hidden (--minimized, in the tray) gets no animation frames, so the timer caps the wait: reminders must still run.
+  await new Promise((painted) => {
+    requestAnimationFrame(() => setTimeout(painted));
+    setTimeout(painted, 300);
+  });
+  // Startup timing: read the boot:* marks over the DevTools protocol (CLAUDE.md, "Testing the real app").
+  performance.mark("boot:painted");
+  // The main window stays hidden until now, then Rust builds the popup windows (D386).
+  if (isTauri) void invoke("first_paint");
+  void import("./lib/os").then((o) => o.initOs()).catch((err) => console.error("OS integration failed", err));
+  void import("./stores/plan").then(async (p) => (await p.hydratePlan(), p.startAutoReplan()));
+  if (isTauri)
+    void import("./stores/subscriptions").then(async (s) => {
+      s.setFeedFetcher(async (url) => (await import("@tauri-apps/api/core")).invoke<string>("fetch_ics", { url }));
+      await s.hydrateSubscriptions();
+      s.startSubscriptionRefresh();
+    });
   if (isTauri)
     void import("./lib/sync/engine").then((s) => {
       s.setSnapshot((reason) => import("./db/backup").then((b) => b.snapshotDatabase(reason)));
@@ -106,11 +125,4 @@ if (popup === "mini") {
   if (isTauri) void import("./db/backup").then((b) => b.startAutoBackup());
   // Old unreferenced note images are cleaned up in the background (D78).
   void import("./lib/appFiles").then((f) => f.sweepAttachments(Object.values(data.useData.getState().tasks).map((t) => t.description))).catch(console.error);
-  go(useSettings.getState().settings.defaultView);
-  root.render(
-    <React.StrictMode>
-      <App />
-    </React.StrictMode>,
-  );
-  void initOs().catch((err) => console.error("OS integration failed", err));
 }
