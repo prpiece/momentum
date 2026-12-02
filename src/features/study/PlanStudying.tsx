@@ -77,7 +77,7 @@ export function SheetHead({ task, extra }: { task: Task; extra?: string }) {
         <span className="flex items-center gap-1.5 text-[length:var(--fs-xs)] font-semibold text-fg-2">
           <GraduationCap size={14} strokeWidth={1.75} /> {vocab(fill).plan}
         </span>
-        <h2 className="t-heading truncate text-[22px]">{task.title}</h2>
+        <h2 className="t-heading truncate text-[length:var(--fs-xl)]">{task.title}</h2>
         <span className="flex items-center gap-1.5 text-fg-2 tabular-nums">
           {list?.color && <span aria-hidden className="size-[7px] shrink-0 rounded-[2px]" style={{ background: list.color }} />}
           {[list?.name, day && `${dayLabel(day)}${at}`, day && inDays(daysBetween(todayLocal(), day)), extra].filter(Boolean).join(" · ")}
@@ -110,7 +110,7 @@ function PickStep() {
           <span className="flex items-center gap-1.5 text-[length:var(--fs-xs)] font-semibold text-fg-2">
             <GraduationCap size={14} strokeWidth={1.75} /> {vocab(fill).plan}
           </span>
-          <h2 className="t-heading text-[22px]">Which deadline?</h2>
+          <h2 className="t-heading text-[length:var(--fs-xl)]">Which deadline?</h2>
         </div>
         <button type="button" aria-label="Close" onClick={closePlanStudying} className="btn btn-ghost btn-sm icon-btn bg-surface-2">
           <X size={16} strokeWidth={1.75} />

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { closeContextMenu, useUi } from "../../stores/ui";
+import { rovingFocus } from "./rovingFocus";
 import { MenuItem, MenuSeparator, Popover } from "./Popover";
 
 /** The one right-click menu. Components fill it with `openContextMenu(e, items)`. */
@@ -26,8 +27,7 @@ export function ContextMenu() {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
     const items = [...(box.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
-    const i = items.indexOf(document.activeElement as HTMLElement);
-    items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+    rovingFocus(items, e.key);
   };
   return (
     <Popover anchor={menu} onClose={closeContextMenu} className="min-w-52">

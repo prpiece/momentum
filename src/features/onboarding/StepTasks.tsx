@@ -81,7 +81,7 @@ export function StepTasks({ onSkip, onNext, onImported }: { onSkip: () => void; 
       <div className="flex flex-col gap-3.5">
         <label className="flex flex-col gap-1.5 text-[length:var(--fs-sm)] font-semibold text-fg-2">
           This week’s tasks
-          <textarea className="input min-h-[150px] resize-y py-2.5 text-[15px] font-normal leading-normal text-fg" value={text} onChange={(e) => setText(e.target.value)} placeholder={"Finish the launch deck 3h fri\nReview Sam’s pull request 45m\nBook the dentist"} autoFocus />
+          <textarea className="input min-h-[150px] resize-y py-2.5 text-[length:var(--fs-lg)] font-normal leading-normal text-fg" value={text} onChange={(e) => setText(e.target.value)} placeholder={"Finish the launch deck 3h fri\nReview Sam’s pull request 45m\nBook the dentist"} autoFocus />
         </label>
         {sum && (
           <div role="status" className="flex flex-col gap-0.5">

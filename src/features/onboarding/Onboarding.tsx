@@ -33,7 +33,7 @@ function TodayPreview({ fill }: { fill: WeekFill }) {
   const names = study ? ["CHEM 201", "HIST 110", "MATH 221"] : ["Q1 launch", "Hiring", "Admin"];
   return (
     <>
-      <div aria-hidden className="flex max-[719px]:hidden h-[420px] w-[620px] max-w-full rounded-2xl bg-border p-1.5 text-[12px] shadow-float">
+      <div aria-hidden className="flex max-[719px]:hidden h-[420px] w-[620px] max-w-full rounded-2xl bg-border p-1.5 text-[length:var(--fs-xs)] shadow-float">
         <div className="flex w-[150px] flex-col gap-1 p-3 text-fg-2">
           <span className="pb-2 font-[650] text-fg">Momentum</span>
           <span className="rounded-[7px] bg-surface px-2 py-[5px] font-semibold text-fg">Today</span>
@@ -65,7 +65,7 @@ function TodayPreview({ fill }: { fill: WeekFill }) {
           </div>
         </div>
       </div>
-      <p className="max-w-[560px] text-center text-[15px] leading-normal text-fg-2">{fillPreviewLine(fill)}</p>
+      <p className="max-w-[560px] text-center text-[length:var(--fs-lg)] leading-normal text-fg-2">{fillPreviewLine(fill)}</p>
     </>
   );
 }
@@ -120,7 +120,7 @@ export function Onboarding() {
             <label key={f} className={`relative flex min-h-16 cursor-pointer items-center gap-3.5 rounded-[14px] border bg-surface px-4 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent-text ${f === fill ? "border-fg" : "border-border"}`}>
               <input type="radio" name="who" checked={f === fill} onChange={() => setFill(f)} className="sr-only" />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-[15px] font-semibold">{FILL_TEXT[f].title}</span>
+                <span className="text-[length:var(--fs-lg)] font-semibold">{FILL_TEXT[f].title}</span>
                 <span className="text-[length:var(--fs-sm)] text-fg-2">{phone ? FILL_TEXT[f].phone : FILL_TEXT[f].line}</span>
               </span>
               <span aria-hidden className={`grid size-5 place-items-center rounded-full ${f === fill ? "bg-fg text-bg" : "border border-border-strong bg-surface"}`}>

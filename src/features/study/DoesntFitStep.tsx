@@ -79,7 +79,7 @@ export function DoesntFitStep({ task, shortMin, before }: { task: Task; shortMin
       <div className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto p-[20px_22px]">
         <SheetHead task={task} extra={`${formatMinutes(totalMin)} of work`} />
         <div className="flex flex-col gap-2.5">
-          <span className="text-[15px] font-[650] leading-[1.35] tracking-[-0.01em]">
+          <span className="text-[length:var(--fs-lg)] font-[650] leading-[1.35] tracking-[-0.01em]">
             {formatMinutes(fitMin)} fits before {dayLabel(day)}. {formatMinutes(shortMin)} doesn’t.
           </span>
           <div aria-hidden className="flex h-1.5 gap-[3px]">

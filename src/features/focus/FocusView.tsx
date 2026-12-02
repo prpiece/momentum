@@ -13,6 +13,7 @@ import { useSettings } from "../../stores/settings";
 import { addProgressSection } from "../progress/ProgressView";
 import { toggleDone } from "../tasks/actions";
 import { useDerived } from "../tasks/selectors";
+import { useSync } from "../../lib/sync/engine";
 import { FocusingNow, ShareFocusToggle } from "../friends/FocusTogether";
 import { AddSession } from "./AddSession";
 import { KeepOnTop } from "./KeepOnTop";
@@ -74,6 +75,7 @@ export function FocusView() {
   const sessions = useFocus((s) => s.sessions);
   const cfg = useSettings((s) => s.settings.pomodoro);
   const fmt = useSettings((s) => s.settings.timeFormat);
+  const me = useSync((s) => s.account);
   const update = useSettings((s) => s.update);
   const tasks = useData((s) => s.tasks);
   const lists = useData((s) => s.lists);
@@ -220,7 +222,7 @@ export function FocusView() {
       </section>
 
       <aside className="flex shrink-0 flex-col gap-3 lg:w-[292px]" aria-label="Focus together and today's sessions">
-        <FocusingNow />
+        {me ? <FocusingNow /> : <p className="text-[length:var(--fs-sm)] text-muted">Sign in to focus with friends.</p>}
         <div className="mt-1.5 flex flex-col overflow-hidden rounded-card border border-border empty:hidden">
           <ShareFocusToggle />
           <KeepOnTop />

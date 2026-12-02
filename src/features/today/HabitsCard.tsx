@@ -22,7 +22,7 @@ export function HabitsCard() {
   return (
     <section aria-label="Today's habits" className="mt-1.5 flex flex-col gap-2.5 border-t border-bg pt-3.5">
       <div className="flex items-baseline justify-between">
-        <h2 className="text-[14px] font-semibold">Habits</h2>
+        <h2 className="text-[length:var(--fs-base)] font-semibold">Habits</h2>
         <span className="text-[12.5px] text-fg-2 tabular-nums">
           {done} of {due.length} today
         </span>
@@ -33,7 +33,7 @@ export function HabitsCard() {
           return (
             <div key={h.id} onContextMenu={(e) => openContextMenu(e, habitMenu(h, today))} className="flex h-9 min-w-0 items-center gap-2 rounded-[10px] border border-border bg-surface px-2.5">
               <CheckinButton habit={h} date={today} size={18} />
-              <button type="button" onClick={() => go("habits")} className={`min-w-0 truncate rounded-xs text-left text-[13px] hover:underline ${isDone ? "text-muted" : "text-fg"}`}>
+              <button type="button" onClick={() => go("habits")} className={`min-w-0 truncate rounded-xs text-left text-[length:var(--fs-sm)] hover:underline ${isDone ? "text-muted" : "text-fg"}`}>
                 {h.name}
               </button>
             </div>

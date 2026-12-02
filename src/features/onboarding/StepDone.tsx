@@ -68,8 +68,8 @@ export function StepDone({ outcome, onOpenToday, onMore }: { outcome: Outcome; o
         <span className="grid size-10 place-items-center rounded-full bg-surface-2 text-fg-2">
           <CalendarCheck size={20} strokeWidth={1.75} aria-hidden />
         </span>
-        <h1 className="text-[32px] font-[650] leading-[1.1] tracking-[-0.035em] max-[719px]:text-[26px]">{title}</h1>
-        <p className="text-[15px] leading-normal text-fg-2">{sub}</p>
+        <h1 className="text-[length:var(--fs-display)] font-[650] leading-[1.1] tracking-[-0.035em] max-[719px]:text-[length:var(--fs-title)]">{title}</h1>
+        <p className="text-[length:var(--fs-lg)] leading-normal text-fg-2">{sub}</p>
       </div>
       {study && (
         <When

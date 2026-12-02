@@ -48,7 +48,7 @@ export function DeadlinesCard() {
   return (
     <section aria-label={vocab(fill).deadlines} className="flex flex-col gap-2.5">
       <div className="flex items-baseline justify-between">
-        <h2 className="text-[14px] font-semibold">{vocab(fill).deadlines}</h2>
+        <h2 className="text-[length:var(--fs-base)] font-semibold">{vocab(fill).deadlines}</h2>
         {rows.length > SHOWN && (
           <button type="button" onClick={() => go("upcoming")} className="rounded-xs text-[12.5px] text-fg-2 hover:text-fg">
             View all {rows.length}
@@ -104,7 +104,7 @@ function DeadlineRow({ task, day, track }: { task: Task; day: string; track: Dea
           <span className="truncate font-semibold">{task.title}</span>
         </button>
         {passed ? (
-          <span className="inline-flex h-[22px] shrink-0 items-center rounded-full bg-danger-soft px-[9px] text-[12px] font-semibold text-danger">{trackLabel(track)}</span>
+          <span className="inline-flex h-[22px] shrink-0 items-center rounded-full bg-danger-soft px-[9px] text-[length:var(--fs-xs)] font-semibold text-danger">{trackLabel(track)}</span>
         ) : (
           <span className="shrink-0 whitespace-nowrap text-[12.5px] text-fg-2 tabular-nums">{when}</span>
         )}

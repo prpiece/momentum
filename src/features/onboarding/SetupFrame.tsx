@@ -10,7 +10,7 @@ export function SetupFrame({ step, onSkip, preview, previewLabel, children }: { 
       <header className="flex h-16 shrink-0 items-center gap-6 border-b border-bg px-8 max-[719px]:h-14 max-[719px]:gap-4 max-[719px]:px-4">
         <div className="flex w-[200px] items-center gap-2 max-[719px]:w-auto">
           <Logo size={24} />
-          <span className="text-[15px] font-[650] tracking-[-0.01em] max-[719px]:hidden">Momentum</span>
+          <span className="text-[length:var(--fs-lg)] font-[650] tracking-[-0.01em] max-[719px]:hidden">Momentum</span>
         </div>
         <div role="progressbar" aria-label="Setup progress" aria-valuemin={1} aria-valuemax={STEPS} aria-valuenow={step ?? STEPS} className="mx-auto flex max-w-[360px] flex-1 gap-1.5">
           {Array.from({ length: STEPS }, (_, i) => (
@@ -40,12 +40,12 @@ export function StepHead({ step, title, sub }: { step: number; title: string; su
       <span className="text-[length:var(--fs-sm)] font-semibold text-muted">
         Step {step} of {STEPS}
       </span>
-      <h1 className="text-[32px] font-[650] leading-[1.1] tracking-[-0.035em] max-[719px]:text-[26px]">{title}</h1>
-      <p className="text-[15px] leading-normal text-fg-2">{sub}</p>
+      <h1 className="text-[length:var(--fs-display)] font-[650] leading-[1.1] tracking-[-0.035em] max-[719px]:text-[length:var(--fs-title)]">{title}</h1>
+      <p className="text-[length:var(--fs-lg)] leading-normal text-fg-2">{sub}</p>
     </div>
   );
 }
 
 /** The big blue action and the quiet text action under it. */
-export const bigPrimary = "btn btn-primary h-[46px] w-full rounded-[12px] text-[15px]";
+export const bigPrimary = "btn btn-primary h-[46px] w-full rounded-[12px] text-[length:var(--fs-lg)]";
 export const bigQuiet = "btn btn-ghost h-10 w-full rounded-[12px] font-[550] text-fg-2";

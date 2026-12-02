@@ -1,6 +1,7 @@
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { exitGhost } from "../../lib/motion";
+import { rovingFocus } from "./rovingFocus";
 import { keyLabel } from "../../lib/platform";
 
 const FOCUSABLE = "[role=menuitem]:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex='0']";
@@ -22,6 +23,8 @@ export function Popover(props: {
   const [role, setRole] = useState<"dialog" | "menu">("dialog");
   const [pos, setPos] = useState<{ top: number; left: number; origin: string } | null>(null);
   const { anchor, onClose, align = "start" } = props;
+  const anchorRef = useRef(anchor);
+  anchorRef.current = anchor;
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -56,11 +59,11 @@ export function Popover(props: {
   useEffect(() => {
     const el = ref.current;
     if (el && !el.contains(document.activeElement)) el.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
-    const back = "current" in anchor ? anchor.current : anchor.from;
+    const a = anchorRef.current;
+    const back = "current" in a ? a.current : a.from;
     return () => {
       if (el && el.contains(document.activeElement)) back?.focus?.({ preventScroll: true });
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -73,10 +76,10 @@ export function Popover(props: {
       else if (!e.shiftKey && document.activeElement === b) (e.preventDefault(), a?.focus());
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       const items = [...el.querySelectorAll<HTMLElement>("[role=menuitem]:not([disabled])")];
-      const i = items.indexOf(document.activeElement as HTMLElement);
+      const i = items.findIndex((x) => x === document.activeElement);
       if (i < 0 && !(document.activeElement === el)) return;
       e.preventDefault();
-      items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+      rovingFocus(items, e.key, i);
     }
   };
 

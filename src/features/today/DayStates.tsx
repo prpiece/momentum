@@ -47,9 +47,9 @@ export function OverloadedDay({ load, vms }: { load: DayLoad; vms: readonly Task
     <section aria-label="Too much today" className="mb-4 flex flex-col gap-3.5 rounded-panel border border-border bg-surface p-[18px]">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[16px] font-[650] tracking-[-0.01em] tabular-nums">{loadLine(load)}</span>
-        <span className="inline-flex h-[22px] items-center rounded-full bg-danger-soft px-[9px] text-[12px] font-semibold text-danger tabular-nums">Over by {formatMinutes(load.overMin)}</span>
+        <span className="inline-flex h-[22px] items-center rounded-full bg-danger-soft px-[9px] text-[length:var(--fs-xs)] font-semibold text-danger tabular-nums">Over by {formatMinutes(load.overMin)}</span>
       </div>
-      <div aria-hidden className="grid grid-cols-[40px_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1.5 text-[12px] text-muted">
+      <div aria-hidden className="grid grid-cols-[40px_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1.5 text-[length:var(--fs-xs)] text-muted">
         <span>Work</span>
         <span className="h-1.5 rounded-[3px] bg-fg" />
         <span>Free</span>
@@ -65,7 +65,7 @@ export function OverloadedDay({ load, vms }: { load: DayLoad; vms: readonly Task
               <span key={t.id} className="flex items-center gap-2 border-t border-bg px-3 py-2 first:border-t-0">
                 <span aria-hidden className={`size-[7px] shrink-0 rounded-[2px] ${lists[t.listId]?.color ? "" : "bg-muted"}`} style={lists[t.listId]?.color ? { background: lists[t.listId].color ?? undefined } : undefined} />
                 <span className="min-w-0 flex-1 truncate">{t.title}</span>
-                <span className="text-[12px] text-muted">{t.deadline ? `due ${relativeDayLabel(t.deadline, today)}` : "no due date"}</span>
+                <span className="text-[length:var(--fs-xs)] text-muted">{t.deadline ? `due ${relativeDayLabel(t.deadline, today)}` : "no due date"}</span>
               </span>
             ))}
           </div>

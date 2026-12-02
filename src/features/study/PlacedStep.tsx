@@ -70,8 +70,8 @@ export function PlacedStep({ task, before }: { task: Task; before: Study }) {
           </span>
         </div>
         <div className="flex flex-col gap-2">
-          <h2 className="t-heading text-[26px] leading-[1.15]">{onTrack ? `You’re on track for ${task.title}.` : `${task.title} is planned.`}</h2>
-          <p className="text-[15px] leading-normal text-fg-2">
+          <h2 className="t-heading text-[length:var(--fs-title)] leading-[1.15]">{onTrack ? `You’re on track for ${task.title}.` : `${task.title} is planned.`}</h2>
+          <p className="text-[length:var(--fs-lg)] leading-normal text-fg-2">
             {open.length} {open.length === 1 ? "session" : "sessions"} placed
             {days.length ? ` between ${dayLabel(days[0])} and ${dayLabel(days[days.length - 1])}` : ""}.
             {first?.start && ` Your first one is ${inDays(daysBetween(today, toLocalDate(first.start)))} at ${t(first.start)}.`}
@@ -128,7 +128,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="border-l border-bg px-3.5 py-3 first:border-l-0">
       <dt className="text-[length:var(--fs-xs)] text-muted">{label}</dt>
-      <dd className="mt-[3px] text-[15px] font-[650] tracking-[-0.01em] tabular-nums">{value}</dd>
+      <dd className="mt-[3px] text-[length:var(--fs-lg)] font-[650] tracking-[-0.01em] tabular-nums">{value}</dd>
     </div>
   );
 }

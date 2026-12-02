@@ -46,7 +46,7 @@ import { StudyControl } from "./StudyControl";
 
 /** Closing blurs first, so a draft in the title, notes or a checklist item commits on its onBlur instead of being lost (UI-06). */
 const closeSaving = () => {
-  (document.activeElement as HTMLElement | null)?.blur?.();
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   closeDrawer();
 };
 

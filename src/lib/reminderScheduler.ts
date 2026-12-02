@@ -9,6 +9,29 @@ import { useSettings } from "../stores/settings";
 /** A fired reminder as it travels between windows (JSON-safe). */
 export type ReminderDTO = { key: string; at: string; title: string; body: string; target: ReminderTarget };
 
+const str = (v: unknown): v is string => typeof v === "string";
+const keyOrNull = (v: unknown) => v === null || str(v);
+
+/** Validates a reminder payload that crossed a window boundary; null if malformed. */
+export function parseReminderDTO(v: unknown): ReminderDTO | null {
+  if (typeof v !== "object" || v === null) return null;
+  const { key, at, title, body, target: t } = v as Record<string, unknown>;
+  if (!str(key) || !str(at) || !str(title) || !str(body) || typeof t !== "object" || t === null) return null;
+  const { kind, id, occurrenceKey } = t as Record<string, unknown>;
+  const ok = kind === "digest" || (str(id) && (kind === "habit" || ((kind === "task" || kind === "event") && keyOrNull(occurrenceKey))));
+  return ok ? { key, at, title, body, target: t as ReminderTarget } : null;
+}
+
+/** Validates a popup's reminder button press; null if malformed. */
+export function parseReminderAction(v: unknown): { dto: ReminderDTO; action: "done" | "open" | "dismiss" } | { dto: ReminderDTO; action: "snooze"; minutes: number } | null {
+  if (typeof v !== "object" || v === null) return null;
+  const { dto: raw, action, minutes } = v as Record<string, unknown>;
+  const dto = parseReminderDTO(raw);
+  if (!dto) return null;
+  if (action === "done" || action === "open" || action === "dismiss") return { dto, action };
+  return action === "snooze" && typeof minutes === "number" && Number.isFinite(minutes) && minutes > 0 && minutes <= 1440 ? { dto, action, minutes } : null;
+}
+
 const toDTO = (f: Fire): ReminderDTO => ({ key: f.key, at: f.at.toISOString(), title: f.title, body: f.body, target: f.target });
 
 const CHECK_MS = 30_000;

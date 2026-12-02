@@ -27,7 +27,7 @@ import { matchVoiceCommand, normalizeTranscript, type CompleteCandidate, type Vo
 import { openVoiceSettings, refreshVoiceModel, voiceCancel, voiceErrorText, voiceStart, voiceStop } from "./voice";
 import { useSettings } from "../stores/settings";
 import { go, openEvent, openTask, toast, useUi } from "../stores/ui";
-import { snoozeReminder, startReminders, type ReminderDTO } from "./reminderScheduler";
+import { parseReminderAction, snoozeReminder, startReminders, type ReminderDTO } from "./reminderScheduler";
 import { keyLabel } from "./platform";
 import { checkForUpdate } from "./updater";
 import { playEvent, playSound } from "./sounds";
@@ -188,7 +188,10 @@ export async function initOs() {
   // --- reminder popup ------------------------------------------------------
   // Native toasts on Windows have no action buttons through the plugin, so a small always-on-top
   // popup carries Done / Snooze / Open (PLAN R1).
-  await listen<ReminderAction>("reminder:action", (e) => handleReminderAction(e.payload));
+  await listen<unknown>("reminder:action", (e) => {
+    const a = parseReminderAction(e.payload);
+    if (a) handleReminderAction(a);
+  });
   deliver = (dto) => {
     const { style, sound } = notifySettings();
     if (style !== "popup") osNotify(dto.title, dto.body);
@@ -446,7 +449,7 @@ export async function initOs() {
     void TrayIcon.getById("momentum").then((t) => t?.setTooltip(trayTooltip(left.length, left[0]?.title ?? null))).catch(failed("Tray tooltip"));
   };
   await listen<unknown>("pop:hello", (e) => {
-    const v = parsePopView((e.payload as { view?: unknown } | null)?.view);
+    const v = parsePopView(isRecord(e.payload) ? e.payload.view : null);
     if (v) (popViews.add(v), publishPops());
   });
   useData.subscribe(publishMiniSoon);
