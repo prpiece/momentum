@@ -31,6 +31,14 @@ The webhook runs the same commands (D288) the CLI has:
 
 `N` is a number from the webhook's last listing (kept for an hour) or a task's full id (`view` shows it). Delete takes one task at a time, never a list of them, and refuses a task with subtasks unless you add `with subtasks`.
 
+### Tool calls
+
+The commands above are thin wrappers over the agent tools, the same ones the hosted MCP server runs (D372, D394). `POST {"tool": "<name>", "args": {…}}` runs one and returns `{"ok": true, "result": …}`; `{"tool": "tools"}` lists the ones this webhook's access allows. Tools: `list_tasks`, `search_tasks`, `get_task`, `add_task`, `update_task` (notes, date, time, deadline, duration, priority, list, tags, repeat, reminders, checklist), `complete_task`, `reopen_task`, `delete_task`, `restore_task`, `list_trash`, `list_habits`, `check_in_habit`, `list_lists`, `list_tags`, `list_events`, `list_plan_blocks`, `list_doesnt_fit`, `focus_status`. A tool outside the webhook's scopes returns 403; a delete asks for approval in the app first (when "confirm deletes" is on), and the same call runs once it is approved. Errors come back as `{"error": "…"}` with status 400.
+
+```sh
+curl -X POST "<base>/webhook" -H "X-Webhook-Secret: <secret>" -H "content-type: application/json"   -d '{"tool": "update_task", "args": {"id": "<task id>", "description": "call after lunch", "deadline": "2026-12-24", "repeat": "FREQ=WEEKLY", "date": "2026-12-07"}}'
+```
+
 The webhook is **Add only** by default: anyone holding its secret can then only add tasks (`add` and `help`). Settings → Connections can widen it. The secret goes in the `X-Webhook-Secret` header of a POST to `<base>/webhook` (kept out of request logs); `<base>/webhook/<secret>` still works for one release (SOC-21).
 
 The server's `server_meta.schema_version` (D289) is 1 from the v1.2.1 migration on; every later migration bumps it.

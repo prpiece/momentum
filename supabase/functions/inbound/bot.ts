@@ -1,78 +1,19 @@
 /*
- * The webhook commands (PLAN D265, D288). Text in, reply text out; every write lands in the account's own records through `server_write`, so its
- * devices pull it like any synced change. Runs in Deno (the Edge Function) and in Node (the
- * server tests).
+ * The personal webhook (PLAN D265, D288, D394). `{"tool", "args"}` runs an agent tool, the same code the hosted MCP server runs
+ * (_shared/agentTools.ts); `{"command"}` and `{"text"}` are thin wrappers that map text onto those tool calls. Every write lands
+ * in the account's own records through `server_write`, so its devices pull it like any synced change. Runs in Deno (the Edge
+ * Function) and in Node (the server tests).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import * as core from "./core.bundle.js";
-import type { LocalDate, Schedule, Task, TaskList } from "./core.bundle.js";
-import { chatViews } from "./view.ts";
+import { AgentError, context, runTool, toWall, type AgentGrant, type AgentTask, type Ctx, type Via } from "../_shared/agentTools.ts";
 
-/** The D288 permission older apps still write; `scopes` follows it on the server (D370). */
-export type Permission = "add" | "full";
-/** The webhook as read from its row: `scopes` and `confirm_delete` are unchecked until `grantOf`. */
-export type Link = { account_id: string; permission?: Permission; scopes?: unknown; confirm_delete?: unknown };
-type Grant = { scopes: core.AgentScope[]; confirmDelete: boolean };
+export { fromWall, toWall, validZone } from "../_shared/agentTools.ts";
 
-// ---------- time zones ----------
-// The domain code reads wall-clock time from the runtime's zone. A "wall" Date carries the
-// account's wall clock in the runtime's zone, so the shared rules see the user's day.
-
-function wallFields(at: Date, tz: string) {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
-  }).formatToParts(at);
-  const n = (t: string) => Number(parts.find((p) => p.type === t)?.value);
-  return [n("year"), n("month") - 1, n("day"), n("hour"), n("minute"), n("second")] as const;
-}
-export const toWall = (at: Date, tz: string): Date => new Date(...wallFields(at, tz));
-export function fromWall(w: Date, tz: string): Date {
-  const guess = Date.UTC(w.getFullYear(), w.getMonth(), w.getDate(), w.getHours(), w.getMinutes(), w.getSeconds());
-  const offset = (t: number) => Date.UTC(...wallFields(new Date(t), tz)) - t;
-  let t = guess - offset(guess);
-  t = guess - offset(t);
-  return new Date(t);
-}
-const mapTimed = (s: Schedule, f: (iso: string) => string): Schedule =>
-  s.kind === "timed" ? { kind: "timed", start: f(s.start), end: f(s.end) } : s;
-const shiftTask = (t: Task, tz: string): Task => ({ ...t, schedule: mapTimed(t.schedule, (i) => toWall(new Date(i), tz).toISOString()) });
-const unshiftTask = (t: Task, tz: string): Task => ({ ...t, schedule: mapTimed(t.schedule, (i) => fromWall(new Date(i), tz).toISOString()) });
-export const validZone = (tz: unknown): string => {
-  if (typeof tz !== "string") return "UTC";
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: tz });
-    return tz;
-  } catch {
-    return "UTC";
-  }
-};
-
-// ---------- the account's records ----------
-
-type Rec = Record<string, unknown> & { id: string };
-
-async function records(db: SupabaseClient, account: string, tbl: string, withDeleted = false): Promise<Rec[]> {
-  const out: Rec[] = [];
-  for (let from = 0; ; from += 1000) {
-    let q = db.from("sync_rows").select("id, data").eq("owner_id", account).eq("tbl", tbl);
-    if (!withDeleted) q = q.is("data->>deleted_at", null);
-    const { data, error } = await q.order("id").range(from, from + 999);
-    if (error) throw error;
-    out.push(...data.map((r) => ({ ...(r.data as Record<string, unknown>), id: r.id as string })));
-    if (data.length < 1000) return out;
-  }
-}
-
-/** With `change`, a task write also logs its change-log entry, diffed from the stored row in the same transaction (D371). */
-async function write(db: SupabaseClient, account: string, tbl: string, id: string, fields: Record<string, unknown>, change?: Change) {
-  const log = change ? { p_source: change.source, p_batch: change.batch } : {};
-  const { error } = await db.rpc("server_write", { p_account: account, p_tbl: tbl, p_id: id, p_fields: fields, ...log });
-  if (error) throw error;
-}
-
-const iso = () => new Date().toISOString();
-
-// ---------- commands ----------
+type Op = Parameters<typeof runTool>[1];
+type Args = Record<string, unknown>;
+type Task = AgentTask & { deletedAt?: string | null };
+type Habit = { id: string; name: string; kind: string; value: number; target: number; done: boolean | null };
 
 export const HELP = [
   "add <text> — add a task (same tokens as the app: tomorrow 5pm, 30m, by fri, !high, #tag, ~List)",
@@ -90,434 +31,6 @@ export const HELP = [
 
 export const ADD_ONLY_REPLY = "This connection can only add tasks. To use every command, give it full access in Settings → Connections.";
 
-const COMMANDS = ["add", "today", "week", "overdue", "inbox", "list", "search", "waiting", "view", "update", "done", "reopen",
-  "snooze", "move", "deadline", "delete", "restore", "trash", "habit", "habits", "send", "focus", "help", "start"] as const;
-type Command = (typeof COMMANDS)[number];
-type Parsed = { cmd: Command; arg: string };
-
-/** Splits "/done 2" or "done 2" into a command and its argument; anything else is `null`. */
-export function parseCommand(text: string): Parsed | null {
-  const m = /^(\S+)\s*([\s\S]*)$/.exec(text.trim().replace(/^\//, ""));
-  if (!m) return null;
-  const word = m[1].toLowerCase();
-  return (COMMANDS as readonly string[]).includes(word) ? { cmd: word as Command, arg: m[2].trim() } : null;
-}
-
-type Item = { id: string; key: string | null };
-/** Where a connection's last numbered listing lives, for an hour. */
-type Listings = { load(): Promise<Item[] | null>; save(items: Item[]): Promise<void> };
-/** Who the change log names for this command's task writes, and its batch (D371). */
-type Change = { source: core.ChangeSource; batch: string };
-type Ctx = { db: SupabaseClient; link: Link; tz: string; dayEndHour: number; grant: Grant; listings: Listings; change: Change };
-
-/** The row's scopes, checked at this boundary (D370). A row from before the scopes column falls back to its permission. */
-const grantOf = (link: Link): Grant => ({ scopes: core.grantScopes(link.scopes, link.permission), confirmDelete: link.confirm_delete !== false });
-
-/**
- * The refusal for a change, or null to go ahead. An `ask` goes ahead once the user approved this exact request in the
- * app (D379); `agent_ask` files it and pings the devices. `request` is what the command resolved to.
- */
-async function refusal(c: Ctx, d: core.Decision, request: unknown): Promise<string | null> {
-  const g = core.gate(d);
-  if (g.run) {
-    if (g.wouldAsk) console.info(`[inbound] would ask before: ${g.wouldAsk}`);
-    return null;
-  }
-  if (!g.pending) return g.message;
-  const { data, error } = await c.db.rpc("agent_ask", {
-    p_account: c.link.account_id, p_source: "webhook", p_grant: "webhook", p_name: "Webhook",
-    p_key: core.requestKey("webhook", request), p_summary: g.pending,
-  });
-  if (error?.message.includes("too_many_pending")) return "Too many requests are waiting for approval in Momentum. Answer or wait for them to expire, then try again.";
-  if (error) throw new Error(`agent_ask: ${error.message}`);
-  const status = (Array.isArray(data) ? data[0]?.status : null) as string | null;
-  if (status === "approved") return null;
-  return status === "declined" ? `You declined this in Momentum: ${g.pending}.` : `Approve this in the Momentum app first: ${g.pending}. Then send the same command again.`;
-}
-
-const fresh = (at: unknown) => typeof at === "string" && Date.parse(at) > Date.now() - 3_600_000;
-
-const hookListings = (db: SupabaseClient, account: string): Listings => ({
-  async load() {
-    const { data } = await db.from("webhooks").select("listing, listing_at").eq("account_id", account).maybeSingle();
-    return data && fresh(data.listing_at) ? (data.listing as Item[]) : null;
-  },
-  async save(items) {
-    await db.from("webhooks").update({ listing: items, listing_at: iso() }).eq("account_id", account);
-  },
-});
-
-async function tasksOf(c: Ctx) {
-  const tasks = (await records(c.db, c.link.account_id, "tasks")).map((r) => core.parseTask(r)).filter((t): t is Task => !!t && !t.deletedAt);
-  const lists = (await records(c.db, c.link.account_id, "lists")).map((r) => core.parseList(r)).filter((l): l is TaskList => !!l);
-  // The app's own views: no tasks of deleted or archived lists, waits on finished tasks resolved (see chatViews).
-  const vms = chatViews(tasks.map((t) => shiftTask(t, c.tz)), lists);
-  return { tasks, vms };
-}
-
-async function listsOf(c: Ctx) {
-  const lists = await records(c.db, c.link.account_id, "lists");
-  return lists.map((l) => ({ id: l.id, name: typeof l.name === "string" ? l.name : "" }));
-}
-
-/** The user's today: their zone's wall clock, and the End-of-day setting (a day runs to that hour). */
-const today = (tz: string, dayEndHour = 0): LocalDate => core.todayLocal(toWall(new Date(), tz), dayEndHour);
-
-type Shown = { task: Task; key: string | null; date: string | null };
-
-/** Numbers the tasks for `done N` and friends, remembering them for an hour. */
-async function listing(c: Ctx, heading: string, vms: Shown[], empty: string, keepOrder = false) {
-  const ordered = keepOrder ? vms : [...vms].sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999") || b.task.priority - a.task.priority);
-  const shown = ordered.slice(0, 50);
-  await c.listings.save(shown.map((v) => ({ id: v.task.id, key: v.key })));
-  if (!shown.length) return empty;
-  return [heading, ...shown.map((v, i) => `${i + 1}. ${v.task.title}${v.task.status === "done" && !v.task.deletedAt ? " (done)" : ""}`)].join("\n");
-}
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** The task an argument names: a number from the last listing, or a full task id. */
-async function pick(c: Ctx, arg: string): Promise<{ item: Item; rest: string; index: number | null; items: Item[] | null } | string> {
-  const m = /^(\S+)\s*([\s\S]*)$/.exec(arg);
-  if (m && UUID.test(m[1])) return { item: { id: m[1].toLowerCase(), key: null }, rest: m[2].trim(), index: null, items: null };
-  if (!m || !/^\d+$/.test(m[1])) return "Which one? Use the number from your last list (e.g. done 2) or the task's full id.";
-  const items = await c.listings.load();
-  const index = Number(m[1]) - 1;
-  const item = items?.[index];
-  if (!item) return "That number isn't in your last list (lists last an hour). Ask for today, week or inbox again.";
-  return { item, rest: m[2].trim(), index, items };
-}
-
-/** The task a number points at; for a repeating task, its occurrence detached as a task of its own. */
-async function target(c: Ctx, item: Item): Promise<{ task: Task; series: Task | null; all: Task[] } | null> {
-  const { tasks } = await tasksOf(c);
-  const t = tasks.find((x) => x.id === item.id);
-  if (!t) return null;
-  if (!t.recurrence) return { task: t, series: null, all: tasks };
-  const key = item.key ?? core.effective(shiftTask(t, c.tz))?.key;
-  if (!key) return null;
-  const { series, single } = core.detachOccurrence(shiftTask(t, c.tz), key, crypto.randomUUID(), iso());
-  const next = core.effective(series) ? series : { ...series, deletedAt: iso() };
-  return { task: unshiftTask(single, c.tz), series: unshiftTask(next, c.tz), all: tasks };
-}
-
-async function save(c: Ctx, ...tasks: Task[]) {
-  for (const t of tasks) await write(c.db, c.link.account_id, "tasks", t.id, core.taskToRow(t), c.change);
-}
-
-function descendants(all: Task[], id: string, depth = 0): Task[] {
-  if (depth > 10) return [];
-  const kids = all.filter((t) => t.parentId === id);
-  return kids.flatMap((k) => [k, ...descendants(all, k.id, depth + 1)]);
-}
-
-/** Tag names to ids, creating the missing tags (as the app's quick add does). */
-async function tagIds(c: Ctx, names: string[]): Promise<string[]> {
-  if (!names.length) return [];
-  const tags = await records(c.db, c.link.account_id, "tags");
-  const ids: string[] = [];
-  for (const name of names) {
-    const hit = tags.find((t) => typeof t.name === "string" && t.name.toLowerCase() === name.toLowerCase());
-    if (hit) {
-      ids.push(hit.id);
-      continue;
-    }
-    const id = crypto.randomUUID();
-    await write(c.db, c.link.account_id, "tags", id, { id, name, color: null, deleted_at: null });
-    tags.push({ id, name });
-    ids.push(id);
-  }
-  return ids;
-}
-
-const findList = (lists: { id: string; name: string }[], name: string) => {
-  const hit = core.bestName(name, lists.map((l) => l.name));
-  return lists.find((l) => l.name === hit);
-};
-
-async function add(c: Ctx, text: string): Promise<string> {
-  if (!text) return "What should I add? e.g. add buy milk tomorrow";
-  const lists = await listsOf(c);
-  const p = core.parseQuickAdd(text, toWall(new Date(), c.tz), true, lists.map((l) => l.name));
-  const list = p.listName ? findList(lists, p.listName) : undefined;
-  const schedule = mapTimed(p.schedule, (i) => fromWall(new Date(i), c.tz).toISOString());
-  const at = iso();
-  const task: Task = {
-    id: crypto.randomUUID(), title: p.title.slice(0, 500), description: "", listId: list?.id ?? core.INBOX_ID, parentId: null, sectionId: null,
-    status: "open", priority: p.priority ?? 0, schedule, deadline: p.deadline, durationMin: p.durationMin, waiting: p.waiting, actualMin: null, study: { kind: "none" }, generatedFrom: null,
-    recurrence: p.rule ? { rule: p.rule, exdates: [], tz: null } : null, recurrenceParentId: null,
-    tags: await tagIds(c, p.tags), checklist: [], reminders: [], sortOrder: -Date.now() / 1000, pinned: false,
-    createdAt: at, updatedAt: at, completedAt: null, deletedAt: null,
-  };
-  await save(c, task);
-  const missing = p.listName && !list ? ` No list named “${p.listName}”; added to Inbox.` : "";
-  return `Added "${task.title}"${list ? ` to ${list.name}` : ""}.${missing}`;
-}
-
-async function show(c: Ctx, cmd: "today" | "week" | "overdue" | "inbox" | "waiting"): Promise<string> {
-  const { vms } = await tasksOf(c);
-  core.setDayEndHour(c.dayEndHour); // timed blocks follow End-of-day too; set synchronously before filtering
-  const d = today(c.tz, c.dayEndHour);
-  const open = vms.filter((v) => v.task.status === "open");
-  switch (cmd) {
-    case "today":
-      return listing(c, "Today", open.filter((v) => core.inSmartList("today", v, d)), "Nothing due today.");
-    case "week": {
-      const end = core.addDaysLocal(d, 6);
-      return listing(c, "Next 7 days", open.filter((v) => v.date !== null && v.date <= end), "Nothing in the next 7 days.");
-    }
-    case "overdue":
-      return listing(c, "Overdue", open.filter((v) => core.isOverdue(v, d)), "Nothing overdue.");
-    case "inbox":
-      return listing(c, "Inbox", open.filter((v) => core.inSmartList("inbox", v, d)), "Your Inbox is empty.");
-    case "waiting": {
-      // Waiting for (D267): `waiting` is JSON text or null (v1.3 handoff).
-      const rows = new Map((await records(c.db, c.link.account_id, "tasks")).map((r) => [r.id, r]));
-      const w = open.filter((v) => { const x = rows.get(v.task.id)?.waiting; return x !== undefined && x !== null && x !== "" && x !== "null"; });
-      return listing(c, "Waiting for", w, "Nothing waiting.");
-    }
-  }
-}
-
-async function inList(c: Ctx, name: string): Promise<string> {
-  if (!name) return "Which list? e.g. list Work";
-  const list = findList(await listsOf(c), name);
-  if (!list) return `No list called "${name}".`;
-  const { vms } = await tasksOf(c);
-  return listing(c, list.name, vms.filter((v) => v.task.status === "open" && v.task.listId === list.id), `${list.name} has no open tasks.`);
-}
-
-/** Open matches first, then done ones (so a task done by mistake can be found and reopened). */
-async function search(c: Ctx, q: string): Promise<string> {
-  if (!q) return "Search for what? e.g. search invoice";
-  const { vms } = await tasksOf(c);
-  const hits = vms
-    .map((v) => ({ v, s: core.matchScore(v.task.title, q) }))
-    .filter((x): x is { v: (typeof vms)[number]; s: number } => x.s !== null)
-    .sort((a, b) => Number(a.v.task.status === "done") - Number(b.v.task.status === "done") || a.s - b.s)
-    .slice(0, 20)
-    .map((x) => x.v);
-  return listing(c, `Matching "${q}"`, hits, `Nothing matches "${q}".`, true);
-}
-
-const PRIORITY = ["", "low", "medium", "high"];
-const minutes = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}` : `${m}m`);
-const clock = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-
-async function view(c: Ctx, arg: string): Promise<string> {
-  const p = await pick(c, arg);
-  if (typeof p === "string") return p;
-  const { tasks } = await tasksOf(c);
-  const t = tasks.find((x) => x.id === p.item.id);
-  if (!t) return "That task is gone.";
-  const lists = await listsOf(c);
-  const tags = new Map((await records(c.db, c.link.account_id, "tags")).map((x) => [x.id, String(x.name ?? "")]));
-  const kids = tasks.filter((x) => x.parentId === t.id);
-  const s = shiftTask(t, c.tz).schedule;
-  const lines = [
-    t.title,
-    `List: ${t.listId === core.INBOX_ID ? "Inbox" : lists.find((l) => l.id === t.listId)?.name ?? "?"}`,
-    t.status === "done" ? "Done" : "",
-    s.kind === "day" ? `Date: ${s.date}` : s.kind === "timed"
-      ? `Date: ${core.toLocalDate(new Date(s.start))} ${clock(new Date(s.start))}–${clock(new Date(s.end))}` : "",
-    t.recurrence ? "Repeats" : "",
-    t.deadline ? `Deadline: ${t.deadline}` : "",
-    t.durationMin ? `Duration: ${minutes(t.durationMin)}` : "",
-    t.priority ? `Priority: ${PRIORITY[t.priority]}` : "",
-    t.tags.length ? `Tags: ${t.tags.map((id) => `#${tags.get(id) ?? "?"}`).join(" ")}` : "",
-    kids.length ? `Subtasks: ${kids.filter((k) => k.status === "done").length} of ${kids.length} done` : "",
-    t.description ? `Notes: ${t.description.slice(0, 300)}${t.description.length > 300 ? "…" : ""}` : "",
-    `id: ${t.id}`,
-  ];
-  return lines.filter(Boolean).join("\n");
-}
-
-/** A new date or time for a task, keeping its time of day when only the day changes. */
-function reschedule(task: Task, when: Schedule, tz: string): Task {
-  if (when.kind === "none") return task;
-  const shifted = shiftTask(task, tz);
-  const next: Schedule = when.kind === "timed" || when.kind === "someday"
-    ? when
-    : core.moveToDate(shifted.schedule.kind === "none" ? { kind: "day", date: when.date } : shifted.schedule, when.date);
-  return unshiftTask({ ...shifted, schedule: next }, tz);
-}
-
-async function change(c: Ctx, cmd: "done" | "reopen" | "snooze" | "move" | "deadline" | "update", arg: string): Promise<string> {
-  const p = await pick(c, arg);
-  if (typeof p === "string") return p;
-  const found = await target(c, p.item);
-  if (!found) return "That task is gone.";
-  const { task, series, all } = found;
-  const at = iso();
-  const extra = series ? [series] : [];
-  if (cmd === "done") {
-    const kids = series ? [] : descendants(all, task.id).filter((k) => k.status === "open").map((k) => ({ ...k, status: "done" as const, completedAt: at, updatedAt: at }));
-    const refused = await refusal(c, core.decide(c.grant, { op: "complete" }, { touches: 1 + kids.length, title: task.title }), { op: "complete", id: task.id, key: p.item.key });
-    if (refused) return refused;
-    await save(c, ...extra, { ...task, status: "done", completedAt: at, updatedAt: at }, ...kids);
-    // The listing's number now means the completed occurrence, so `reopen N` undoes it.
-    if (series && p.items && p.index !== null) {
-      p.items[p.index] = { id: task.id, key: null };
-      await c.listings.save(p.items);
-    }
-    return `Done: "${task.title}".`;
-  }
-  if (cmd === "reopen") {
-    if (task.status !== "done") return `"${task.title}" is already open.`;
-    await save(c, { ...task, status: "open", completedAt: null, updatedAt: at });
-    return `Reopened "${task.title}".`;
-  }
-  const lists = await listsOf(c);
-  if (cmd === "move") {
-    const list = p.rest ? findList(lists, p.rest) : undefined;
-    if (!p.rest || !list) return p.rest ? `No list called "${p.rest}".` : "Move it where? e.g. move 2 Work";
-    const kids = descendants(all, task.id).map((k) => ({ ...k, listId: list.id, sectionId: null, updatedAt: at }));
-    await save(c, ...extra, { ...task, listId: list.id, sectionId: null, updatedAt: at }, ...kids);
-    return `Moved "${task.title}" to ${list.name}.`;
-  }
-  const when = core.parseQuickAdd(p.rest, toWall(new Date(), c.tz), true, lists.map((l) => l.name));
-  if (cmd === "update") {
-    const list = when.listName ? findList(lists, when.listName) : undefined;
-    if (when.listName && !list) return `No list called "${when.listName}".`;
-    const changes = [
-      when.schedule.kind !== "none" && "date",
-      when.deadline && "deadline",
-      when.durationMin && "duration",
-      when.priority !== null && "priority",
-      list && "list",
-      when.tags.length > 0 && "tags",
-    ].filter((x): x is string => !!x);
-    if (!changes.length) return "Nothing to change in that. Use the app's tokens, e.g. update 2 fri 5pm 30m by dec 24 !high #work ~Home";
-    let next: Task = { ...reschedule(task, when.schedule, c.tz), updatedAt: at };
-    if (when.deadline) next.deadline = when.deadline;
-    if (when.durationMin) next.durationMin = when.durationMin;
-    if (when.priority !== null) next.priority = when.priority;
-    if (when.tags.length) next.tags = [...new Set([...next.tags, ...(await tagIds(c, when.tags))])];
-    const kids = list ? descendants(all, task.id).map((k) => ({ ...k, listId: list.id, sectionId: null, updatedAt: at })) : [];
-    if (list) next = { ...next, listId: list.id, sectionId: null };
-    await save(c, ...extra, next, ...kids);
-    return `Updated "${task.title}": ${changes.join(", ")}.`;
-  }
-  if (when.schedule.kind === "none") return cmd === "snooze" ? "Snooze to when? e.g. snooze 2 tomorrow 9am" : "Which date? e.g. deadline 2 friday";
-  if (cmd === "deadline") {
-    const s = when.schedule;
-    const date = s.kind === "day" ? s.date : s.kind === "timed" ? core.toLocalDate(new Date(s.start)) : null;
-    if (!date) return "Which date? e.g. deadline 2 friday";
-    await save(c, ...extra, { ...task, deadline: date, updatedAt: at });
-    return `Deadline for "${task.title}": ${date}.`;
-  }
-  await save(c, ...extra, { ...reschedule(task, when.schedule, c.tz), updatedAt: at });
-  return `Snoozed "${task.title}".`;
-}
-
-/** Moves one task (and, only when asked, its subtasks) to the Trash (D287). Never more than one. */
-async function remove(c: Ctx, arg: string): Promise<string> {
-  const m = /^(\S+)(\s+with\s+subtasks|\s+series)?$/i.exec(arg.trim());
-  if (!m) return "Delete one task at a time: delete N (a number from your last list or the task's full id), delete N with subtasks, or delete N series.";
-  const p = await pick(c, m[1]);
-  if (typeof p === "string") return p;
-  const { tasks } = await tasksOf(c);
-  const t = tasks.find((x) => x.id === p.item.id);
-  if (!t) return "That task is gone.";
-  // A repeating task is listed as its current occurrence: like the agent API, only that one goes unless asked for the series.
-  const key = t.recurrence && !/series/i.test(m[2] ?? "") ? p.item.key ?? core.effective(shiftTask(t, c.tz))?.key : null;
-  const kids = descendants(tasks, t.id);
-  const withSubtasks = /subtasks/i.test(m[2] ?? "");
-  // Said before asking: the user shouldn't approve a delete that then doesn't happen.
-  if (!(t.recurrence && key) && kids.length && !withSubtasks) {
-    return `"${t.title}" has ${kids.length} subtask${kids.length === 1 ? "" : "s"}. To move them to the Trash too, send: delete ${m[1]} with subtasks`;
-  }
-  const scope = t.recurrence && !key ? "all" : "this";
-  const refused = await refusal(c, core.decide(c.grant, { op: "delete", scope, withSubtasks },
-    { touches: 1 + (withSubtasks ? kids.length : 0), title: t.title, series: !!t.recurrence }), { op: "delete", id: t.id, key, scope, withSubtasks });
-  if (refused) return refused;
-  if (t.recurrence && key) {
-    await save(c, { ...t, recurrence: { ...t.recurrence, exdates: [...t.recurrence.exdates, key] }, updatedAt: iso() });
-    return `Removed that occurrence of "${t.title}"; earlier ones stay. To move the whole series to the Trash, send: delete ${m[1]} series`;
-  }
-  const at = iso();
-  for (const x of [...kids].reverse().concat(t)) await write(c.db, c.link.account_id, "tasks", x.id, { deleted_at: at, updated_at: at }, c.change);
-  const also = kids.length ? ` with ${kids.length} subtask${kids.length === 1 ? "" : "s"} (${kids.map((k) => `"${k.title}"`).join(", ")})` : "";
-  return `Moved "${t.title}"${also} to the Trash. To undo: restore ${t.id}`;
-}
-
-async function trashed(c: Ctx): Promise<Task[]> {
-  return (await records(c.db, c.link.account_id, "tasks", true)).map((r) => core.parseTask(r)).filter((t): t is Task => !!t);
-}
-
-async function trashList(c: Ctx): Promise<string> {
-  const gone = (await trashed(c)).filter((t) => t.deletedAt).sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt)));
-  return listing(c, "Trash", gone.map((task) => ({ task, key: null, date: null })), "The Trash is empty.", true);
-}
-
-/** Brings a trashed task back, with its trashed parents and the subtasks deleted with it. */
-async function restore(c: Ctx, arg: string): Promise<string> {
-  const p = await pick(c, arg.trim());
-  if (typeof p === "string") return p;
-  if (p.rest) return "Restore one task at a time: restore N.";
-  const all = await trashed(c);
-  const t = all.find((x) => x.id === p.item.id);
-  if (!t) return "That task isn't in the Trash any more.";
-  if (!t.deletedAt) return `"${t.title}" isn't in the Trash.`;
-  const parents: Task[] = [];
-  for (let up = all.find((x) => x.id === t.parentId); up && parents.length < 10; up = all.find((x) => x.id === up!.parentId)) {
-    if (up.deletedAt) parents.unshift(up);
-  }
-  const kids = descendants(all, t.id).filter((k) => k.deletedAt === t.deletedAt);
-  const at = iso();
-  for (const x of [...parents, t, ...kids]) await write(c.db, c.link.account_id, "tasks", x.id, { deleted_at: null, updated_at: at }, c.change);
-  return `Restored "${t.title}"${parents.length ? ` and its parent "${parents.at(-1)!.title}"` : ""}.`;
-}
-
-type HabitRec = Rec & { name?: unknown; goal?: unknown; archived?: unknown };
-const goalOf = (h: HabitRec): { kind?: string; target?: number; cap?: number; unit?: string } => {
-  try {
-    return JSON.parse(String(h.goal ?? "{}"));
-  } catch {
-    return {}; // the app's default: once a day
-  }
-};
-
-async function habitsOf(c: Ctx) {
-  return ((await records(c.db, c.link.account_id, "habits")) as HabitRec[]).filter((h) => !Number(h.archived));
-}
-
-async function todayValue(c: Ctx, habitId: string, d: LocalDate): Promise<number> {
-  const { data } = await c.db.from("sync_rows").select("data").eq("owner_id", c.link.account_id).eq("tbl", "habit_checkins").eq("id", `${habitId}|${d}`).maybeSingle();
-  const cur = data?.data as { value?: number; deleted_at?: string | null } | undefined;
-  return cur && !cur.deleted_at ? Number(cur.value ?? 0) : 0;
-}
-
-async function habit(c: Ctx, name: string): Promise<string> {
-  if (!name) return "Which habit? e.g. habit read";
-  const habits = await habitsOf(c);
-  const hit = core.bestName(name, habits.map((h) => String(h.name ?? "")));
-  const h = habits.find((x) => x.name === hit);
-  if (!h) return `No habit called "${name}".`;
-  const d = today(c.tz, c.dayEndHour);
-  if ((goalOf(h).kind ?? "once") === "once" && (await todayValue(c, h.id, d)) >= 1) return `"${h.name}" is already checked in today.`;
-  await write(c.db, c.link.account_id, "habit_checkins", `${h.id}|${d}`, { habit_id: h.id, date: d, _delta: 1, deleted_at: null });
-  return `Checked in "${h.name}".`;
-}
-
-/** Today's value for each habit. ponytail: today only; weekly-total habits show today's part, not the week's. */
-async function habitList(c: Ctx): Promise<string> {
-  const habits = await habitsOf(c);
-  if (!habits.length) return "You have no habits yet.";
-  const d = today(c.tz, c.dayEndHour);
-  const lines = await Promise.all(habits.map(async (h) => {
-    const v = await todayValue(c, h.id, d);
-    const g = goalOf(h);
-    const unit = g.unit ? ` ${g.unit}` : "";
-    const state = g.kind === "count" || g.kind === "amount" ? `${v} of ${g.target ?? 1}${unit}`
-      : g.kind === "limit" ? `${v}${unit} (max ${g.cap ?? 0})`
-      : g.kind === "quit" ? (v ? "slipped today" : "clear today")
-      : v ? "done" : "not yet";
-    return `${h.name}: ${state}`;
-  }));
-  return ["Habits today", ...lines].join("\n");
-}
-
 /** send_task's error codes in words; the first four match MESSAGES in src/lib/sync/social.ts (this function can't import it). */
 const SEND_ERRORS: Record<string, string> = {
   too_many_sent: "You've sent a lot of tasks today. Try again tomorrow.",
@@ -532,62 +45,295 @@ export function sendError(message: string, handle: string): string {
   return code ? SEND_ERRORS[code] : "Couldn't send that task. Try again in a moment.";
 }
 
-async function sendTo(c: Ctx, arg: string): Promise<string> {
+
+const COMMANDS = ["add", "today", "week", "overdue", "inbox", "list", "search", "waiting", "view", "update", "done", "reopen",
+  "snooze", "move", "deadline", "delete", "restore", "trash", "habit", "habits", "send", "focus", "help", "start"] as const;
+type Command = (typeof COMMANDS)[number];
+type Parsed = { cmd: Command; arg: string };
+
+/** Splits "/done 2" or "done 2" into a command and its argument; anything else is `null`. */
+export function parseCommand(text: string): Parsed | null {
+  const m = /^(\S+)\s*([\s\S]*)$/.exec(text.trim().replace(/^\//, ""));
+  if (!m) return null;
+  const word = m[1].toLowerCase();
+  return (COMMANDS as readonly string[]).includes(word) ? { cmd: word as Command, arg: m[2].trim() } : null;
+}
+
+type Item = { id: string };
+/** Where a connection's last numbered listing lives, for an hour. */
+type Listings = { load(): Promise<Item[] | null>; save(items: Item[]): Promise<void> };
+type Env = { c: Ctx; listings: Listings };
+
+/** The webhook's grant: its row's scopes (checked at this boundary, D370; a row from before the scopes column follows its permission). */
+const grantOf = (hook: { scopes?: unknown; permission?: unknown; confirm_delete?: unknown }): AgentGrant =>
+  ({ id: "webhook", kind: "webhook", name: "Webhook", scopes: core.grantScopes(hook.scopes, hook.permission), confirmDelete: hook.confirm_delete !== false });
+
+/** Writes are labelled with the webhook, one call one batch (D371); approvals are filed as "webhook" (D379). */
+const VIA: Via = { source: { kind: "connection", linkId: "webhook", platform: "webhook" }, ask: "webhook" };
+/** A command's reply while it waits for the app: the user sends the same command again. */
+const sayAsk: Via["say"] = (step, summary) =>
+  step === "pending" ? `Approve this in the Momentum app first: ${summary}. Then send the same command again.` : `You declined this in Momentum: ${summary}.`;
+
+const call = async <R>(e: Env, op: Op, args: Args = {}) => (await runTool(e.c, op, args)) as R;
+const tasksOf = async (e: Env, op: Op, args: Args) => (await call<{ tasks: Task[] }>(e, op, args)).tasks;
+
+const fresh = (at: unknown) => typeof at === "string" && Date.parse(at) > Date.now() - 3_600_000;
+
+const hookListings = (db: SupabaseClient, account: string): Listings => ({
+  async load() {
+    const { data } = await db.from("webhooks").select("listing, listing_at").eq("account_id", account).maybeSingle();
+    return data && fresh(data.listing_at) ? (data.listing as Item[]) : null;
+  },
+  async save(items) {
+    await db.from("webhooks").update({ listing: items, listing_at: new Date().toISOString() }).eq("account_id", account);
+  },
+});
+
+/** Numbers the tasks for `done N` and friends, remembering them for an hour. */
+async function listing(e: Env, heading: string, all: Task[], empty: string) {
+  const shown = all.slice(0, 50);
+  await e.listings.save(shown.map((t) => ({ id: t.id })));
+  if (!shown.length) return empty;
+  return [heading, ...shown.map((t, i) => `${i + 1}. ${t.title}${t.status === "done" && !t.deletedAt ? " (done)" : ""}`)].join("\n");
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The task an argument names: a number from the last listing, or a full task id. */
+async function pick(e: Env, arg: string): Promise<{ id: string; rest: string; index: number | null; items: Item[] | null } | string> {
+  const m = /^(\S+)\s*([\s\S]*)$/.exec(arg);
+  if (m && UUID.test(m[1])) return { id: m[1].toLowerCase(), rest: m[2].trim(), index: null, items: null };
+  if (!m || !/^\d+$/.test(m[1])) return "Which one? Use the number from your last list (e.g. done 2) or the task's full id.";
+  const items = await e.listings.load();
+  const index = Number(m[1]) - 1;
+  const item = items?.[index];
+  if (!item) return "That number isn't in your last list (lists last an hour). Ask for today, week or inbox again.";
+  return { id: item.id, rest: m[2].trim(), index, items };
+}
+
+async function add(e: Env, text: string): Promise<string> {
+  if (!text) return "What should I add? e.g. add buy milk tomorrow";
+  const r = await call<{ task: Task; note?: string }>(e, "add", { text });
+  return `Added "${r.task.title}"${r.task.list === "Inbox" ? "" : ` to ${r.task.list}`}.${r.note ? ` ${r.note}` : ""}`;
+}
+
+async function show(e: Env, cmd: "today" | "week" | "overdue" | "inbox" | "waiting"): Promise<string> {
+  const view = (v: string, limit = 50) => tasksOf(e, "list", { view: v, limit });
+  switch (cmd) {
+    case "today": return listing(e, "Today", await view("today"), "Nothing due today.");
+    case "week": {
+      const end = core.addDaysLocal(core.todayLocal(toWall(new Date(), e.c.tz), e.c.settings.dayEndHour), 6);
+      const all = [...(await view("today", 200)), ...(await view("upcoming", 200))];
+      return listing(e, "Next 7 days", all.filter((t) => t.planned !== null && t.planned <= end), "Nothing in the next 7 days.");
+    }
+    case "overdue": return listing(e, "Overdue", await view("overdue"), "Nothing overdue.");
+    case "inbox": return listing(e, "Inbox", await view("inbox"), "Your Inbox is empty.");
+    case "waiting": return listing(e, "Waiting for", await view("waiting"), "Nothing waiting.");
+  }
+}
+
+const listNames = async (e: Env) => (await call<{ lists: { name: string }[] }>(e, "lists")).lists.map((l) => l.name);
+
+async function inList(e: Env, name: string): Promise<string> {
+  if (!name) return "Which list? e.g. list Work";
+  const hit = core.bestName(name, await listNames(e));
+  if (!hit) return `No list called "${name}".`;
+  return listing(e, hit, await tasksOf(e, "list", { view: hit }), `${hit} has no open tasks.`);
+}
+
+/** Open matches first, then done ones (so a task done by mistake can be found and reopened). */
+async function search(e: Env, q: string): Promise<string> {
+  if (!q) return "Search for what? e.g. search invoice";
+  const hits = (await tasksOf(e, "search", { text: q, limit: 200 })).sort((a, b) => Number(a.status === "done") - Number(b.status === "done")).slice(0, 20);
+  return listing(e, `Matching "${q}"`, hits, `Nothing matches "${q}".`);
+}
+
+const minutes = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}` : `${m}m`);
+
+async function view(e: Env, arg: string): Promise<string> {
+  const p = await pick(e, arg);
+  if (typeof p === "string") return p;
+  const { task: t, subtasks } = await call<{ task: Task; subtasks: Task[] }>(e, "get", { id: p.id });
+  return [
+    t.title,
+    `List: ${t.list}`,
+    t.status === "done" ? "Done" : "",
+    t.planned && t.planned !== "someday" ? `Date: ${t.planned}${t.start ? ` ${t.start}` : ""}` : "",
+    t.repeats ? "Repeats" : "",
+    t.deadline ? `Deadline: ${t.deadline}` : "",
+    t.durationMin ? `Duration: ${minutes(t.durationMin)}` : "",
+    t.priority !== "none" ? `Priority: ${t.priority}` : "",
+    t.tags.length ? `Tags: ${t.tags.map((n) => `#${n}`).join(" ")}` : "",
+    subtasks.length ? `Subtasks: ${subtasks.filter((k) => k.status === "done").length} of ${subtasks.length} done` : "",
+    t.notes ? `Notes: ${t.notes.slice(0, 300)}${t.notes.length > 300 ? "…" : ""}` : "",
+    `id: ${t.id}`,
+  ].filter(Boolean).join("\n");
+}
+
+/** A parsed date or time as the update tool's fields. */
+const planFields = (s: core.Schedule): Args =>
+  s.kind === "day" ? { date: s.date } : s.kind === "someday" ? { date: "someday" }
+    : s.kind === "timed" ? { date: core.toLocalDate(new Date(s.start)), time: core.hhmm(new Date(s.start)), durationMin: core.durationMinutes(s) } : {};
+
+async function change(e: Env, cmd: "done" | "reopen" | "snooze" | "move" | "deadline" | "update", arg: string): Promise<string> {
+  const p = await pick(e, arg);
+  if (typeof p === "string") return p;
+  const { id } = p;
+  if (cmd === "done") {
+    const { task } = await call<{ task: Task }>(e, "complete", { id });
+    // The listing's number now means the completed occurrence, so `reopen N` undoes it.
+    if (task.id !== id && p.items && p.index !== null) {
+      p.items[p.index] = { id: task.id };
+      await e.listings.save(p.items);
+    }
+    return `Done: "${task.title}".`;
+  }
+  if (cmd === "reopen") return `Reopened "${(await call<{ task: Task }>(e, "reopen", { id })).task.title}".`;
+  const lists = await listNames(e);
+  const upd = async (a: Args) => (await call<{ task: Task }>(e, "update", { id, ...a })).task;
+  if (cmd === "move") {
+    const name = p.rest ? core.bestName(p.rest, lists) : null;
+    if (!p.rest || !name) return p.rest ? `No list called "${p.rest}".` : "Move it where? e.g. move 2 Work";
+    return `Moved "${(await upd({ list: name })).title}" to ${name}.`;
+  }
+  const w = core.parseQuickAdd(p.rest, toWall(new Date(), e.c.tz), true, lists);
+  if (cmd === "update") {
+    const a: Args = {};
+    const changes: string[] = [];
+    if (w.schedule.kind !== "none") (Object.assign(a, planFields(w.schedule)), changes.push("date"));
+    if (w.deadline) (a.deadline = w.deadline, changes.push("deadline"));
+    if (w.durationMin) (a.durationMin = w.durationMin, changes.push("duration"));
+    if (w.priority !== null) (a.priority = w.priority, changes.push("priority"));
+    if (w.listName) {
+      const name = core.bestName(w.listName, lists);
+      if (!name) return `No list called "${w.listName}".`;
+      (a.list = name, changes.push("list"));
+    }
+    if (w.tags.length) {
+      const have = (await call<{ task: Task }>(e, "get", { id })).task.tags;
+      (a.tags = [...new Set([...have, ...w.tags])], changes.push("tags"));
+    }
+    if (!changes.length) return "Nothing to change in that. Use the app's tokens, e.g. update 2 fri 5pm 30m by dec 24 !high #work ~Home";
+    return `Updated "${(await upd(a)).title}": ${changes.join(", ")}.`;
+  }
+  if (w.schedule.kind === "none") return cmd === "snooze" ? "Snooze to when? e.g. snooze 2 tomorrow 9am" : "Which date? e.g. deadline 2 friday";
+  if (cmd === "deadline") {
+    const s = w.schedule;
+    const date = s.kind === "day" ? s.date : s.kind === "timed" ? core.toLocalDate(new Date(s.start)) : null;
+    if (!date) return "Which date? e.g. deadline 2 friday";
+    return `Deadline for "${(await upd({ deadline: date })).title}": ${date}.`;
+  }
+  return `Snoozed "${(await upd(planFields(w.schedule))).title}".`;
+}
+
+/** Moves one task (and, only when asked, its subtasks) to the Trash (D287). Never more than one. */
+async function remove(e: Env, arg: string): Promise<string> {
+  const m = /^(\S+)(\s+with\s+subtasks|\s+series)?$/i.exec(arg.trim());
+  if (!m) return "Delete one task at a time: delete N (a number from your last list or the task's full id), delete N with subtasks, or delete N series.";
+  const p = await pick(e, m[1]);
+  if (typeof p === "string") return p;
+  const { task: t } = await call<{ task: Task }>(e, "get", { id: p.id });
+  const withSubtasks = /subtasks/i.test(m[2] ?? "");
+  // A repeating task is listed as its current occurrence: only that one goes unless asked for the series.
+  const one = !!t.repeats && !/series/i.test(m[2] ?? "");
+  // Said before asking: the user shouldn't approve a delete that then doesn't happen.
+  if (!one && t.subtasks && !withSubtasks) return `"${t.title}" has ${t.subtasks} subtask${t.subtasks === 1 ? "" : "s"}. To move them to the Trash too, send: delete ${m[1]} with subtasks`;
+  const r = await call<{ deleted: Task; subtasks: Task[] }>(e, "delete", { id: t.id, withSubtasks, scope: t.repeats && !one ? "all" : "this" });
+  if (one) return `Removed that occurrence of "${t.title}"; earlier ones stay. To move the whole series to the Trash, send: delete ${m[1]} series`;
+  const kids = r.subtasks;
+  const also = kids.length ? ` with ${kids.length} subtask${kids.length === 1 ? "" : "s"} (${kids.map((k) => `"${k.title}"`).join(", ")})` : "";
+  return `Moved "${t.title}"${also} to the Trash. To undo: restore ${t.id}`;
+}
+
+const trashed = (e: Env) => tasksOf(e, "trash", { limit: 200 });
+
+/** Brings a trashed task back, with its trashed parents and the subtasks deleted with it. */
+async function restore(e: Env, arg: string): Promise<string> {
+  const p = await pick(e, arg.trim());
+  if (typeof p === "string") return p;
+  if (p.rest) return "Restore one task at a time: restore N.";
+  const all = await trashed(e);
+  const t = all.find((x) => x.id === p.id);
+  if (!t) return "That task isn't in the Trash any more.";
+  const parents: Task[] = [];
+  for (let up = all.find((x) => x.id === t.parentId); up && parents.length < 10; up = all.find((x) => x.id === up!.parentId)) parents.push(up);
+  for (const x of [t, ...parents]) await call(e, "restore", { id: x.id });
+  return `Restored "${t.title}"${parents.length ? ` and its parent "${parents[0].title}"` : ""}.`;
+}
+
+async function habit(e: Env, name: string): Promise<string> {
+  if (!name) return "Which habit? e.g. habit read";
+  const { habits } = await call<{ habits: Habit[] }>(e, "habits");
+  const hit = core.bestName(name, habits.map((h) => h.name));
+  const h = habits.find((x) => x.name === hit);
+  if (!h) return `No habit called "${name}".`;
+  if (h.kind === "once" && h.done) return `"${h.name}" is already checked in today.`;
+  await call(e, "checkin", { habit: h.id });
+  return `Checked in "${h.name}".`;
+}
+
+async function habitList(e: Env): Promise<string> {
+  const { habits } = await call<{ habits: Habit[] }>(e, "habits");
+  if (!habits.length) return "You have no habits yet.";
+  const lines = habits.map((h) => {
+    const state = h.kind === "count" || h.kind === "amount" ? `${h.value} of ${h.target}`
+      : h.kind === "limit" ? `${h.value} (max ${h.target})`
+      : h.kind === "quit" ? (h.value ? "slipped today" : "clear today")
+      : h.done ? "done" : "not yet";
+    return `${h.name}: ${state}`;
+  });
+  return ["Habits today", ...lines].join("\n");
+}
+
+async function focus(e: Env): Promise<string> {
+  const f = await call<{ status: string; endsAt?: string }>(e, "focus");
+  return f.status === "running" && f.endsAt ? `Focusing until ${core.hhmm(toWall(new Date(f.endsAt), e.c.tz))}.` : "You're not focusing right now.";
+}
+
+async function sendTo(e: Env, arg: string): Promise<string> {
   const m = /^@?([a-z0-9_]{3,20})\s+([\s\S]+)$/i.exec(arg);
   if (!m) return "Send to whom? e.g. send @sam review the draft friday";
-  const { data: friend } = await c.db.from("profiles").select("id, handle").eq("handle", m[1].toLowerCase()).maybeSingle();
-  const p = core.parseQuickAdd(m[2], toWall(new Date(), c.tz));
+  const { db, account, tz } = e.c;
+  const { data: friend } = await db.from("profiles").select("id, handle").eq("handle", m[1].toLowerCase()).maybeSingle();
+  const p = core.parseQuickAdd(m[2], toWall(new Date(), tz));
   if (!friend) return `@${m[1]} isn't your friend on Momentum.`;
-  const { error } = await c.db.rpc("send_task", {
-    p_sender: c.link.account_id, p_recipient: friend.id,
+  const { error } = await db.rpc("send_task", {
+    p_sender: account, p_recipient: friend.id,
     p_payload: { title: p.title, priority: p.priority ?? 0, due_date: p.schedule.kind === "day" ? p.schedule.date : null },
   });
   if (error) return sendError(error.message, m[1]);
   return `Sent "${p.title}" to @${friend.handle}. You'll see when they accept it.`;
 }
 
-async function focus(c: Ctx): Promise<string> {
-  const { data } = await c.db.from("focus_status").select("ends_at").eq("account_id", c.link.account_id).maybeSingle();
-  const ends = data?.ends_at ? new Date(data.ends_at as string) : null;
-  if (!ends || ends.getTime() <= Date.now()) return "You're not focusing right now.";
-  return `Focusing until ${clock(toWall(ends, c.tz))}.`;
-}
-
-async function context(db: SupabaseClient, link: Link): Promise<Ctx> {
-  const { data } = await db.from("profiles").select("time_zone").eq("id", link.account_id).maybeSingle();
-  const [s] = await records(db, link.account_id, "settings");
-  const listings = hookListings(db, link.account_id);
-  // One command is one batch in the change log, labelled with the connection (D371).
-  const source: core.ChangeSource = { kind: "connection", linkId: "webhook", platform: "webhook" };
-  const change = { source, batch: crypto.randomUUID().replace(/-/g, "") };
-  return { db, link, tz: validZone(data?.time_zone), dayEndHour: typeof s?.dayEndHour === "number" ? s.dayEndHour : 0, grant: grantOf(link), listings, change };
-}
-
 /** Runs one webhook command within the connection's scopes, read on every command (D370). */
-async function run(c: Ctx, { cmd, arg }: Parsed): Promise<string> {
-  const missing = core.missingScope(c.grant.scopes, core.CHAT_COMMAND_SCOPE[cmd]);
-  if (missing) return core.denyMessage(missing);
-  switch (cmd) {
-    case "add": return add(c, arg);
-    case "today": case "week": case "overdue": case "inbox": case "waiting": return show(c, cmd);
-    case "list": return inList(c, arg);
-    case "search": return search(c, arg);
-    case "view": return view(c, arg);
-    case "done": case "reopen": case "snooze": case "move": case "deadline": case "update": return change(c, cmd, arg);
-    case "delete": return remove(c, arg);
-    case "restore": return restore(c, arg);
-    case "trash": return trashList(c);
-    case "habit": return habit(c, arg);
-    case "habits": return habitList(c);
-    case "send": return sendTo(c, arg);
-    case "focus": return focus(c);
-    case "help": case "start": return c.grant.scopes.includes("read") ? HELP : `${ADD_ONLY_REPLY}\n\n${HELP.split("\n")[0]}`;
+async function run(e: Env, { cmd, arg }: Parsed): Promise<string> {
+  try {
+    switch (cmd) {
+      case "add": return await add(e, arg);
+      case "today": case "week": case "overdue": case "inbox": case "waiting": return await show(e, cmd);
+      case "list": return await inList(e, arg);
+      case "search": return await search(e, arg);
+      case "view": return await view(e, arg);
+      case "done": case "reopen": case "snooze": case "move": case "deadline": case "update": return await change(e, cmd, arg);
+      case "delete": return await remove(e, arg);
+      case "restore": return await restore(e, arg);
+      case "trash": return await listing(e, "Trash", await trashed(e), "The Trash is empty.");
+      case "habit": return await habit(e, arg);
+      case "habits": return await habitList(e);
+      case "send": return await sendTo(e, arg);
+      case "focus": return await focus(e);
+      case "help": case "start": return e.c.grant.scopes.includes("read") ? HELP : `${ADD_ONLY_REPLY}\n\n${HELP.split("\n")[0]}`;
+    }
+  } catch (err) {
+    if (!(err instanceof AgentError)) throw err;
+    return err.message.startsWith("No task with id") ? "That task is gone." : err.message;
   }
 }
 
 /**
- * The personal webhook, 500 calls a day per account. `{"text": "…"}` adds a task;
- * `{"command": "…"}` runs any command the webhook's permission allows (add-only by default).
+ * The personal webhook, 500 calls a day per account. `{"tool": "add_task", "args": {…}}` runs an agent tool and returns its result
+ * (`{"tool": "tools"}` lists the ones the webhook may use); `{"text": "…"}` adds a task; `{"command": "…"}` runs any command the
+ * webhook's access allows (add-only by default).
  */
 export const TOO_BIG = Symbol("too big");
 export async function runWebhook(db: SupabaseClient, secret: string, readJson: () => Promise<unknown>, ip = "unknown"): Promise<{ status: number; body: Record<string, unknown> }> {
@@ -601,13 +347,27 @@ export async function runWebhook(db: SupabaseClient, secret: string, readJson: (
   if (!ok) return { status: 429, body: { error: "500 a day" } };
   const body = await readJson();
   if (body === TOO_BIG) return { status: 413, body: { error: "too large" } };
-  const b = (typeof body === "object" && body !== null ? body : {}) as { text?: unknown; command?: unknown };
+  const b = (typeof body === "object" && body !== null ? body : {}) as { text?: unknown; command?: unknown; tool?: unknown; args?: unknown };
+  const grant = grantOf(hook);
+  const account = hook.account_id as string;
+  if (b.tool !== undefined) {
+    if (b.tool === "tools") return { status: 200, body: { ok: true, result: core.toolsFor(grant.scopes) } };
+    const op = typeof b.tool === "string" && Object.hasOwn(core.TOOL_OP, b.tool) ? core.TOOL_OP[b.tool] : null;
+    if (!op) return { status: 400, body: { error: `unknown tool; send {"tool": "tools"} to list them` } };
+    const d = core.decide(grant, { op });
+    if (d.kind === "deny") return { status: 403, body: { error: core.denyMessage(d.missing) } };
+    try {
+      return { status: 200, body: { ok: true, result: await runTool(await context(db, account, grant, VIA), op, b.args) } };
+    } catch (e) {
+      if (e instanceof AgentError) return { status: 400, body: { error: e.message } };
+      throw e;
+    }
+  }
   const input = b.command !== undefined ? b.command : b.text;
-  if (typeof input !== "string" || !input.trim() || input.length > 2000) return { status: 400, body: { error: 'send {"text": "…"} or {"command": "…"}' } };
+  if (typeof input !== "string" || !input.trim() || input.length > 2000) return { status: 400, body: { error: 'send {"text": "…"}, {"command": "…"} or {"tool": "…", "args": {…}}' } };
   const parsed: Parsed = b.command !== undefined ? parseCommand(input) ?? { cmd: "help", arg: "" } : { cmd: "add", arg: input.trim() };
-  const link: Link = { account_id: hook.account_id as string, permission: hook.permission === "full" ? "full" : "add", scopes: hook.scopes, confirm_delete: hook.confirm_delete };
-  const missing = core.missingScope(grantOf(link).scopes, core.CHAT_COMMAND_SCOPE[parsed.cmd]);
+  const missing = core.missingScope(grant.scopes, core.CHAT_COMMAND_SCOPE[parsed.cmd]);
   if (missing) return { status: 403, body: { error: core.denyMessage(missing) } };
-  const c = await context(db, link);
-  return { status: 200, body: { ok: true, reply: await run(c, parsed) } };
+  const c = await context(db, account, grant, { ...VIA, say: sayAsk });
+  return { status: 200, body: { ok: true, reply: await run({ c, listings: hookListings(db, account) }, parsed) } };
 }

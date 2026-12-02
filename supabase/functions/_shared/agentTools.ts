@@ -1,25 +1,62 @@
 /*
- * The agent tools on the account's server records (ADR 0009). Same requests (the shared parser), same scope
+ * The agent tools on the account's server records (ADR 0009), run by the hosted MCP server and the personal webhook (D372, D394).
+ * Same requests (the shared parser), same scope
  * decisions and the same result shapes as the desktop's lib/agentApi.ts; every task write goes through
  * `server_write` with this grant as its source, so it merges per field, is logged (D371) and syncs to every device.
  * The store actions the desktop runs (editOccurrence, setStatus, deleteOccurrence) are mirrored here on plain records.
+ * The caller supplies the grant and who the change log and approvals name (`Via`).
  * ponytail: every call reads the account's tasks, lists and tags; page or cache them if big accounts get slow.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import * as core from "./core.bundle.js";
-import type { AgentGrant, AgentRequest, AgentTask, CalendarEvent, Habit, LocalDate, Schedule, Tag, Task, TaskList, TaskPatch, TaskVM } from "./core.bundle.js";
-import { fromWall, toWall, validZone } from "../inbound/bot.ts";
+import * as core from "../mcp/core.bundle.js";
+import type { AgentGrant, AgentRequest, AgentTask, CalendarEvent, Habit, LocalDate, Schedule, Tag, Task, TaskList, TaskPatch, TaskVM } from "../mcp/core.bundle.js";
 
-const { AgentError } = core;
+export const { AgentError } = core;
+export type { AgentGrant, AgentRequest, AgentTask };
+
+// ---------- time zones ----------
+// The domain code reads wall-clock time from the runtime's zone. A "wall" Date carries the account's wall clock in
+// the runtime's zone, so the shared rules see the user's day.
+
+function wallFields(at: Date, tz: string) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
+  }).formatToParts(at);
+  const n = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+  return [n("year"), n("month") - 1, n("day"), n("hour"), n("minute"), n("second")] as const;
+}
+export const toWall = (at: Date, tz: string): Date => new Date(...wallFields(at, tz));
+export function fromWall(w: Date, tz: string): Date {
+  const guess = Date.UTC(w.getFullYear(), w.getMonth(), w.getDate(), w.getHours(), w.getMinutes(), w.getSeconds());
+  const offset = (t: number) => Date.UTC(...wallFields(new Date(t), tz)) - t;
+  let t = guess - offset(guess);
+  t = guess - offset(t);
+  return new Date(t);
+}
+export const validZone = (tz: unknown): string => {
+  if (typeof tz !== "string") return "UTC";
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return tz;
+  } catch {
+    return "UTC";
+  }
+};
+
 type Rec = Record<string, unknown> & { id: string };
 type Settings = ReturnType<typeof core.parseSettings>;
 
-export type Ctx = { db: SupabaseClient; account: string; grant: AgentGrant; tz: string; settings: Settings };
+/** Who a call's writes and approvals are filed under, and how a waiting or declined request is worded to the caller. */
+export type Via = { source: core.ChangeSource; ask: "remote" | "webhook"; say?: (step: "pending" | "declined", summary: string, id: string) => string };
+export type Ctx = { db: SupabaseClient; account: string; grant: AgentGrant; via: Via; tz: string; settings: Settings };
+
+/** The hosted server's: writes name the grant as an agent, approvals are "remote". */
+const remote = (g: AgentGrant): Via => ({ source: { kind: "agent", grantId: g.id, name: g.name, via: "remote" }, ask: "remote" });
 
 /** The grant's account context: its time zone and synced settings. */
-export async function context(db: SupabaseClient, account: string, grant: AgentGrant): Promise<Ctx> {
+export async function context(db: SupabaseClient, account: string, grant: AgentGrant, via: Via = remote(grant)): Promise<Ctx> {
   const { data } = await db.from("profiles").select("time_zone").eq("id", account).maybeSingle();
-  const c: Ctx = { db, account, grant, tz: validZone(data?.time_zone), settings: core.parseSettings({}) };
+  const c: Ctx = { db, account, grant, via, tz: validZone(data?.time_zone), settings: core.parseSettings({}) };
   const [s] = await rows(c, "settings");
   if (s) c.settings = core.parseSettings(s.rec);
   return c;
@@ -37,8 +74,6 @@ async function rows(c: Ctx, tbl: string): Promise<{ rec: Rec; role: string }[]> 
   }
 }
 const live = (r: { rec: Rec }) => !r.rec.deleted_at;
-
-// ---------- the account's zone (as bot.ts: a "wall" Date is the account's clock in the runtime's zone) ----------
 
 const mapTimed = (s: Schedule, f: (iso: string) => string): Schedule => (s.kind === "timed" ? { kind: "timed", start: f(s.start), end: f(s.end) } : s);
 const toWallIso = (tz: string) => (i: string) => toWall(new Date(i), tz).toISOString();
@@ -136,8 +171,7 @@ async function save(c: Ctx, s: Snap, b: Batch, next: Task) {
   const fields = old ? Object.fromEntries(Object.entries(row).filter(([k, v]) => JSON.stringify(old[k] ?? null) !== JSON.stringify(v ?? null))) : row;
   s.tasks[next.id] = next;
   if (!Object.keys(fields).length) return;
-  const source: core.ChangeSource = { kind: "agent", grantId: c.grant.id, name: c.grant.name, via: "remote" };
-  const { error } = await c.db.rpc("server_write", { p_account: c.account, p_tbl: "tasks", p_id: next.id, p_fields: fields, p_source: source, p_batch: b.id, p_reason: b.reason });
+  const { error } = await c.db.rpc("server_write", { p_account: c.account, p_tbl: "tasks", p_id: next.id, p_fields: fields, p_source: c.via.source, p_batch: b.id, p_reason: b.reason });
   if (error) throw error;
 }
 
@@ -162,6 +196,7 @@ async function ensureTags(c: Ctx, s: Snap, names: string[]): Promise<string[]> {
 // ---------- reads ----------
 
 function list(c: Ctx, s: Snap, r: Extract<AgentRequest, { op: "list" }>) {
+  core.setDayEndHour(c.settings.dayEndHour); // timed blocks follow End-of-day too; set synchronously before filtering
   const { d, shape } = view(s);
   const pool = r.includeArchived ? d.vms : d.active;
   const key = r.view.toLowerCase();
@@ -513,11 +548,12 @@ const NEEDS_TASKS: ReadonlySet<string> = new Set(["list", "search", "get", "add"
  * agent it waits (with the approval's id) or was declined. `agent_ask` files it and pings the devices.
  */
 async function askFirst(c: Ctx, r: AgentRequest, summary: string) {
-  const { data, error } = await c.db.rpc("agent_ask", { p_account: c.account, p_source: "remote", p_grant: c.grant.id, p_name: c.grant.name, p_key: core.requestKey(c.grant.id, r), p_summary: summary });
+  const { data, error } = await c.db.rpc("agent_ask", { p_account: c.account, p_source: c.via.ask, p_grant: c.grant.id, p_name: c.grant.name, p_key: core.requestKey(c.grant.id, r), p_summary: summary });
+  if (error?.message.includes("too_many_pending")) throw new AgentError("Too many requests are waiting for approval in Momentum. Answer or wait for them to expire, then try again.");
   if (error) throw new Error(`agent_ask: ${error.message}`);
   const row = (Array.isArray(data) ? data[0] : null) as { id?: string; status?: string } | null;
   if (row?.status === "approved") return;
-  throw new AgentError(core.askMessage(row?.status === "declined" ? "declined" : "pending", summary, row?.id ?? ""));
+  throw new AgentError((c.via.say ?? core.askMessage)(row?.status === "declined" ? "declined" : "pending", summary, row?.id ?? ""));
 }
 
 /** Runs one tool call for a grant. Throws AgentError for anything the agent got wrong or may not do. */
@@ -530,7 +566,7 @@ export async function runTool(c: Ctx, op: Exclude<AgentRequest["op"], "tools">, 
   const g = core.gate(s ? core.decide(c.grant, r, impactOf(s, r)) : scoped);
   if (!g.run && !g.pending) throw new AgentError(g.message);
   if (!g.run && g.pending) await askFirst(c, r, g.pending);
-  if (g.run && g.wouldAsk) console.info(`[mcp] grant ${c.grant.id} would ask before: ${g.wouldAsk}`);
+  if (g.run && g.wouldAsk) console.info(`[agent] grant ${c.grant.id} would ask before: ${g.wouldAsk}`);
   const b: Batch = { id: uid().replace(/-/g, ""), reason: core.reasonOf(op, args) };
   const result = await dispatch(c, s, b, r);
   return s ? labelled(c, s, result) : result;

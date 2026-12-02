@@ -20,7 +20,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import * as core from "./core.bundle.js";
 import type { AgentGrant, AgentScope } from "./core.bundle.js";
 import { approvalPage } from "./approve.ts";
-import { context, runTool } from "./tools.ts";
+import { context, runTool } from "../_shared/agentTools.ts";
 
 export type Env = Partial<Record<"SUPABASE_URL" | "SUPABASE_SERVICE_ROLE_KEY" | "SUPABASE_ANON_KEY" | "MCP_PUBLIC_URL", string>>;
 export type Opts = { now?: () => number };

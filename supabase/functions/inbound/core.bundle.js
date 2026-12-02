@@ -5,7 +5,7 @@ var Meridiem;
 	Meridiem[Meridiem["AM"] = 0] = "AM";
 	Meridiem[Meridiem["PM"] = 1] = "PM";
 })(Meridiem || (Meridiem = {}));
-var Weekday$1;
+var Weekday;
 (function(Weekday) {
 	Weekday[Weekday["SUNDAY"] = 0] = "SUNDAY";
 	Weekday[Weekday["MONDAY"] = 1] = "MONDAY";
@@ -14,7 +14,7 @@ var Weekday$1;
 	Weekday[Weekday["THURSDAY"] = 4] = "THURSDAY";
 	Weekday[Weekday["FRIDAY"] = 5] = "FRIDAY";
 	Weekday[Weekday["SATURDAY"] = 6] = "SATURDAY";
-})(Weekday$1 || (Weekday$1 = {}));
+})(Weekday || (Weekday = {}));
 var Month;
 (function(Month) {
 	Month[Month["JANUARY"] = 1] = "JANUARY";
@@ -93,8 +93,8 @@ const TIMEZONE_ABBR_MAP = {
 	CET: {
 		timezoneOffsetDuringDst: 120,
 		timezoneOffsetNonDst: 60,
-		dstStart: (year) => getLastWeekdayOfMonth(year, Month.MARCH, Weekday$1.SUNDAY, 2),
-		dstEnd: (year) => getLastWeekdayOfMonth(year, Month.OCTOBER, Weekday$1.SUNDAY, 3)
+		dstStart: (year) => getLastWeekdayOfMonth(year, Month.MARCH, Weekday.SUNDAY, 2),
+		dstEnd: (year) => getLastWeekdayOfMonth(year, Month.OCTOBER, Weekday.SUNDAY, 3)
 	},
 	CHADT: 825,
 	CHAST: 765,
@@ -106,8 +106,8 @@ const TIMEZONE_ABBR_MAP = {
 	CT: {
 		timezoneOffsetDuringDst: -300,
 		timezoneOffsetNonDst: -360,
-		dstStart: (year) => getNthWeekdayOfMonth(year, Month.MARCH, Weekday$1.SUNDAY, 2, 2),
-		dstEnd: (year) => getNthWeekdayOfMonth(year, Month.NOVEMBER, Weekday$1.SUNDAY, 1, 2)
+		dstStart: (year) => getNthWeekdayOfMonth(year, Month.MARCH, Weekday.SUNDAY, 2, 2),
+		dstEnd: (year) => getNthWeekdayOfMonth(year, Month.NOVEMBER, Weekday.SUNDAY, 1, 2)
 	},
 	CVT: -60,
 	CXT: 420,
@@ -126,8 +126,8 @@ const TIMEZONE_ABBR_MAP = {
 	ET: {
 		timezoneOffsetDuringDst: -240,
 		timezoneOffsetNonDst: -300,
-		dstStart: (year) => getNthWeekdayOfMonth(year, Month.MARCH, Weekday$1.SUNDAY, 2, 2),
-		dstEnd: (year) => getNthWeekdayOfMonth(year, Month.NOVEMBER, Weekday$1.SUNDAY, 1, 2)
+		dstStart: (year) => getNthWeekdayOfMonth(year, Month.MARCH, Weekday.SUNDAY, 2, 2),
+		dstEnd: (year) => getNthWeekdayOfMonth(year, Month.NOVEMBER, Weekday.SUNDAY, 1, 2)
 	},
 	FJST: 780,
 	FJT: 720,
@@ -193,8 +193,8 @@ const TIMEZONE_ABBR_MAP = {
 	MT: {
 		timezoneOffsetDuringDst: -360,
 		timezoneOffsetNonDst: -420,
-		dstStart: (year) => getNthWeekdayOfMonth(year, Month.MARCH, Weekday$1.SUNDAY, 2, 2),
-		dstEnd: (year) => getNthWeekdayOfMonth(year, Month.NOVEMBER, Weekday$1.SUNDAY, 1, 2)
+		dstStart: (year) => getNthWeekdayOfMonth(year, Month.MARCH, Weekday.SUNDAY, 2, 2),
+		dstEnd: (year) => getNthWeekdayOfMonth(year, Month.NOVEMBER, Weekday.SUNDAY, 1, 2)
 	},
 	MUT: 240,
 	MVT: 300,
@@ -226,8 +226,8 @@ const TIMEZONE_ABBR_MAP = {
 	PT: {
 		timezoneOffsetDuringDst: -420,
 		timezoneOffsetNonDst: -480,
-		dstStart: (year) => getNthWeekdayOfMonth(year, Month.MARCH, Weekday$1.SUNDAY, 2, 2),
-		dstEnd: (year) => getNthWeekdayOfMonth(year, Month.NOVEMBER, Weekday$1.SUNDAY, 1, 2)
+		dstStart: (year) => getNthWeekdayOfMonth(year, Month.MARCH, Weekday.SUNDAY, 2, 2),
+		dstEnd: (year) => getNthWeekdayOfMonth(year, Month.NOVEMBER, Weekday.SUNDAY, 1, 2)
 	},
 	PWT: 540,
 	PYST: -180,
@@ -930,7 +930,7 @@ const SINGLE_TIME_UNIT_NO_ABBR_PATTERN = `(${NUMBER_PATTERN})\\s{0,3}(${matchAny
 const TIME_UNIT_CONNECTOR_PATTERN = `\\s{0,5},?(?:\\s*and)?\\s{0,5}`;
 const TIME_UNITS_PATTERN = repeatedTimeunitPattern(`(?:(?:about|around)\\s{0,3})?`, SINGLE_TIME_UNIT_PATTERN, TIME_UNIT_CONNECTOR_PATTERN);
 const TIME_UNITS_NO_ABBR_PATTERN = repeatedTimeunitPattern(`(?:(?:about|around)\\s{0,3})?`, SINGLE_TIME_UNIT_NO_ABBR_PATTERN, TIME_UNIT_CONNECTOR_PATTERN);
-function parseDuration$1(timeunitText) {
+function parseDuration(timeunitText) {
 	const fragments = {};
 	let remainingText = timeunitText;
 	let match = SINGLE_TIME_UNIT_REGEX.exec(remainingText);
@@ -990,7 +990,7 @@ var ENTimeUnitWithinFormatParser = class extends AbstractParserWithWordBoundaryC
 	}
 	innerExtract(context, match) {
 		if (match[0].match(/^for\s*the\s*\w+/i)) return null;
-		const timeUnits = parseDuration$1(match[1]);
+		const timeUnits = parseDuration(match[1]);
 		if (!timeUnits) return null;
 		return ParsingComponents.createRelativeFromReference(context.reference, timeUnits);
 	}
@@ -1433,7 +1433,7 @@ var ENTimeUnitAgoFormatParser = class extends AbstractParserWithWordBoundaryChec
 		return this.strictMode ? STRICT_PATTERN$1 : PATTERN$9;
 	}
 	innerExtract(context, match) {
-		const duration = parseDuration$1(match[1]);
+		const duration = parseDuration(match[1]);
 		if (!duration) return null;
 		return ParsingComponents.createRelativeFromReference(context.reference, reverseDuration(duration));
 	}
@@ -1452,7 +1452,7 @@ var ENTimeUnitLaterFormatParser = class extends AbstractParserWithWordBoundaryCh
 		return this.strictMode ? STRICT_PATTERN : PATTERN$8;
 	}
 	innerExtract(context, match) {
-		const timeUnits = parseDuration$1(match[GROUP_NUM_TIMEUNITS]);
+		const timeUnits = parseDuration(match[GROUP_NUM_TIMEUNITS]);
 		if (!timeUnits) return null;
 		return ParsingComponents.createRelativeFromReference(context.reference, timeUnits);
 	}
@@ -1718,13 +1718,13 @@ function getDaysToWeekday(refDate, weekday, modifier) {
 		case "this": return getDaysForwardToWeekday(refDate, weekday);
 		case "last": return getBackwardDaysToWeekday(refDate, weekday);
 		case "next":
-			if (refWeekday == Weekday$1.SUNDAY) return weekday == Weekday$1.SUNDAY ? 7 : weekday;
-			if (refWeekday == Weekday$1.SATURDAY) {
-				if (weekday == Weekday$1.SATURDAY) return 7;
-				if (weekday == Weekday$1.SUNDAY) return 8;
+			if (refWeekday == Weekday.SUNDAY) return weekday == Weekday.SUNDAY ? 7 : weekday;
+			if (refWeekday == Weekday.SATURDAY) {
+				if (weekday == Weekday.SATURDAY) return 7;
+				if (weekday == Weekday.SUNDAY) return 8;
 				return 1 + weekday;
 			}
-			if (weekday < refWeekday && weekday != Weekday$1.SUNDAY) return getDaysForwardToWeekday(refDate, weekday);
+			if (weekday < refWeekday && weekday != Weekday.SUNDAY) return getDaysForwardToWeekday(refDate, weekday);
 			else return getDaysForwardToWeekday(refDate, weekday) + 7;
 	}
 	return getDaysToWeekdayClosest(refDate, weekday);
@@ -2094,10 +2094,10 @@ var ENWeekdayParser = class extends AbstractParserWithWordBoundaryChecking {
 		const weekday_word = match[WEEKDAY_GROUP].toLowerCase();
 		let weekday;
 		if (WEEKDAY_DICTIONARY[weekday_word] !== void 0) weekday = WEEKDAY_DICTIONARY[weekday_word];
-		else if (weekday_word == "weekend") weekday = modifier == "last" ? Weekday$1.SUNDAY : Weekday$1.SATURDAY;
+		else if (weekday_word == "weekend") weekday = modifier == "last" ? Weekday.SUNDAY : Weekday.SATURDAY;
 		else if (weekday_word == "weekday") {
 			const refWeekday = context.reference.getDateWithAdjustedTimezone().getDay();
-			if (refWeekday == Weekday$1.SUNDAY || refWeekday == Weekday$1.SATURDAY) weekday = modifier == "last" ? Weekday$1.FRIDAY : Weekday$1.MONDAY;
+			if (refWeekday == Weekday.SUNDAY || refWeekday == Weekday.SATURDAY) weekday = modifier == "last" ? Weekday.FRIDAY : Weekday.MONDAY;
 			else {
 				weekday = refWeekday - 1;
 				weekday = modifier == "last" ? weekday - 1 : weekday + 1;
@@ -2216,7 +2216,7 @@ var ENTimeUnitCasualRelativeFormatParser = class extends AbstractParserWithWordB
 	}
 	innerExtract(context, match) {
 		const prefix = match[1].toLowerCase();
-		let duration = parseDuration$1(match[2]);
+		let duration = parseDuration(match[2]);
 		if (!duration) return null;
 		switch (prefix) {
 			case "last":
@@ -2239,7 +2239,7 @@ var ENMergeRelativeAfterDateRefiner = class extends MergingRefiner {
 		return IsPositiveFollowingReference(nextResult) || IsNegativeFollowingReference(nextResult);
 	}
 	mergeResults(textBetween, currentResult, nextResult, context) {
-		let timeUnits = parseDuration$1(nextResult.text);
+		let timeUnits = parseDuration(nextResult.text);
 		if (IsNegativeFollowingReference(nextResult)) timeUnits = reverseDuration(timeUnits);
 		const components = ParsingComponents.createRelativeFromReference(ReferenceWithTimezone.fromDate(currentResult.start.date()), timeUnits);
 		return new ParsingResult(currentResult.reference, currentResult.index, `${currentResult.text}${textBetween}${nextResult.text}`, components);
@@ -2262,7 +2262,7 @@ var ENMergeRelativeFollowByDateRefiner = class extends MergingRefiner {
 		return !!nextResult.start.get("day") && !!nextResult.start.get("month") && !!nextResult.start.get("year");
 	}
 	mergeResults(textBetween, currentResult, nextResult) {
-		let duration = parseDuration$1(currentResult.text);
+		let duration = parseDuration(currentResult.text);
 		if (hasImpliedEarlierReferenceDate(currentResult)) duration = reverseDuration(duration);
 		const components = ParsingComponents.createRelativeFromReference(ReferenceWithTimezone.fromDate(nextResult.start.date()), duration);
 		return new ParsingResult(nextResult.reference, currentResult.index, `${currentResult.text}${textBetween}${nextResult.text}`, components);
@@ -3132,7 +3132,7 @@ function addMinutes(date, amount, options) {
 * const result = isDate({})
 * //=> false
 */
-function isDate$1(value) {
+function isDate(value) {
 	return value instanceof Date || typeof value === "object" && Object.prototype.toString.call(value) === "[object Date]";
 }
 // node_modules/date-fns/isValid.js
@@ -3168,7 +3168,7 @@ function isDate$1(value) {
 * //=> false
 */
 function isValid(date) {
-	return !(!isDate$1(date) && typeof date !== "number" || isNaN(+toDate(date)));
+	return !(!isDate(date) && typeof date !== "number" || isNaN(+toDate(date)));
 }
 // node_modules/date-fns/_lib/getRoundingMethod.js
 function getRoundingMethod(method) {
@@ -4938,17 +4938,6 @@ function cleanEscapedString(input) {
 	return matched[1].replace(doubleQuoteRegExp, "'");
 }
 // src/domain/dates.ts
-const LOCAL_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-function isLocalDate(v) {
-	if (typeof v !== "string") return false;
-	const m = LOCAL_DATE.exec(v);
-	if (!m) return false;
-	const d = new Date(+m[1], +m[2] - 1, +m[3]);
-	return d.getFullYear() === +m[1] && d.getMonth() === +m[2] - 1 && d.getDate() === +m[3];
-}
-function isInstant(v) {
-	return typeof v === "string" && v.includes("T") && !Number.isNaN(Date.parse(v));
-}
 const toLocalDate = (d) => format(d, "yyyy-MM-dd");
 /** Local midnight of a calendar date. */
 function fromLocalDate(s) {
@@ -4956,99 +4945,18 @@ function fromLocalDate(s) {
 	return new Date(y, m - 1, d);
 }
 let dayEndHour = 0;
-const setDayEndHour = (h) => void (dayEndHour = Number.isInteger(h) && h >= 0 && h <= 5 ? h : 0);
 /** The local date "today" is at `now`, shifted back a day before the end-of-day hour. DST-safe (wall-clock hours). */
 function todayLocal(now = /* @__PURE__ */ new Date(), endHour = dayEndHour) {
 	const d = toLocalDate(now);
 	return now.getHours() < endHour ? addDaysLocal(d, -1) : d;
 }
 const addDaysLocal = (s, n) => toLocalDate(addDays(fromLocalDate(s), n));
-/** Wall-clock `HH:mm` on a local date. DST-safe: built from components, not by adding milliseconds. */
-function atLocalTime(date, hhmm) {
-	const [y, m, d] = date.split("-").map(Number);
-	const [h, mi] = hhmm.split(":").map(Number);
-	return new Date(y, m - 1, d, h, mi);
-}
-/** Minute-precision wall-clock key of `d` in the device's current zone (it moves if the zone changes; recurrence keys stay put via Recurrence.tz). */
-const wallKey = (d) => {
-	const k = format(d, "yyyy-MM-dd'T'HH:mm");
-	return [60, 30].some((m) => format(d.getTime() - m * 6e4, "yyyy-MM-dd'T'HH:mm") === k) ? `${k}#2` : k;
-};
-/** The instant a `wallKey` names: the first pass of an ambiguous wall time, or the second for a `#2` key. */
-function atWallKey(key) {
-	const d = atLocalTime(key.slice(0, 10), key.slice(11, 16));
-	if (!key.endsWith("#2")) return d;
-	return [60, 30].map((m) => new Date(d.getTime() + m * 6e4)).find((c) => wallKey(c) === key) ?? d;
-}
 const hhmm = (d) => format(d, "HH:mm");
-const zoneFormats = /* @__PURE__ */ new Map();
-function zoneFormat(tz) {
-	let f = zoneFormats.get(tz);
-	if (!f) {
-		f = new Intl.DateTimeFormat("en-US", {
-			timeZone: tz,
-			hourCycle: "h23",
-			year: "numeric",
-			month: "numeric",
-			day: "numeric",
-			hour: "numeric",
-			minute: "numeric",
-			second: "numeric"
-		});
-		zoneFormats.set(tz, f);
-	}
-	return f;
-}
-/** Whether `tz` is an IANA zone this runtime knows. */
-function isZone(tz) {
-	try {
-		zoneFormat(tz).formatToParts(0);
-		return true;
-	} catch {
-		return false;
-	}
-}
-/** Wall-clock components of `d` in zone `tz`, as a "floating" Date (the components in its UTC fields). */
-function wallIn(d, tz) {
-	const p = {};
-	for (const x of zoneFormat(tz).formatToParts(d)) if (x.type !== "literal") p[x.type] = Number(x.value);
-	return new Date(Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second));
-}
-/** The instant whose wall clock in `tz` is the floating `f` (a time in a DST gap lands an hour off). */
-function fromWall(f, tz) {
-	let t = f.getTime();
-	for (let i = 0; i < 2; i++) t = f.getTime() - (wallIn(new Date(t), tz).getTime() - t);
-	return new Date(t);
-}
-/** The local date a schedule falls on (a timed task's start day). */
-function scheduleDate(s) {
-	switch (s.kind) {
-		case "none":
-		case "someday": return null;
-		case "day": return s.date;
-		case "timed": return toLocalDate(new Date(s.start));
-	}
-}
 function durationMinutes(s) {
 	return s.kind === "timed" ? differenceInMinutes(new Date(s.end), new Date(s.start)) : null;
 }
-function timed(start, minutes) {
-	return {
-		kind: "timed",
-		start: start.toISOString(),
-		end: addMinutes(start, minutes).toISOString()
-	};
-}
 let order = "mdy";
 const dateOrder = () => order;
-/** Same schedule on another day: keeps a timed task's wall-clock time and duration. */
-function moveToDate(s, date) {
-	if (s.kind === "timed") return timed(atLocalTime(date, hhmm(new Date(s.start))), durationMinutes(s) ?? 0);
-	return {
-		kind: "day",
-		date
-	};
-}
 // src/domain/fuzzy.ts
 /** Lower-cased, accents and NFC/NFD differences removed ("Café" = "cafe"), so search and name matching ignore them (QA-12). */
 const fold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/ß/g, "ss").toLowerCase();
@@ -5107,39 +5015,6 @@ function bestName(query, names) {
 }
 // src/domain/study.ts
 const STUDY_MODES = ["exam", "assignment"];
-const STUDY_WEIGHTS = [
-	1,
-	2,
-	3
-];
-const NO_STUDY = { kind: "none" };
-const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-const whole = (v, lo, hi) => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi ? v : null;
-/** The `study` column (JSON text) or any stored value; anything that isn't a valid plan is "not a study task". */
-function parseStudy(raw) {
-	let v = raw;
-	if (typeof raw === "string") try {
-		v = JSON.parse(raw);
-	} catch {
-		return NO_STUDY;
-	}
-	if (!isObj(v) || v.kind !== "plan") return NO_STUDY;
-	const mode = STUDY_MODES.find((m) => m === v.mode);
-	const weight = STUDY_WEIGHTS.find((w) => w === v.weight) ?? 2;
-	if (!mode) return NO_STUDY;
-	const days = Array.isArray(v.days) ? [...new Set(v.days.filter((d) => whole(d, 0, 6) !== null))].sort() : null;
-	const sessionMin = whole(v.sessionMin, 5, 240);
-	return {
-		kind: "plan",
-		mode,
-		targetMin: whole(v.targetMin, 1, 6e4),
-		weight,
-		leadDays: whole(v.leadDays, 0, 60),
-		paused: v.paused === true,
-		...days?.length ? { days } : {},
-		...sessionMin !== null ? { sessionMin } : {}
-	};
-}
 const PRIORITY_WORDS = {
 	high: 3,
 	h: 3,
@@ -5617,3254 +5492,6 @@ function parseQuickAdd(input, now, enabled = true, listNames = [], origin = "typ
 	result.title = mask(input, matches).replace(/\(\s*\)|\[\s*\]|["“”]\s*["“”]/g, " ").replace(/\s+(on|at|by|for|due)\s*$/i, "").replace(/^\s*remind me (?:to|about|that)\s+/i, "").replace(/\s+/g, " ").replace(/\s+([,.;:!?])(?=\s|$)/g, "$1").replace(/([,;:])(?:[\s,;:.]*[,;:.])+/g, "$1").replace(/^[\s,;:.]+|[\s,;:.]+$/g, "").trim() || input.trim();
 	return result;
 }
-// node_modules/rrule/dist/esm/weekday.js
-var ALL_WEEKDAYS = [
-	"MO",
-	"TU",
-	"WE",
-	"TH",
-	"FR",
-	"SA",
-	"SU"
-];
-var Weekday = function() {
-	function Weekday(weekday, n) {
-		if (n === 0) throw new Error("Can't create weekday with n == 0");
-		this.weekday = weekday;
-		this.n = n;
-	}
-	Weekday.fromStr = function(str) {
-		return new Weekday(ALL_WEEKDAYS.indexOf(str));
-	};
-	Weekday.prototype.nth = function(n) {
-		return this.n === n ? this : new Weekday(this.weekday, n);
-	};
-	Weekday.prototype.equals = function(other) {
-		return this.weekday === other.weekday && this.n === other.n;
-	};
-	Weekday.prototype.toString = function() {
-		var s = ALL_WEEKDAYS[this.weekday];
-		if (this.n) s = (this.n > 0 ? "+" : "") + String(this.n) + s;
-		return s;
-	};
-	Weekday.prototype.getJsWeekday = function() {
-		return this.weekday === 6 ? 0 : this.weekday + 1;
-	};
-	return Weekday;
-}();
-// node_modules/rrule/dist/esm/helpers.js
-var isPresent = function(value) {
-	return value !== null && value !== void 0;
-};
-var isNumber = function(value) {
-	return typeof value === "number";
-};
-var isWeekdayStr = function(value) {
-	return typeof value === "string" && ALL_WEEKDAYS.includes(value);
-};
-var isArray = Array.isArray;
-/**
-* Simplified version of python's range()
-*/
-var range = function(start, end) {
-	if (end === void 0) end = start;
-	if (arguments.length === 1) {
-		end = start;
-		start = 0;
-	}
-	var rang = [];
-	for (var i = start; i < end; i++) rang.push(i);
-	return rang;
-};
-var repeat = function(value, times) {
-	var i = 0;
-	var array = [];
-	if (isArray(value)) for (; i < times; i++) array[i] = [].concat(value);
-	else for (; i < times; i++) array[i] = value;
-	return array;
-};
-var toArray = function(item) {
-	if (isArray(item)) return item;
-	return [item];
-};
-function padStart(item, targetLength, padString) {
-	if (padString === void 0) padString = " ";
-	var str = String(item);
-	targetLength = targetLength >> 0;
-	if (str.length > targetLength) return String(str);
-	targetLength = targetLength - str.length;
-	if (targetLength > padString.length) padString += repeat(padString, targetLength / padString.length);
-	return padString.slice(0, targetLength) + String(str);
-}
-/**
-* Python like split
-*/
-var split = function(str, sep, num) {
-	var splits = str.split(sep);
-	return num ? splits.slice(0, num).concat([splits.slice(num).join(sep)]) : splits;
-};
-/**
-* closure/goog/math/math.js:modulo
-* Copyright 2006 The Closure Library Authors.
-* The % operator in JavaScript returns the remainder of a / b, but differs from
-* some other languages in that the result will have the same sign as the
-* dividend. For example, -1 % 8 == -1, whereas in some other languages
-* (such as Python) the result would be 7. This function emulates the more
-* correct modulo behavior, which is useful for certain applications such as
-* calculating an offset index in a circular list.
-*
-* @param {number} a The dividend.
-* @param {number} b The divisor.
-* @return {number} a % b where the result is between 0 and b (either 0 <= x < b
-* or b < x <= 0, depending on the sign of b).
-*/
-var pymod = function(a, b) {
-	var r = a % b;
-	return r * b < 0 ? r + b : r;
-};
-/**
-* @see: <http://docs.python.org/library/functions.html#divmod>
-*/
-var divmod = function(a, b) {
-	return {
-		div: Math.floor(a / b),
-		mod: pymod(a, b)
-	};
-};
-var empty = function(obj) {
-	return !isPresent(obj) || obj.length === 0;
-};
-/**
-* Python-like boolean
-*
-* @return {Boolean} value of an object/primitive, taking into account
-* the fact that in Python an empty list's/tuple's
-* boolean value is False, whereas in JS it's true
-*/
-var notEmpty = function(obj) {
-	return !empty(obj);
-};
-/**
-* Return true if a value is in an array
-*/
-var includes = function(arr, val) {
-	return notEmpty(arr) && arr.indexOf(val) !== -1;
-};
-// node_modules/rrule/dist/esm/dateutil.js
-var datetime = function(y, m, d, h, i, s) {
-	if (h === void 0) h = 0;
-	if (i === void 0) i = 0;
-	if (s === void 0) s = 0;
-	return new Date(Date.UTC(y, m - 1, d, h, i, s));
-};
-/**
-* General date-related utilities.
-* Also handles several incompatibilities between JavaScript and Python
-*
-*/
-var MONTH_DAYS = [
-	31,
-	28,
-	31,
-	30,
-	31,
-	30,
-	31,
-	31,
-	30,
-	31,
-	30,
-	31
-];
-/**
-* Number of milliseconds of one day
-*/
-var ONE_DAY = 864e5;
-/**
-* Python uses 1-Jan-1 as the base for calculating ordinals but we don't
-* want to confuse the JS engine with milliseconds > Number.MAX_NUMBER,
-* therefore we use 1-Jan-1970 instead
-*/
-var ORDINAL_BASE = datetime(1970, 1, 1);
-/**
-* Python: MO-SU: 0 - 6
-* JS: SU-SAT 0 - 6
-*/
-var PY_WEEKDAYS = [
-	6,
-	0,
-	1,
-	2,
-	3,
-	4,
-	5
-];
-var isLeapYear = function(year) {
-	return year % 4 === 0 && year % 100 !== 0 || year % 400 === 0;
-};
-var isDate = function(value) {
-	return value instanceof Date;
-};
-var isValidDate = function(value) {
-	return isDate(value) && !isNaN(value.getTime());
-};
-/**
-* @see: <http://www.mcfedries.com/JavaScript/DaysBetween.asp>
-*/
-var daysBetween = function(date1, date2) {
-	var differencems = date1.getTime() - date2.getTime();
-	return Math.round(differencems / ONE_DAY);
-};
-/**
-* @see: <http://docs.python.org/library/datetime.html#datetime.date.toordinal>
-*/
-var toOrdinal = function(date) {
-	return daysBetween(date, ORDINAL_BASE);
-};
-/**
-* @see - <http://docs.python.org/library/datetime.html#datetime.date.fromordinal>
-*/
-var fromOrdinal = function(ordinal) {
-	return new Date(ORDINAL_BASE.getTime() + ordinal * ONE_DAY);
-};
-var getMonthDays = function(date) {
-	var month = date.getUTCMonth();
-	return month === 1 && isLeapYear(date.getUTCFullYear()) ? 29 : MONTH_DAYS[month];
-};
-/**
-* @return {Number} python-like weekday
-*/
-var getWeekday = function(date) {
-	return PY_WEEKDAYS[date.getUTCDay()];
-};
-/**
-* @see: <http://docs.python.org/library/calendar.html#calendar.monthrange>
-*/
-var monthRange = function(year, month) {
-	var date = datetime(year, month + 1, 1);
-	return [getWeekday(date), getMonthDays(date)];
-};
-/**
-* @see: <http://docs.python.org/library/datetime.html#datetime.datetime.combine>
-*/
-var combine = function(date, time) {
-	time = time || date;
-	return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), time.getHours(), time.getMinutes(), time.getSeconds(), time.getMilliseconds()));
-};
-var clone = function(date) {
-	return new Date(date.getTime());
-};
-var cloneDates = function(dates) {
-	var clones = [];
-	for (var i = 0; i < dates.length; i++) clones.push(clone(dates[i]));
-	return clones;
-};
-/**
-* Sorts an array of Date or Time objects
-*/
-var sort = function(dates) {
-	dates.sort(function(a, b) {
-		return a.getTime() - b.getTime();
-	});
-};
-var timeToUntilString = function(time, utc) {
-	if (utc === void 0) utc = true;
-	var date = new Date(time);
-	return [
-		padStart(date.getUTCFullYear().toString(), 4, "0"),
-		padStart(date.getUTCMonth() + 1, 2, "0"),
-		padStart(date.getUTCDate(), 2, "0"),
-		"T",
-		padStart(date.getUTCHours(), 2, "0"),
-		padStart(date.getUTCMinutes(), 2, "0"),
-		padStart(date.getUTCSeconds(), 2, "0"),
-		utc ? "Z" : ""
-	].join("");
-};
-var untilStringToDate = function(until) {
-	var bits = /^(\d{4})(\d{2})(\d{2})(T(\d{2})(\d{2})(\d{2})Z?)?$/.exec(until);
-	if (!bits) throw new Error("Invalid UNTIL value: ".concat(until));
-	return new Date(Date.UTC(parseInt(bits[1], 10), parseInt(bits[2], 10) - 1, parseInt(bits[3], 10), parseInt(bits[5], 10) || 0, parseInt(bits[6], 10) || 0, parseInt(bits[7], 10) || 0));
-};
-var dateTZtoISO8601 = function(date, timeZone) {
-	return date.toLocaleString("sv-SE", { timeZone }).replace(" ", "T") + "Z";
-};
-var dateInTimeZone = function(date, timeZone) {
-	var localTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-	var dateInLocalTZ = new Date(dateTZtoISO8601(date, localTimeZone));
-	var tzOffset = new Date(dateTZtoISO8601(date, timeZone !== null && timeZone !== void 0 ? timeZone : "UTC")).getTime() - dateInLocalTZ.getTime();
-	return new Date(date.getTime() - tzOffset);
-};
-// node_modules/rrule/dist/esm/iterresult.js
-/**
-* This class helps us to emulate python's generators, sorta.
-*/
-var IterResult = function() {
-	function IterResult(method, args) {
-		this.minDate = null;
-		this.maxDate = null;
-		this._result = [];
-		this.total = 0;
-		this.method = method;
-		this.args = args;
-		if (method === "between") {
-			this.maxDate = args.inc ? args.before : /* @__PURE__ */ new Date(args.before.getTime() - 1);
-			this.minDate = args.inc ? args.after : new Date(args.after.getTime() + 1);
-		} else if (method === "before") this.maxDate = args.inc ? args.dt : /* @__PURE__ */ new Date(args.dt.getTime() - 1);
-		else if (method === "after") this.minDate = args.inc ? args.dt : new Date(args.dt.getTime() + 1);
-	}
-	/**
-	* Possibly adds a date into the result.
-	*
-	* @param {Date} date - the date isn't necessarly added to the result
-	* list (if it is too late/too early)
-	* @return {Boolean} true if it makes sense to continue the iteration
-	* false if we're done.
-	*/
-	IterResult.prototype.accept = function(date) {
-		++this.total;
-		var tooEarly = this.minDate && date < this.minDate;
-		var tooLate = this.maxDate && date > this.maxDate;
-		if (this.method === "between") {
-			if (tooEarly) return true;
-			if (tooLate) return false;
-		} else if (this.method === "before") {
-			if (tooLate) return false;
-		} else if (this.method === "after") {
-			if (tooEarly) return true;
-			this.add(date);
-			return false;
-		}
-		return this.add(date);
-	};
-	/**
-	*
-	* @param {Date} date that is part of the result.
-	* @return {Boolean} whether we are interested in more values.
-	*/
-	IterResult.prototype.add = function(date) {
-		this._result.push(date);
-		return true;
-	};
-	/**
-	* 'before' and 'after' return only one date, whereas 'all'
-	* and 'between' an array.
-	*
-	* @return {Date,Array?}
-	*/
-	IterResult.prototype.getValue = function() {
-		var res = this._result;
-		switch (this.method) {
-			case "all":
-			case "between": return res;
-			default: return res.length ? res[res.length - 1] : null;
-		}
-	};
-	IterResult.prototype.clone = function() {
-		return new IterResult(this.method, this.args);
-	};
-	return IterResult;
-}();
-// node_modules/tslib/tslib.es6.mjs
-/******************************************************************************
-Copyright (c) Microsoft Corporation.
-
-Permission to use, copy, modify, and/or distribute this software for any
-purpose with or without fee is hereby granted.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
-AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
-LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
-OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
-PERFORMANCE OF THIS SOFTWARE.
-***************************************************************************** */
-var extendStatics = function(d, b) {
-	extendStatics = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(d, b) {
-		d.__proto__ = b;
-	} || function(d, b) {
-		for (var p in b) if (Object.prototype.hasOwnProperty.call(b, p)) d[p] = b[p];
-	};
-	return extendStatics(d, b);
-};
-function __extends(d, b) {
-	if (typeof b !== "function" && b !== null) throw new TypeError("Class extends value " + String(b) + " is not a constructor or null");
-	extendStatics(d, b);
-	function __() {
-		this.constructor = d;
-	}
-	d.prototype = b === null ? Object.create(b) : (__.prototype = b.prototype, new __());
-}
-var __assign = function() {
-	__assign = Object.assign || function __assign(t) {
-		for (var s, i = 1, n = arguments.length; i < n; i++) {
-			s = arguments[i];
-			for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p)) t[p] = s[p];
-		}
-		return t;
-	};
-	return __assign.apply(this, arguments);
-};
-function __spreadArray(to, from, pack) {
-	if (pack || arguments.length === 2) {
-		for (var i = 0, l = from.length, ar; i < l; i++) if (ar || !(i in from)) {
-			if (!ar) ar = Array.prototype.slice.call(from, 0, i);
-			ar[i] = from[i];
-		}
-	}
-	return to.concat(ar || Array.prototype.slice.call(from));
-}
-// node_modules/rrule/dist/esm/callbackiterresult.js
-/**
-* IterResult subclass that calls a callback function on each add,
-* and stops iterating when the callback returns false.
-*/
-var CallbackIterResult = function(_super) {
-	__extends(CallbackIterResult, _super);
-	function CallbackIterResult(method, args, iterator) {
-		var _this = _super.call(this, method, args) || this;
-		_this.iterator = iterator;
-		return _this;
-	}
-	CallbackIterResult.prototype.add = function(date) {
-		if (this.iterator(date, this._result.length)) {
-			this._result.push(date);
-			return true;
-		}
-		return false;
-	};
-	return CallbackIterResult;
-}(IterResult);
-// node_modules/rrule/dist/esm/nlp/i18n.js
-var ENGLISH = {
-	dayNames: [
-		"Sunday",
-		"Monday",
-		"Tuesday",
-		"Wednesday",
-		"Thursday",
-		"Friday",
-		"Saturday"
-	],
-	monthNames: [
-		"January",
-		"February",
-		"March",
-		"April",
-		"May",
-		"June",
-		"July",
-		"August",
-		"September",
-		"October",
-		"November",
-		"December"
-	],
-	tokens: {
-		SKIP: /^[ \r\n\t]+|^\.$/,
-		number: /^[1-9][0-9]*/,
-		numberAsText: /^(one|two|three)/i,
-		every: /^every/i,
-		"day(s)": /^days?/i,
-		"weekday(s)": /^weekdays?/i,
-		"week(s)": /^weeks?/i,
-		"hour(s)": /^hours?/i,
-		"minute(s)": /^minutes?/i,
-		"month(s)": /^months?/i,
-		"year(s)": /^years?/i,
-		on: /^(on|in)/i,
-		at: /^(at)/i,
-		the: /^the/i,
-		first: /^first/i,
-		second: /^second/i,
-		third: /^third/i,
-		nth: /^([1-9][0-9]*)(\.|th|nd|rd|st)/i,
-		last: /^last/i,
-		for: /^for/i,
-		"time(s)": /^times?/i,
-		until: /^(un)?til/i,
-		monday: /^mo(n(day)?)?/i,
-		tuesday: /^tu(e(s(day)?)?)?/i,
-		wednesday: /^we(d(n(esday)?)?)?/i,
-		thursday: /^th(u(r(sday)?)?)?/i,
-		friday: /^fr(i(day)?)?/i,
-		saturday: /^sa(t(urday)?)?/i,
-		sunday: /^su(n(day)?)?/i,
-		january: /^jan(uary)?/i,
-		february: /^feb(ruary)?/i,
-		march: /^mar(ch)?/i,
-		april: /^apr(il)?/i,
-		may: /^may/i,
-		june: /^june?/i,
-		july: /^july?/i,
-		august: /^aug(ust)?/i,
-		september: /^sep(t(ember)?)?/i,
-		october: /^oct(ober)?/i,
-		november: /^nov(ember)?/i,
-		december: /^dec(ember)?/i,
-		comma: /^(,\s*|(and|or)\s*)+/i
-	}
-};
-// node_modules/rrule/dist/esm/nlp/totext.js
-/**
-* Return true if a value is in an array
-*/
-var contains = function(arr, val) {
-	return arr.indexOf(val) !== -1;
-};
-var defaultGetText = function(id) {
-	return id.toString();
-};
-var defaultDateFormatter = function(year, month, day) {
-	return "".concat(month, " ").concat(day, ", ").concat(year);
-};
-/**
-*
-* @param {RRule} rrule
-* Optional:
-* @param {Function} gettext function
-* @param {Object} language definition
-* @constructor
-*/
-var ToText = function() {
-	function ToText(rrule, gettext, language, dateFormatter) {
-		if (gettext === void 0) gettext = defaultGetText;
-		if (language === void 0) language = ENGLISH;
-		if (dateFormatter === void 0) dateFormatter = defaultDateFormatter;
-		this.text = [];
-		this.language = language || ENGLISH;
-		this.gettext = gettext;
-		this.dateFormatter = dateFormatter;
-		this.rrule = rrule;
-		this.options = rrule.options;
-		this.origOptions = rrule.origOptions;
-		if (this.origOptions.bymonthday) {
-			var bymonthday = [].concat(this.options.bymonthday);
-			var bynmonthday = [].concat(this.options.bynmonthday);
-			bymonthday.sort(function(a, b) {
-				return a - b;
-			});
-			bynmonthday.sort(function(a, b) {
-				return b - a;
-			});
-			this.bymonthday = bymonthday.concat(bynmonthday);
-			if (!this.bymonthday.length) this.bymonthday = null;
-		}
-		if (isPresent(this.origOptions.byweekday)) {
-			var byweekday = !isArray(this.origOptions.byweekday) ? [this.origOptions.byweekday] : this.origOptions.byweekday;
-			var days = String(byweekday);
-			this.byweekday = {
-				allWeeks: byweekday.filter(function(weekday) {
-					return !weekday.n;
-				}),
-				someWeeks: byweekday.filter(function(weekday) {
-					return Boolean(weekday.n);
-				}),
-				isWeekdays: days.indexOf("MO") !== -1 && days.indexOf("TU") !== -1 && days.indexOf("WE") !== -1 && days.indexOf("TH") !== -1 && days.indexOf("FR") !== -1 && days.indexOf("SA") === -1 && days.indexOf("SU") === -1,
-				isEveryDay: days.indexOf("MO") !== -1 && days.indexOf("TU") !== -1 && days.indexOf("WE") !== -1 && days.indexOf("TH") !== -1 && days.indexOf("FR") !== -1 && days.indexOf("SA") !== -1 && days.indexOf("SU") !== -1
-			};
-			var sortWeekDays = function(a, b) {
-				return a.weekday - b.weekday;
-			};
-			this.byweekday.allWeeks.sort(sortWeekDays);
-			this.byweekday.someWeeks.sort(sortWeekDays);
-			if (!this.byweekday.allWeeks.length) this.byweekday.allWeeks = null;
-			if (!this.byweekday.someWeeks.length) this.byweekday.someWeeks = null;
-		} else this.byweekday = null;
-	}
-	/**
-	* Test whether the rrule can be fully converted to text.
-	*
-	* @param {RRule} rrule
-	* @return {Boolean}
-	*/
-	ToText.isFullyConvertible = function(rrule) {
-		var canConvert = true;
-		if (!(rrule.options.freq in ToText.IMPLEMENTED)) return false;
-		if (rrule.origOptions.until && rrule.origOptions.count) return false;
-		for (var key in rrule.origOptions) {
-			if (contains([
-				"dtstart",
-				"tzid",
-				"wkst",
-				"freq"
-			], key)) return true;
-			if (!contains(ToText.IMPLEMENTED[rrule.options.freq], key)) return false;
-		}
-		return canConvert;
-	};
-	ToText.prototype.isFullyConvertible = function() {
-		return ToText.isFullyConvertible(this.rrule);
-	};
-	/**
-	* Perform the conversion. Only some of the frequencies are supported.
-	* If some of the rrule's options aren't supported, they'll
-	* be omitted from the output an "(~ approximate)" will be appended.
-	*
-	* @return {*}
-	*/
-	ToText.prototype.toString = function() {
-		var gettext = this.gettext;
-		if (!(this.options.freq in ToText.IMPLEMENTED)) return gettext("RRule error: Unable to fully convert this rrule to text");
-		this.text = [gettext("every")];
-		this[RRule.FREQUENCIES[this.options.freq]]();
-		if (this.options.until) {
-			this.add(gettext("until"));
-			var until = this.options.until;
-			this.add(this.dateFormatter(until.getUTCFullYear(), this.language.monthNames[until.getUTCMonth()], until.getUTCDate()));
-		} else if (this.options.count) this.add(gettext("for")).add(this.options.count.toString()).add(this.plural(this.options.count) ? gettext("times") : gettext("time"));
-		if (!this.isFullyConvertible()) this.add(gettext("(~ approximate)"));
-		return this.text.join("");
-	};
-	ToText.prototype.HOURLY = function() {
-		var gettext = this.gettext;
-		if (this.options.interval !== 1) this.add(this.options.interval.toString());
-		this.add(this.plural(this.options.interval) ? gettext("hours") : gettext("hour"));
-	};
-	ToText.prototype.MINUTELY = function() {
-		var gettext = this.gettext;
-		if (this.options.interval !== 1) this.add(this.options.interval.toString());
-		this.add(this.plural(this.options.interval) ? gettext("minutes") : gettext("minute"));
-	};
-	ToText.prototype.DAILY = function() {
-		var gettext = this.gettext;
-		if (this.options.interval !== 1) this.add(this.options.interval.toString());
-		if (this.byweekday && this.byweekday.isWeekdays) this.add(this.plural(this.options.interval) ? gettext("weekdays") : gettext("weekday"));
-		else this.add(this.plural(this.options.interval) ? gettext("days") : gettext("day"));
-		if (this.origOptions.bymonth) {
-			this.add(gettext("in"));
-			this._bymonth();
-		}
-		if (this.bymonthday) this._bymonthday();
-		else if (this.byweekday) this._byweekday();
-		else if (this.origOptions.byhour) this._byhour();
-	};
-	ToText.prototype.WEEKLY = function() {
-		var gettext = this.gettext;
-		if (this.options.interval !== 1) this.add(this.options.interval.toString()).add(this.plural(this.options.interval) ? gettext("weeks") : gettext("week"));
-		if (this.byweekday && this.byweekday.isWeekdays) {
-			if (this.options.interval === 1) this.add(this.plural(this.options.interval) ? gettext("weekdays") : gettext("weekday"));
-			else this.add(gettext("on")).add(gettext("weekdays"));
-		} else if (this.byweekday && this.byweekday.isEveryDay) this.add(this.plural(this.options.interval) ? gettext("days") : gettext("day"));
-		else {
-			if (this.options.interval === 1) this.add(gettext("week"));
-			if (this.origOptions.bymonth) {
-				this.add(gettext("in"));
-				this._bymonth();
-			}
-			if (this.bymonthday) this._bymonthday();
-			else if (this.byweekday) this._byweekday();
-			if (this.origOptions.byhour) this._byhour();
-		}
-	};
-	ToText.prototype.MONTHLY = function() {
-		var gettext = this.gettext;
-		if (this.origOptions.bymonth) {
-			if (this.options.interval !== 1) {
-				this.add(this.options.interval.toString()).add(gettext("months"));
-				if (this.plural(this.options.interval)) this.add(gettext("in"));
-			}
-			this._bymonth();
-		} else {
-			if (this.options.interval !== 1) this.add(this.options.interval.toString());
-			this.add(this.plural(this.options.interval) ? gettext("months") : gettext("month"));
-		}
-		if (this.bymonthday) this._bymonthday();
-		else if (this.byweekday && this.byweekday.isWeekdays) this.add(gettext("on")).add(gettext("weekdays"));
-		else if (this.byweekday) this._byweekday();
-	};
-	ToText.prototype.YEARLY = function() {
-		var gettext = this.gettext;
-		if (this.origOptions.bymonth) {
-			if (this.options.interval !== 1) {
-				this.add(this.options.interval.toString());
-				this.add(gettext("years"));
-			}
-			this._bymonth();
-		} else {
-			if (this.options.interval !== 1) this.add(this.options.interval.toString());
-			this.add(this.plural(this.options.interval) ? gettext("years") : gettext("year"));
-		}
-		if (this.bymonthday) this._bymonthday();
-		else if (this.byweekday) this._byweekday();
-		if (this.options.byyearday) this.add(gettext("on the")).add(this.list(this.options.byyearday, this.nth, gettext("and"))).add(gettext("day"));
-		if (this.options.byweekno) this.add(gettext("in")).add(this.plural(this.options.byweekno.length) ? gettext("weeks") : gettext("week")).add(this.list(this.options.byweekno, void 0, gettext("and")));
-	};
-	ToText.prototype._bymonthday = function() {
-		var gettext = this.gettext;
-		if (this.byweekday && this.byweekday.allWeeks) this.add(gettext("on")).add(this.list(this.byweekday.allWeeks, this.weekdaytext, gettext("or"))).add(gettext("the")).add(this.list(this.bymonthday, this.nth, gettext("or")));
-		else this.add(gettext("on the")).add(this.list(this.bymonthday, this.nth, gettext("and")));
-	};
-	ToText.prototype._byweekday = function() {
-		var gettext = this.gettext;
-		if (this.byweekday.allWeeks && !this.byweekday.isWeekdays) this.add(gettext("on")).add(this.list(this.byweekday.allWeeks, this.weekdaytext));
-		if (this.byweekday.someWeeks) {
-			if (this.byweekday.allWeeks) this.add(gettext("and"));
-			this.add(gettext("on the")).add(this.list(this.byweekday.someWeeks, this.weekdaytext, gettext("and")));
-		}
-	};
-	ToText.prototype._byhour = function() {
-		var gettext = this.gettext;
-		this.add(gettext("at")).add(this.list(this.origOptions.byhour, void 0, gettext("and")));
-	};
-	ToText.prototype._bymonth = function() {
-		this.add(this.list(this.options.bymonth, this.monthtext, this.gettext("and")));
-	};
-	ToText.prototype.nth = function(n) {
-		n = parseInt(n.toString(), 10);
-		var nth;
-		var gettext = this.gettext;
-		if (n === -1) return gettext("last");
-		var npos = Math.abs(n);
-		switch (npos) {
-			case 1:
-			case 21:
-			case 31:
-				nth = npos + gettext("st");
-				break;
-			case 2:
-			case 22:
-				nth = npos + gettext("nd");
-				break;
-			case 3:
-			case 23:
-				nth = npos + gettext("rd");
-				break;
-			default: nth = npos + gettext("th");
-		}
-		return n < 0 ? nth + " " + gettext("last") : nth;
-	};
-	ToText.prototype.monthtext = function(m) {
-		return this.language.monthNames[m - 1];
-	};
-	ToText.prototype.weekdaytext = function(wday) {
-		var weekday = isNumber(wday) ? (wday + 1) % 7 : wday.getJsWeekday();
-		return (wday.n ? this.nth(wday.n) + " " : "") + this.language.dayNames[weekday];
-	};
-	ToText.prototype.plural = function(n) {
-		return n % 100 !== 1;
-	};
-	ToText.prototype.add = function(s) {
-		this.text.push(" ");
-		this.text.push(s);
-		return this;
-	};
-	ToText.prototype.list = function(arr, callback, finalDelim, delim) {
-		var _this = this;
-		if (delim === void 0) delim = ",";
-		if (!isArray(arr)) arr = [arr];
-		var delimJoin = function(array, delimiter, finalDelimiter) {
-			var list = "";
-			for (var i = 0; i < array.length; i++) {
-				if (i !== 0) {
-					if (i === array.length - 1) list += " " + finalDelimiter + " ";
-					else list += delimiter + " ";
-				}
-				list += array[i];
-			}
-			return list;
-		};
-		callback = callback || function(o) {
-			return o.toString();
-		};
-		var realCallback = function(arg) {
-			return callback && callback.call(_this, arg);
-		};
-		if (finalDelim) return delimJoin(arr.map(realCallback), delim, finalDelim);
-		else return arr.map(realCallback).join(delim + " ");
-	};
-	return ToText;
-}();
-// node_modules/rrule/dist/esm/nlp/parsetext.js
-var Parser = function() {
-	function Parser(rules) {
-		this.done = true;
-		this.rules = rules;
-	}
-	Parser.prototype.start = function(text) {
-		this.text = text;
-		this.done = false;
-		return this.nextSymbol();
-	};
-	Parser.prototype.isDone = function() {
-		return this.done && this.symbol === null;
-	};
-	Parser.prototype.nextSymbol = function() {
-		var best;
-		var bestSymbol;
-		this.symbol = null;
-		this.value = null;
-		do {
-			if (this.done) return false;
-			var rule = void 0;
-			best = null;
-			for (var name_1 in this.rules) {
-				rule = this.rules[name_1];
-				var match = rule.exec(this.text);
-				if (match) {
-					if (best === null || match[0].length > best[0].length) {
-						best = match;
-						bestSymbol = name_1;
-					}
-				}
-			}
-			if (best != null) {
-				this.text = this.text.substr(best[0].length);
-				if (this.text === "") this.done = true;
-			}
-			if (best == null) {
-				this.done = true;
-				this.symbol = null;
-				this.value = null;
-				return;
-			}
-		} while (bestSymbol === "SKIP");
-		this.symbol = bestSymbol;
-		this.value = best;
-		return true;
-	};
-	Parser.prototype.accept = function(name) {
-		if (this.symbol === name) {
-			if (this.value) {
-				var v = this.value;
-				this.nextSymbol();
-				return v;
-			}
-			this.nextSymbol();
-			return true;
-		}
-		return false;
-	};
-	Parser.prototype.acceptNumber = function() {
-		return this.accept("number");
-	};
-	Parser.prototype.expect = function(name) {
-		if (this.accept(name)) return true;
-		throw new Error("expected " + name + " but found " + this.symbol);
-	};
-	return Parser;
-}();
-function parseText(text, language) {
-	if (language === void 0) language = ENGLISH;
-	var options = {};
-	var ttr = new Parser(language.tokens);
-	if (!ttr.start(text)) return null;
-	S();
-	return options;
-	function S() {
-		ttr.expect("every");
-		var n = ttr.acceptNumber();
-		if (n) options.interval = parseInt(n[0], 10);
-		if (ttr.isDone()) throw new Error("Unexpected end");
-		switch (ttr.symbol) {
-			case "day(s)":
-				options.freq = RRule.DAILY;
-				if (ttr.nextSymbol()) {
-					AT();
-					F();
-				}
-				break;
-			case "weekday(s)":
-				options.freq = RRule.WEEKLY;
-				options.byweekday = [
-					RRule.MO,
-					RRule.TU,
-					RRule.WE,
-					RRule.TH,
-					RRule.FR
-				];
-				ttr.nextSymbol();
-				AT();
-				F();
-				break;
-			case "week(s)":
-				options.freq = RRule.WEEKLY;
-				if (ttr.nextSymbol()) {
-					ON();
-					AT();
-					F();
-				}
-				break;
-			case "hour(s)":
-				options.freq = RRule.HOURLY;
-				if (ttr.nextSymbol()) {
-					ON();
-					F();
-				}
-				break;
-			case "minute(s)":
-				options.freq = RRule.MINUTELY;
-				if (ttr.nextSymbol()) {
-					ON();
-					F();
-				}
-				break;
-			case "month(s)":
-				options.freq = RRule.MONTHLY;
-				if (ttr.nextSymbol()) {
-					ON();
-					F();
-				}
-				break;
-			case "year(s)":
-				options.freq = RRule.YEARLY;
-				if (ttr.nextSymbol()) {
-					ON();
-					F();
-				}
-				break;
-			case "monday":
-			case "tuesday":
-			case "wednesday":
-			case "thursday":
-			case "friday":
-			case "saturday":
-			case "sunday":
-				options.freq = RRule.WEEKLY;
-				options.byweekday = [RRule[ttr.symbol.substr(0, 2).toUpperCase()]];
-				if (!ttr.nextSymbol()) return;
-				while (ttr.accept("comma")) {
-					if (ttr.isDone()) throw new Error("Unexpected end");
-					var wkd = decodeWKD();
-					if (!wkd) throw new Error("Unexpected symbol " + ttr.symbol + ", expected weekday");
-					options.byweekday.push(RRule[wkd]);
-					ttr.nextSymbol();
-				}
-				AT();
-				MDAYs();
-				F();
-				break;
-			case "january":
-			case "february":
-			case "march":
-			case "april":
-			case "may":
-			case "june":
-			case "july":
-			case "august":
-			case "september":
-			case "october":
-			case "november":
-			case "december":
-				options.freq = RRule.YEARLY;
-				options.bymonth = [decodeM()];
-				if (!ttr.nextSymbol()) return;
-				while (ttr.accept("comma")) {
-					if (ttr.isDone()) throw new Error("Unexpected end");
-					var m = decodeM();
-					if (!m) throw new Error("Unexpected symbol " + ttr.symbol + ", expected month");
-					options.bymonth.push(m);
-					ttr.nextSymbol();
-				}
-				ON();
-				F();
-				break;
-			default: throw new Error("Unknown symbol");
-		}
-	}
-	function ON() {
-		var on = ttr.accept("on");
-		var the = ttr.accept("the");
-		if (!(on || the)) return;
-		do {
-			var nth = decodeNTH();
-			var wkd = decodeWKD();
-			var m = decodeM();
-			if (nth) {
-				if (wkd) {
-					ttr.nextSymbol();
-					if (!options.byweekday) options.byweekday = [];
-					options.byweekday.push(RRule[wkd].nth(nth));
-				} else {
-					if (!options.bymonthday) options.bymonthday = [];
-					options.bymonthday.push(nth);
-					ttr.accept("day(s)");
-				}
-			} else if (wkd) {
-				ttr.nextSymbol();
-				if (!options.byweekday) options.byweekday = [];
-				options.byweekday.push(RRule[wkd]);
-			} else if (ttr.symbol === "weekday(s)") {
-				ttr.nextSymbol();
-				if (!options.byweekday) options.byweekday = [
-					RRule.MO,
-					RRule.TU,
-					RRule.WE,
-					RRule.TH,
-					RRule.FR
-				];
-			} else if (ttr.symbol === "week(s)") {
-				ttr.nextSymbol();
-				var n = ttr.acceptNumber();
-				if (!n) throw new Error("Unexpected symbol " + ttr.symbol + ", expected week number");
-				options.byweekno = [parseInt(n[0], 10)];
-				while (ttr.accept("comma")) {
-					n = ttr.acceptNumber();
-					if (!n) throw new Error("Unexpected symbol " + ttr.symbol + "; expected monthday");
-					options.byweekno.push(parseInt(n[0], 10));
-				}
-			} else if (m) {
-				ttr.nextSymbol();
-				if (!options.bymonth) options.bymonth = [];
-				options.bymonth.push(m);
-			} else return;
-		} while (ttr.accept("comma") || ttr.accept("the") || ttr.accept("on"));
-	}
-	function AT() {
-		if (!ttr.accept("at")) return;
-		do {
-			var n = ttr.acceptNumber();
-			if (!n) throw new Error("Unexpected symbol " + ttr.symbol + ", expected hour");
-			options.byhour = [parseInt(n[0], 10)];
-			while (ttr.accept("comma")) {
-				n = ttr.acceptNumber();
-				if (!n) throw new Error("Unexpected symbol " + ttr.symbol + "; expected hour");
-				options.byhour.push(parseInt(n[0], 10));
-			}
-		} while (ttr.accept("comma") || ttr.accept("at"));
-	}
-	function decodeM() {
-		switch (ttr.symbol) {
-			case "january": return 1;
-			case "february": return 2;
-			case "march": return 3;
-			case "april": return 4;
-			case "may": return 5;
-			case "june": return 6;
-			case "july": return 7;
-			case "august": return 8;
-			case "september": return 9;
-			case "october": return 10;
-			case "november": return 11;
-			case "december": return 12;
-			default: return false;
-		}
-	}
-	function decodeWKD() {
-		switch (ttr.symbol) {
-			case "monday":
-			case "tuesday":
-			case "wednesday":
-			case "thursday":
-			case "friday":
-			case "saturday":
-			case "sunday": return ttr.symbol.substr(0, 2).toUpperCase();
-			default: return false;
-		}
-	}
-	function decodeNTH() {
-		switch (ttr.symbol) {
-			case "last":
-				ttr.nextSymbol();
-				return -1;
-			case "first":
-				ttr.nextSymbol();
-				return 1;
-			case "second":
-				ttr.nextSymbol();
-				return ttr.accept("last") ? -2 : 2;
-			case "third":
-				ttr.nextSymbol();
-				return ttr.accept("last") ? -3 : 3;
-			case "nth":
-				var v = parseInt(ttr.value[1], 10);
-				if (v < -366 || v > 366) throw new Error("Nth out of range: " + v);
-				ttr.nextSymbol();
-				return ttr.accept("last") ? -v : v;
-			default: return false;
-		}
-	}
-	function MDAYs() {
-		ttr.accept("on");
-		ttr.accept("the");
-		var nth = decodeNTH();
-		if (!nth) return;
-		options.bymonthday = [nth];
-		ttr.nextSymbol();
-		while (ttr.accept("comma")) {
-			nth = decodeNTH();
-			if (!nth) throw new Error("Unexpected symbol " + ttr.symbol + "; expected monthday");
-			options.bymonthday.push(nth);
-			ttr.nextSymbol();
-		}
-	}
-	function F() {
-		if (ttr.symbol === "until") {
-			var date = Date.parse(ttr.text);
-			if (!date) throw new Error("Cannot parse until date:" + ttr.text);
-			options.until = new Date(date);
-		} else if (ttr.accept("for")) {
-			options.count = parseInt(ttr.value[0], 10);
-			ttr.expect("number");
-		}
-	}
-}
-// node_modules/rrule/dist/esm/types.js
-var Frequency;
-(function(Frequency) {
-	Frequency[Frequency["YEARLY"] = 0] = "YEARLY";
-	Frequency[Frequency["MONTHLY"] = 1] = "MONTHLY";
-	Frequency[Frequency["WEEKLY"] = 2] = "WEEKLY";
-	Frequency[Frequency["DAILY"] = 3] = "DAILY";
-	Frequency[Frequency["HOURLY"] = 4] = "HOURLY";
-	Frequency[Frequency["MINUTELY"] = 5] = "MINUTELY";
-	Frequency[Frequency["SECONDLY"] = 6] = "SECONDLY";
-})(Frequency || (Frequency = {}));
-function freqIsDailyOrGreater(freq) {
-	return freq < Frequency.HOURLY;
-}
-// node_modules/rrule/dist/esm/nlp/index.js
-/**
-*
-* Implementation of RRule.fromText() and RRule::toText().
-*
-*
-* On the client side, this file needs to be included
-* when those functions are used.
-*
-*/
-/**
-* Will be able to convert some of the below described rules from
-* text format to a rule object.
-*
-*
-* RULES
-*
-* Every ([n])
-* day(s)
-* | [weekday], ..., (and) [weekday]
-* | weekday(s)
-* | week(s)
-* | month(s)
-* | [month], ..., (and) [month]
-* | year(s)
-*
-*
-* Plus 0, 1, or multiple of these:
-*
-* on [weekday], ..., (or) [weekday] the [monthday], [monthday], ... (or) [monthday]
-*
-* on [weekday], ..., (and) [weekday]
-*
-* on the [monthday], [monthday], ... (and) [monthday] (day of the month)
-*
-* on the [nth-weekday], ..., (and) [nth-weekday] (of the month/year)
-*
-*
-* Plus 0 or 1 of these:
-*
-* for [n] time(s)
-*
-* until [date]
-*
-* Plus (.)
-*
-*
-* Definitely no supported for parsing:
-*
-* (for year):
-* in week(s) [n], ..., (and) [n]
-*
-* on the [yearday], ..., (and) [n] day of the year
-* on day [yearday], ..., (and) [n]
-*
-*
-* NON-TERMINALS
-*
-* [n]: 1, 2 ..., one, two, three ..
-* [month]: January, February, March, April, May, ... December
-* [weekday]: Monday, ... Sunday
-* [nth-weekday]: first [weekday], 2nd [weekday], ... last [weekday], ...
-* [monthday]: first, 1., 2., 1st, 2nd, second, ... 31st, last day, 2nd last day, ..
-* [date]:
-* - [month] (0-31(,) ([year])),
-* - (the) 0-31.(1-12.([year])),
-* - (the) 0-31/(1-12/([year])),
-* - [weekday]
-*
-* [year]: 0000, 0001, ... 01, 02, ..
-*
-* Definitely not supported for parsing:
-*
-* [yearday]: first, 1., 2., 1st, 2nd, second, ... 366th, last day, 2nd last day, ..
-*
-* @param {String} text
-* @return {Object, Boolean} the rule, or null.
-*/
-var fromText = function(text, language) {
-	if (language === void 0) language = ENGLISH;
-	return new RRule(parseText(text, language) || void 0);
-};
-var common = [
-	"count",
-	"until",
-	"interval",
-	"byweekday",
-	"bymonthday",
-	"bymonth"
-];
-ToText.IMPLEMENTED = [];
-ToText.IMPLEMENTED[Frequency.HOURLY] = common;
-ToText.IMPLEMENTED[Frequency.MINUTELY] = common;
-ToText.IMPLEMENTED[Frequency.DAILY] = ["byhour"].concat(common);
-ToText.IMPLEMENTED[Frequency.WEEKLY] = common;
-ToText.IMPLEMENTED[Frequency.MONTHLY] = common;
-ToText.IMPLEMENTED[Frequency.YEARLY] = ["byweekno", "byyearday"].concat(common);
-var toText = function(rrule, gettext, language, dateFormatter) {
-	return new ToText(rrule, gettext, language, dateFormatter).toString();
-};
-var isFullyConvertible = ToText.isFullyConvertible;
-// node_modules/rrule/dist/esm/datetime.js
-var Time = function() {
-	function Time(hour, minute, second, millisecond) {
-		this.hour = hour;
-		this.minute = minute;
-		this.second = second;
-		this.millisecond = millisecond || 0;
-	}
-	Time.prototype.getHours = function() {
-		return this.hour;
-	};
-	Time.prototype.getMinutes = function() {
-		return this.minute;
-	};
-	Time.prototype.getSeconds = function() {
-		return this.second;
-	};
-	Time.prototype.getMilliseconds = function() {
-		return this.millisecond;
-	};
-	Time.prototype.getTime = function() {
-		return (this.hour * 60 * 60 + this.minute * 60 + this.second) * 1e3 + this.millisecond;
-	};
-	return Time;
-}();
-var DateTime = function(_super) {
-	__extends(DateTime, _super);
-	function DateTime(year, month, day, hour, minute, second, millisecond) {
-		var _this = _super.call(this, hour, minute, second, millisecond) || this;
-		_this.year = year;
-		_this.month = month;
-		_this.day = day;
-		return _this;
-	}
-	DateTime.fromDate = function(date) {
-		return new this(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), date.getUTCHours(), date.getUTCMinutes(), date.getUTCSeconds(), date.valueOf() % 1e3);
-	};
-	DateTime.prototype.getWeekday = function() {
-		return getWeekday(new Date(this.getTime()));
-	};
-	DateTime.prototype.getTime = function() {
-		return new Date(Date.UTC(this.year, this.month - 1, this.day, this.hour, this.minute, this.second, this.millisecond)).getTime();
-	};
-	DateTime.prototype.getDay = function() {
-		return this.day;
-	};
-	DateTime.prototype.getMonth = function() {
-		return this.month;
-	};
-	DateTime.prototype.getYear = function() {
-		return this.year;
-	};
-	DateTime.prototype.addYears = function(years) {
-		this.year += years;
-	};
-	DateTime.prototype.addMonths = function(months) {
-		this.month += months;
-		if (this.month > 12) {
-			var yearDiv = Math.floor(this.month / 12);
-			var monthMod = pymod(this.month, 12);
-			this.month = monthMod;
-			this.year += yearDiv;
-			if (this.month === 0) {
-				this.month = 12;
-				--this.year;
-			}
-		}
-	};
-	DateTime.prototype.addWeekly = function(days, wkst) {
-		if (wkst > this.getWeekday()) this.day += -(this.getWeekday() + 1 + (6 - wkst)) + days * 7;
-		else this.day += -(this.getWeekday() - wkst) + days * 7;
-		this.fixDay();
-	};
-	DateTime.prototype.addDaily = function(days) {
-		this.day += days;
-		this.fixDay();
-	};
-	DateTime.prototype.addHours = function(hours, filtered, byhour) {
-		if (filtered) this.hour += Math.floor((23 - this.hour) / hours) * hours;
-		for (;;) {
-			this.hour += hours;
-			var _a = divmod(this.hour, 24), dayDiv = _a.div, hourMod = _a.mod;
-			if (dayDiv) {
-				this.hour = hourMod;
-				this.addDaily(dayDiv);
-			}
-			if (empty(byhour) || includes(byhour, this.hour)) break;
-		}
-	};
-	DateTime.prototype.addMinutes = function(minutes, filtered, byhour, byminute) {
-		if (filtered) this.minute += Math.floor((1439 - (this.hour * 60 + this.minute)) / minutes) * minutes;
-		for (;;) {
-			this.minute += minutes;
-			var _a = divmod(this.minute, 60), hourDiv = _a.div, minuteMod = _a.mod;
-			if (hourDiv) {
-				this.minute = minuteMod;
-				this.addHours(hourDiv, false, byhour);
-			}
-			if ((empty(byhour) || includes(byhour, this.hour)) && (empty(byminute) || includes(byminute, this.minute))) break;
-		}
-	};
-	DateTime.prototype.addSeconds = function(seconds, filtered, byhour, byminute, bysecond) {
-		if (filtered) this.second += Math.floor((86399 - (this.hour * 3600 + this.minute * 60 + this.second)) / seconds) * seconds;
-		for (;;) {
-			this.second += seconds;
-			var _a = divmod(this.second, 60), minuteDiv = _a.div, secondMod = _a.mod;
-			if (minuteDiv) {
-				this.second = secondMod;
-				this.addMinutes(minuteDiv, false, byhour, byminute);
-			}
-			if ((empty(byhour) || includes(byhour, this.hour)) && (empty(byminute) || includes(byminute, this.minute)) && (empty(bysecond) || includes(bysecond, this.second))) break;
-		}
-	};
-	DateTime.prototype.fixDay = function() {
-		if (this.day <= 28) return;
-		var daysinmonth = monthRange(this.year, this.month - 1)[1];
-		if (this.day <= daysinmonth) return;
-		while (this.day > daysinmonth) {
-			this.day -= daysinmonth;
-			++this.month;
-			if (this.month === 13) {
-				this.month = 1;
-				++this.year;
-				if (this.year > 9999) return;
-			}
-			daysinmonth = monthRange(this.year, this.month - 1)[1];
-		}
-	};
-	DateTime.prototype.add = function(options, filtered) {
-		var freq = options.freq, interval = options.interval, wkst = options.wkst, byhour = options.byhour, byminute = options.byminute, bysecond = options.bysecond;
-		switch (freq) {
-			case Frequency.YEARLY: return this.addYears(interval);
-			case Frequency.MONTHLY: return this.addMonths(interval);
-			case Frequency.WEEKLY: return this.addWeekly(interval, wkst);
-			case Frequency.DAILY: return this.addDaily(interval);
-			case Frequency.HOURLY: return this.addHours(interval, filtered, byhour);
-			case Frequency.MINUTELY: return this.addMinutes(interval, filtered, byhour, byminute);
-			case Frequency.SECONDLY: return this.addSeconds(interval, filtered, byhour, byminute, bysecond);
-		}
-	};
-	return DateTime;
-}(Time);
-// node_modules/rrule/dist/esm/parseoptions.js
-function initializeOptions$1(options) {
-	var invalid = [];
-	var keys = Object.keys(options);
-	for (var _i = 0, keys_1 = keys; _i < keys_1.length; _i++) {
-		var key = keys_1[_i];
-		if (!includes(defaultKeys, key)) invalid.push(key);
-		if (isDate(options[key]) && !isValidDate(options[key])) invalid.push(key);
-	}
-	if (invalid.length) throw new Error("Invalid options: " + invalid.join(", "));
-	return __assign({}, options);
-}
-function parseOptions(options) {
-	var opts = __assign(__assign({}, DEFAULT_OPTIONS$1), initializeOptions$1(options));
-	if (isPresent(opts.byeaster)) opts.freq = RRule.YEARLY;
-	if (!(isPresent(opts.freq) && RRule.FREQUENCIES[opts.freq])) throw new Error("Invalid frequency: ".concat(opts.freq, " ").concat(options.freq));
-	if (!opts.dtstart) opts.dtstart = new Date((/* @__PURE__ */ new Date()).setMilliseconds(0));
-	if (!isPresent(opts.wkst)) opts.wkst = RRule.MO.weekday;
-	else if (isNumber(opts.wkst)) {} else opts.wkst = opts.wkst.weekday;
-	if (isPresent(opts.bysetpos)) {
-		if (isNumber(opts.bysetpos)) opts.bysetpos = [opts.bysetpos];
-		for (var i = 0; i < opts.bysetpos.length; i++) {
-			var v = opts.bysetpos[i];
-			if (v === 0 || !(v >= -366 && v <= 366)) throw new Error("bysetpos must be between 1 and 366, or between -366 and -1");
-		}
-	}
-	if (!(Boolean(opts.byweekno) || notEmpty(opts.byweekno) || notEmpty(opts.byyearday) || Boolean(opts.bymonthday) || notEmpty(opts.bymonthday) || isPresent(opts.byweekday) || isPresent(opts.byeaster))) switch (opts.freq) {
-		case RRule.YEARLY:
-			if (!opts.bymonth) opts.bymonth = opts.dtstart.getUTCMonth() + 1;
-			opts.bymonthday = opts.dtstart.getUTCDate();
-			break;
-		case RRule.MONTHLY:
-			opts.bymonthday = opts.dtstart.getUTCDate();
-			break;
-		case RRule.WEEKLY: opts.byweekday = [getWeekday(opts.dtstart)];
-	}
-	if (isPresent(opts.bymonth) && !isArray(opts.bymonth)) opts.bymonth = [opts.bymonth];
-	if (isPresent(opts.byyearday) && !isArray(opts.byyearday) && isNumber(opts.byyearday)) opts.byyearday = [opts.byyearday];
-	if (!isPresent(opts.bymonthday)) {
-		opts.bymonthday = [];
-		opts.bynmonthday = [];
-	} else if (isArray(opts.bymonthday)) {
-		var bymonthday = [];
-		var bynmonthday = [];
-		for (var i = 0; i < opts.bymonthday.length; i++) {
-			var v = opts.bymonthday[i];
-			if (v > 0) bymonthday.push(v);
-			else if (v < 0) bynmonthday.push(v);
-		}
-		opts.bymonthday = bymonthday;
-		opts.bynmonthday = bynmonthday;
-	} else if (opts.bymonthday < 0) {
-		opts.bynmonthday = [opts.bymonthday];
-		opts.bymonthday = [];
-	} else {
-		opts.bynmonthday = [];
-		opts.bymonthday = [opts.bymonthday];
-	}
-	if (isPresent(opts.byweekno) && !isArray(opts.byweekno)) opts.byweekno = [opts.byweekno];
-	if (!isPresent(opts.byweekday)) opts.bynweekday = null;
-	else if (isNumber(opts.byweekday)) {
-		opts.byweekday = [opts.byweekday];
-		opts.bynweekday = null;
-	} else if (isWeekdayStr(opts.byweekday)) {
-		opts.byweekday = [Weekday.fromStr(opts.byweekday).weekday];
-		opts.bynweekday = null;
-	} else if (opts.byweekday instanceof Weekday) {
-		if (!opts.byweekday.n || opts.freq > RRule.MONTHLY) {
-			opts.byweekday = [opts.byweekday.weekday];
-			opts.bynweekday = null;
-		} else {
-			opts.bynweekday = [[opts.byweekday.weekday, opts.byweekday.n]];
-			opts.byweekday = null;
-		}
-	} else {
-		var byweekday = [];
-		var bynweekday = [];
-		for (var i = 0; i < opts.byweekday.length; i++) {
-			var wday = opts.byweekday[i];
-			if (isNumber(wday)) {
-				byweekday.push(wday);
-				continue;
-			} else if (isWeekdayStr(wday)) {
-				byweekday.push(Weekday.fromStr(wday).weekday);
-				continue;
-			}
-			if (!wday.n || opts.freq > RRule.MONTHLY) byweekday.push(wday.weekday);
-			else bynweekday.push([wday.weekday, wday.n]);
-		}
-		opts.byweekday = notEmpty(byweekday) ? byweekday : null;
-		opts.bynweekday = notEmpty(bynweekday) ? bynweekday : null;
-	}
-	if (!isPresent(opts.byhour)) opts.byhour = opts.freq < RRule.HOURLY ? [opts.dtstart.getUTCHours()] : null;
-	else if (isNumber(opts.byhour)) opts.byhour = [opts.byhour];
-	if (!isPresent(opts.byminute)) opts.byminute = opts.freq < RRule.MINUTELY ? [opts.dtstart.getUTCMinutes()] : null;
-	else if (isNumber(opts.byminute)) opts.byminute = [opts.byminute];
-	if (!isPresent(opts.bysecond)) opts.bysecond = opts.freq < RRule.SECONDLY ? [opts.dtstart.getUTCSeconds()] : null;
-	else if (isNumber(opts.bysecond)) opts.bysecond = [opts.bysecond];
-	return { parsedOptions: opts };
-}
-function buildTimeset(opts) {
-	var millisecondModulo = opts.dtstart.getTime() % 1e3;
-	if (!freqIsDailyOrGreater(opts.freq)) return [];
-	var timeset = [];
-	opts.byhour.forEach(function(hour) {
-		opts.byminute.forEach(function(minute) {
-			opts.bysecond.forEach(function(second) {
-				timeset.push(new Time(hour, minute, second, millisecondModulo));
-			});
-		});
-	});
-	return timeset;
-}
-// node_modules/rrule/dist/esm/parsestring.js
-function parseString(rfcString) {
-	var options = rfcString.split("\n").map(parseLine).filter(function(x) {
-		return x !== null;
-	});
-	return __assign(__assign({}, options[0]), options[1]);
-}
-function parseDtstart(line) {
-	var options = {};
-	var dtstartWithZone = /DTSTART(?:;TZID=([^:=]+?))?(?::|=)([^;\s]+)/i.exec(line);
-	if (!dtstartWithZone) return options;
-	var tzid = dtstartWithZone[1], dtstart = dtstartWithZone[2];
-	if (tzid) options.tzid = tzid;
-	options.dtstart = untilStringToDate(dtstart);
-	return options;
-}
-function parseLine(rfcString) {
-	rfcString = rfcString.replace(/^\s+|\s+$/, "");
-	if (!rfcString.length) return null;
-	var header = /^([A-Z]+?)[:;]/.exec(rfcString.toUpperCase());
-	if (!header) return parseRrule(rfcString);
-	var key = header[1];
-	switch (key.toUpperCase()) {
-		case "RRULE":
-		case "EXRULE": return parseRrule(rfcString);
-		case "DTSTART": return parseDtstart(rfcString);
-		default: throw new Error("Unsupported RFC prop ".concat(key, " in ").concat(rfcString));
-	}
-}
-function parseRrule(line) {
-	var options = parseDtstart(line.replace(/^RRULE:/i, ""));
-	line.replace(/^(?:RRULE|EXRULE):/i, "").split(";").forEach(function(attr) {
-		var _a = attr.split("="), key = _a[0], value = _a[1];
-		switch (key.toUpperCase()) {
-			case "FREQ":
-				options.freq = Frequency[value.toUpperCase()];
-				break;
-			case "WKST":
-				options.wkst = Days[value.toUpperCase()];
-				break;
-			case "COUNT":
-			case "INTERVAL":
-			case "BYSETPOS":
-			case "BYMONTH":
-			case "BYMONTHDAY":
-			case "BYYEARDAY":
-			case "BYWEEKNO":
-			case "BYHOUR":
-			case "BYMINUTE":
-			case "BYSECOND":
-				var num = parseNumber(value);
-				var optionKey = key.toLowerCase();
-				options[optionKey] = num;
-				break;
-			case "BYWEEKDAY":
-			case "BYDAY":
-				options.byweekday = parseWeekday(value);
-				break;
-			case "DTSTART":
-			case "TZID":
-				var dtstart = parseDtstart(line);
-				options.tzid = dtstart.tzid;
-				options.dtstart = dtstart.dtstart;
-				break;
-			case "UNTIL":
-				options.until = untilStringToDate(value);
-				break;
-			case "BYEASTER":
-				options.byeaster = Number(value);
-				break;
-			default: throw new Error("Unknown RRULE property '" + key + "'");
-		}
-	});
-	return options;
-}
-function parseNumber(value) {
-	if (value.indexOf(",") !== -1) return value.split(",").map(parseIndividualNumber);
-	return parseIndividualNumber(value);
-}
-function parseIndividualNumber(value) {
-	if (/^[+-]?\d+$/.test(value)) return Number(value);
-	return value;
-}
-function parseWeekday(value) {
-	return value.split(",").map(function(day) {
-		if (day.length === 2) return Days[day];
-		var parts = day.match(/^([+-]?\d{1,2})([A-Z]{2})$/);
-		if (!parts || parts.length < 3) throw new SyntaxError("Invalid weekday string: ".concat(day));
-		var n = Number(parts[1]);
-		var wday = Days[parts[2]].weekday;
-		return new Weekday(wday, n);
-	});
-}
-// node_modules/rrule/dist/esm/datewithzone.js
-var DateWithZone = function() {
-	function DateWithZone(date, tzid) {
-		if (isNaN(date.getTime())) throw new RangeError("Invalid date passed to DateWithZone");
-		this.date = date;
-		this.tzid = tzid;
-	}
-	Object.defineProperty(DateWithZone.prototype, "isUTC", {
-		get: function() {
-			return !this.tzid || this.tzid.toUpperCase() === "UTC";
-		},
-		enumerable: false,
-		configurable: true
-	});
-	DateWithZone.prototype.toString = function() {
-		var datestr = timeToUntilString(this.date.getTime(), this.isUTC);
-		if (!this.isUTC) return ";TZID=".concat(this.tzid, ":").concat(datestr);
-		return ":".concat(datestr);
-	};
-	DateWithZone.prototype.getTime = function() {
-		return this.date.getTime();
-	};
-	DateWithZone.prototype.rezonedDate = function() {
-		if (this.isUTC) return this.date;
-		return dateInTimeZone(this.date, this.tzid);
-	};
-	return DateWithZone;
-}();
-// node_modules/rrule/dist/esm/optionstostring.js
-function optionsToString(options) {
-	var rrule = [];
-	var dtstart = "";
-	var keys = Object.keys(options);
-	var defaultKeys = Object.keys(DEFAULT_OPTIONS$1);
-	for (var i = 0; i < keys.length; i++) {
-		if (keys[i] === "tzid") continue;
-		if (!includes(defaultKeys, keys[i])) continue;
-		var key = keys[i].toUpperCase();
-		var value = options[keys[i]];
-		var outValue = "";
-		if (!isPresent(value) || isArray(value) && !value.length) continue;
-		switch (key) {
-			case "FREQ":
-				outValue = RRule.FREQUENCIES[options.freq];
-				break;
-			case "WKST":
-				if (isNumber(value)) outValue = new Weekday(value).toString();
-				else outValue = value.toString();
-				break;
-			case "BYWEEKDAY":
-				key = "BYDAY";
-				outValue = toArray(value).map(function(wday) {
-					if (wday instanceof Weekday) return wday;
-					if (isArray(wday)) return new Weekday(wday[0], wday[1]);
-					return new Weekday(wday);
-				}).toString();
-				break;
-			case "DTSTART":
-				dtstart = buildDtstart(value, options.tzid);
-				break;
-			case "UNTIL":
-				outValue = timeToUntilString(value, !options.tzid);
-				break;
-			default: if (isArray(value)) {
-				var strValues = [];
-				for (var j = 0; j < value.length; j++) strValues[j] = String(value[j]);
-				outValue = strValues.toString();
-			} else outValue = String(value);
-		}
-		if (outValue) rrule.push([key, outValue]);
-	}
-	var rules = rrule.map(function(_a) {
-		var key = _a[0], value = _a[1];
-		return "".concat(key, "=").concat(value.toString());
-	}).join(";");
-	var ruleString = "";
-	if (rules !== "") ruleString = "RRULE:".concat(rules);
-	return [dtstart, ruleString].filter(function(x) {
-		return !!x;
-	}).join("\n");
-}
-function buildDtstart(dtstart, tzid) {
-	if (!dtstart) return "";
-	return "DTSTART" + new DateWithZone(new Date(dtstart), tzid).toString();
-}
-// node_modules/rrule/dist/esm/cache.js
-function argsMatch(left, right) {
-	if (Array.isArray(left)) {
-		if (!Array.isArray(right)) return false;
-		if (left.length !== right.length) return false;
-		return left.every(function(date, i) {
-			return date.getTime() === right[i].getTime();
-		});
-	}
-	if (left instanceof Date) return right instanceof Date && left.getTime() === right.getTime();
-	return left === right;
-}
-var Cache = function() {
-	function Cache() {
-		this.all = false;
-		this.before = [];
-		this.after = [];
-		this.between = [];
-	}
-	/**
-	* @param {String} what - all/before/after/between
-	* @param {Array,Date} value - an array of dates, one date, or null
-	* @param {Object?} args - _iter arguments
-	*/
-	Cache.prototype._cacheAdd = function(what, value, args) {
-		if (value) value = value instanceof Date ? clone(value) : cloneDates(value);
-		if (what === "all") this.all = value;
-		else {
-			args._value = value;
-			this[what].push(args);
-		}
-	};
-	/**
-	* @return false - not in the cache
-	* @return null  - cached, but zero occurrences (before/after)
-	* @return Date  - cached (before/after)
-	* @return []    - cached, but zero occurrences (all/between)
-	* @return [Date1, DateN] - cached (all/between)
-	*/
-	Cache.prototype._cacheGet = function(what, args) {
-		var cached = false;
-		var argsKeys = args ? Object.keys(args) : [];
-		var findCacheDiff = function(item) {
-			for (var i = 0; i < argsKeys.length; i++) {
-				var key = argsKeys[i];
-				if (!argsMatch(args[key], item[key])) return true;
-			}
-			return false;
-		};
-		var cachedObject = this[what];
-		if (what === "all") cached = this.all;
-		else if (isArray(cachedObject)) for (var i = 0; i < cachedObject.length; i++) {
-			var item = cachedObject[i];
-			if (argsKeys.length && findCacheDiff(item)) continue;
-			cached = item._value;
-			break;
-		}
-		if (!cached && this.all) {
-			var iterResult = new IterResult(what, args);
-			for (var i = 0; i < this.all.length; i++) if (!iterResult.accept(this.all[i])) break;
-			cached = iterResult.getValue();
-			this._cacheAdd(what, cached, args);
-		}
-		return isArray(cached) ? cloneDates(cached) : cached instanceof Date ? clone(cached) : cached;
-	};
-	return Cache;
-}();
-// node_modules/rrule/dist/esm/masks.js
-var M365MASK = __spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray([], repeat(1, 31), true), repeat(2, 28), true), repeat(3, 31), true), repeat(4, 30), true), repeat(5, 31), true), repeat(6, 30), true), repeat(7, 31), true), repeat(8, 31), true), repeat(9, 30), true), repeat(10, 31), true), repeat(11, 30), true), repeat(12, 31), true), repeat(1, 7), true);
-var M366MASK = __spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray([], repeat(1, 31), true), repeat(2, 29), true), repeat(3, 31), true), repeat(4, 30), true), repeat(5, 31), true), repeat(6, 30), true), repeat(7, 31), true), repeat(8, 31), true), repeat(9, 30), true), repeat(10, 31), true), repeat(11, 30), true), repeat(12, 31), true), repeat(1, 7), true);
-var M28 = range(1, 29);
-var M29 = range(1, 30);
-var M30 = range(1, 31);
-var M31 = range(1, 32);
-var MDAY366MASK = __spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray([], M31, true), M29, true), M31, true), M30, true), M31, true), M30, true), M31, true), M31, true), M30, true), M31, true), M30, true), M31, true), M31.slice(0, 7), true);
-var MDAY365MASK = __spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray([], M31, true), M28, true), M31, true), M30, true), M31, true), M30, true), M31, true), M31, true), M30, true), M31, true), M30, true), M31, true), M31.slice(0, 7), true);
-var NM28 = range(-28, 0);
-var NM29 = range(-29, 0);
-var NM30 = range(-30, 0);
-var NM31 = range(-31, 0);
-var NMDAY366MASK = __spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray([], NM31, true), NM29, true), NM31, true), NM30, true), NM31, true), NM30, true), NM31, true), NM31, true), NM30, true), NM31, true), NM30, true), NM31, true), NM31.slice(0, 7), true);
-var NMDAY365MASK = __spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray(__spreadArray([], NM31, true), NM28, true), NM31, true), NM30, true), NM31, true), NM30, true), NM31, true), NM31, true), NM30, true), NM31, true), NM30, true), NM31, true), NM31.slice(0, 7), true);
-var M366RANGE = [
-	0,
-	31,
-	60,
-	91,
-	121,
-	152,
-	182,
-	213,
-	244,
-	274,
-	305,
-	335,
-	366
-];
-var M365RANGE = [
-	0,
-	31,
-	59,
-	90,
-	120,
-	151,
-	181,
-	212,
-	243,
-	273,
-	304,
-	334,
-	365
-];
-var WDAYMASK = (function() {
-	var wdaymask = [];
-	for (var i = 0; i < 55; i++) wdaymask = wdaymask.concat(range(7));
-	return wdaymask;
-})();
-// node_modules/rrule/dist/esm/iterinfo/yearinfo.js
-function rebuildYear(year, options) {
-	var firstyday = datetime(year, 1, 1);
-	var yearlen = isLeapYear(year) ? 366 : 365;
-	var nextyearlen = isLeapYear(year + 1) ? 366 : 365;
-	var yearordinal = toOrdinal(firstyday);
-	var yearweekday = getWeekday(firstyday);
-	var result = __assign(__assign({
-		yearlen,
-		nextyearlen,
-		yearordinal,
-		yearweekday
-	}, baseYearMasks(year)), { wnomask: null });
-	if (empty(options.byweekno)) return result;
-	result.wnomask = repeat(0, yearlen + 7);
-	var firstwkst;
-	var wyearlen;
-	var no1wkst = firstwkst = pymod(7 - yearweekday + options.wkst, 7);
-	if (no1wkst >= 4) {
-		no1wkst = 0;
-		wyearlen = result.yearlen + pymod(yearweekday - options.wkst, 7);
-	} else wyearlen = yearlen - no1wkst;
-	var div = Math.floor(wyearlen / 7);
-	var mod = pymod(wyearlen, 7);
-	var numweeks = Math.floor(div + mod / 4);
-	for (var j = 0; j < options.byweekno.length; j++) {
-		var n = options.byweekno[j];
-		if (n < 0) n += numweeks + 1;
-		if (!(n > 0 && n <= numweeks)) continue;
-		var i = void 0;
-		if (n > 1) {
-			i = no1wkst + (n - 1) * 7;
-			if (no1wkst !== firstwkst) i -= 7 - firstwkst;
-		} else i = no1wkst;
-		for (var k = 0; k < 7; k++) {
-			result.wnomask[i] = 1;
-			i++;
-			if (result.wdaymask[i] === options.wkst) break;
-		}
-	}
-	if (includes(options.byweekno, 1)) {
-		var i = no1wkst + numweeks * 7;
-		if (no1wkst !== firstwkst) i -= 7 - firstwkst;
-		if (i < yearlen) for (var j = 0; j < 7; j++) {
-			result.wnomask[i] = 1;
-			i += 1;
-			if (result.wdaymask[i] === options.wkst) break;
-		}
-	}
-	if (no1wkst) {
-		var lnumweeks = void 0;
-		if (!includes(options.byweekno, -1)) {
-			var lyearweekday = getWeekday(datetime(year - 1, 1, 1));
-			var lno1wkst = pymod(7 - lyearweekday.valueOf() + options.wkst, 7);
-			var lyearlen = isLeapYear(year - 1) ? 366 : 365;
-			var weekst = void 0;
-			if (lno1wkst >= 4) {
-				lno1wkst = 0;
-				weekst = lyearlen + pymod(lyearweekday - options.wkst, 7);
-			} else weekst = yearlen - no1wkst;
-			lnumweeks = Math.floor(52 + pymod(weekst, 7) / 4);
-		} else lnumweeks = -1;
-		if (includes(options.byweekno, lnumweeks)) for (var i = 0; i < no1wkst; i++) result.wnomask[i] = 1;
-	}
-	return result;
-}
-function baseYearMasks(year) {
-	var yearlen = isLeapYear(year) ? 366 : 365;
-	var wday = getWeekday(datetime(year, 1, 1));
-	if (yearlen === 365) return {
-		mmask: M365MASK,
-		mdaymask: MDAY365MASK,
-		nmdaymask: NMDAY365MASK,
-		wdaymask: WDAYMASK.slice(wday),
-		mrange: M365RANGE
-	};
-	return {
-		mmask: M366MASK,
-		mdaymask: MDAY366MASK,
-		nmdaymask: NMDAY366MASK,
-		wdaymask: WDAYMASK.slice(wday),
-		mrange: M366RANGE
-	};
-}
-// node_modules/rrule/dist/esm/iterinfo/monthinfo.js
-function rebuildMonth(year, month, yearlen, mrange, wdaymask, options) {
-	var result = {
-		lastyear: year,
-		lastmonth: month,
-		nwdaymask: []
-	};
-	var ranges = [];
-	if (options.freq === RRule.YEARLY) {
-		if (empty(options.bymonth)) ranges = [[0, yearlen]];
-		else for (var j = 0; j < options.bymonth.length; j++) {
-			month = options.bymonth[j];
-			ranges.push(mrange.slice(month - 1, month + 1));
-		}
-	} else if (options.freq === RRule.MONTHLY) ranges = [mrange.slice(month - 1, month + 1)];
-	if (empty(ranges)) return result;
-	result.nwdaymask = repeat(0, yearlen);
-	for (var j = 0; j < ranges.length; j++) {
-		var rang = ranges[j];
-		var first = rang[0];
-		var last = rang[1] - 1;
-		for (var k = 0; k < options.bynweekday.length; k++) {
-			var i = void 0;
-			var _a = options.bynweekday[k], wday = _a[0], n = _a[1];
-			if (n < 0) {
-				i = last + (n + 1) * 7;
-				i -= pymod(wdaymask[i] - wday, 7);
-			} else {
-				i = first + (n - 1) * 7;
-				i += pymod(7 - wdaymask[i] + wday, 7);
-			}
-			if (first <= i && i <= last) result.nwdaymask[i] = 1;
-		}
-	}
-	return result;
-}
-// node_modules/rrule/dist/esm/iterinfo/easter.js
-function easter(y, offset) {
-	if (offset === void 0) offset = 0;
-	var a = y % 19;
-	var b = Math.floor(y / 100);
-	var c = y % 100;
-	var d = Math.floor(b / 4);
-	var e = b % 4;
-	var f = Math.floor((b + 8) / 25);
-	var g = Math.floor((b - f + 1) / 3);
-	var h = Math.floor(19 * a + b - d - g + 15) % 30;
-	var i = Math.floor(c / 4);
-	var k = c % 4;
-	var l = Math.floor(32 + 2 * e + 2 * i - h - k) % 7;
-	var m = Math.floor((a + 11 * h + 22 * l) / 451);
-	var month = Math.floor((h + l - 7 * m + 114) / 31);
-	var day = (h + l - 7 * m + 114) % 31 + 1;
-	var date = Date.UTC(y, month - 1, day + offset);
-	return [Math.ceil((date - Date.UTC(y, 0, 1)) / 864e5)];
-}
-// node_modules/rrule/dist/esm/iterinfo/index.js
-var Iterinfo = function() {
-	function Iterinfo(options) {
-		this.options = options;
-	}
-	Iterinfo.prototype.rebuild = function(year, month) {
-		var options = this.options;
-		if (year !== this.lastyear) this.yearinfo = rebuildYear(year, options);
-		if (notEmpty(options.bynweekday) && (month !== this.lastmonth || year !== this.lastyear)) {
-			var _a = this.yearinfo, yearlen = _a.yearlen, mrange = _a.mrange, wdaymask = _a.wdaymask;
-			this.monthinfo = rebuildMonth(year, month, yearlen, mrange, wdaymask, options);
-		}
-		if (isPresent(options.byeaster)) this.eastermask = easter(year, options.byeaster);
-	};
-	Object.defineProperty(Iterinfo.prototype, "lastyear", {
-		get: function() {
-			return this.monthinfo ? this.monthinfo.lastyear : null;
-		},
-		enumerable: false,
-		configurable: true
-	});
-	Object.defineProperty(Iterinfo.prototype, "lastmonth", {
-		get: function() {
-			return this.monthinfo ? this.monthinfo.lastmonth : null;
-		},
-		enumerable: false,
-		configurable: true
-	});
-	Object.defineProperty(Iterinfo.prototype, "yearlen", {
-		get: function() {
-			return this.yearinfo.yearlen;
-		},
-		enumerable: false,
-		configurable: true
-	});
-	Object.defineProperty(Iterinfo.prototype, "yearordinal", {
-		get: function() {
-			return this.yearinfo.yearordinal;
-		},
-		enumerable: false,
-		configurable: true
-	});
-	Object.defineProperty(Iterinfo.prototype, "mrange", {
-		get: function() {
-			return this.yearinfo.mrange;
-		},
-		enumerable: false,
-		configurable: true
-	});
-	Object.defineProperty(Iterinfo.prototype, "wdaymask", {
-		get: function() {
-			return this.yearinfo.wdaymask;
-		},
-		enumerable: false,
-		configurable: true
-	});
-	Object.defineProperty(Iterinfo.prototype, "mmask", {
-		get: function() {
-			return this.yearinfo.mmask;
-		},
-		enumerable: false,
-		configurable: true
-	});
-	Object.defineProperty(Iterinfo.prototype, "wnomask", {
-		get: function() {
-			return this.yearinfo.wnomask;
-		},
-		enumerable: false,
-		configurable: true
-	});
-	Object.defineProperty(Iterinfo.prototype, "nwdaymask", {
-		get: function() {
-			return this.monthinfo ? this.monthinfo.nwdaymask : [];
-		},
-		enumerable: false,
-		configurable: true
-	});
-	Object.defineProperty(Iterinfo.prototype, "nextyearlen", {
-		get: function() {
-			return this.yearinfo.nextyearlen;
-		},
-		enumerable: false,
-		configurable: true
-	});
-	Object.defineProperty(Iterinfo.prototype, "mdaymask", {
-		get: function() {
-			return this.yearinfo.mdaymask;
-		},
-		enumerable: false,
-		configurable: true
-	});
-	Object.defineProperty(Iterinfo.prototype, "nmdaymask", {
-		get: function() {
-			return this.yearinfo.nmdaymask;
-		},
-		enumerable: false,
-		configurable: true
-	});
-	Iterinfo.prototype.ydayset = function() {
-		return [
-			range(this.yearlen),
-			0,
-			this.yearlen
-		];
-	};
-	Iterinfo.prototype.mdayset = function(_, month) {
-		var start = this.mrange[month - 1];
-		var end = this.mrange[month];
-		var set = repeat(null, this.yearlen);
-		for (var i = start; i < end; i++) set[i] = i;
-		return [
-			set,
-			start,
-			end
-		];
-	};
-	Iterinfo.prototype.wdayset = function(year, month, day) {
-		var set = repeat(null, this.yearlen + 7);
-		var i = toOrdinal(datetime(year, month, day)) - this.yearordinal;
-		var start = i;
-		for (var j = 0; j < 7; j++) {
-			set[i] = i;
-			++i;
-			if (this.wdaymask[i] === this.options.wkst) break;
-		}
-		return [
-			set,
-			start,
-			i
-		];
-	};
-	Iterinfo.prototype.ddayset = function(year, month, day) {
-		var set = repeat(null, this.yearlen);
-		var i = toOrdinal(datetime(year, month, day)) - this.yearordinal;
-		set[i] = i;
-		return [
-			set,
-			i,
-			i + 1
-		];
-	};
-	Iterinfo.prototype.htimeset = function(hour, _, second, millisecond) {
-		var _this = this;
-		var set = [];
-		this.options.byminute.forEach(function(minute) {
-			set = set.concat(_this.mtimeset(hour, minute, second, millisecond));
-		});
-		sort(set);
-		return set;
-	};
-	Iterinfo.prototype.mtimeset = function(hour, minute, _, millisecond) {
-		var set = this.options.bysecond.map(function(second) {
-			return new Time(hour, minute, second, millisecond);
-		});
-		sort(set);
-		return set;
-	};
-	Iterinfo.prototype.stimeset = function(hour, minute, second, millisecond) {
-		return [new Time(hour, minute, second, millisecond)];
-	};
-	Iterinfo.prototype.getdayset = function(freq) {
-		switch (freq) {
-			case Frequency.YEARLY: return this.ydayset.bind(this);
-			case Frequency.MONTHLY: return this.mdayset.bind(this);
-			case Frequency.WEEKLY: return this.wdayset.bind(this);
-			case Frequency.DAILY: return this.ddayset.bind(this);
-			default: return this.ddayset.bind(this);
-		}
-	};
-	Iterinfo.prototype.gettimeset = function(freq) {
-		switch (freq) {
-			case Frequency.HOURLY: return this.htimeset.bind(this);
-			case Frequency.MINUTELY: return this.mtimeset.bind(this);
-			case Frequency.SECONDLY: return this.stimeset.bind(this);
-		}
-	};
-	return Iterinfo;
-}();
-// node_modules/rrule/dist/esm/iter/poslist.js
-function buildPoslist(bysetpos, timeset, start, end, ii, dayset) {
-	var poslist = [];
-	for (var j = 0; j < bysetpos.length; j++) {
-		var daypos = void 0;
-		var timepos = void 0;
-		var pos = bysetpos[j];
-		if (pos < 0) {
-			daypos = Math.floor(pos / timeset.length);
-			timepos = pymod(pos, timeset.length);
-		} else {
-			daypos = Math.floor((pos - 1) / timeset.length);
-			timepos = pymod(pos - 1, timeset.length);
-		}
-		var tmp = [];
-		for (var k = start; k < end; k++) {
-			var val = dayset[k];
-			if (!isPresent(val)) continue;
-			tmp.push(val);
-		}
-		var i = void 0;
-		if (daypos < 0) i = tmp.slice(daypos)[0];
-		else i = tmp[daypos];
-		var time = timeset[timepos];
-		var res = combine(fromOrdinal(ii.yearordinal + i), time);
-		if (!includes(poslist, res)) poslist.push(res);
-	}
-	sort(poslist);
-	return poslist;
-}
-// node_modules/rrule/dist/esm/iter/index.js
-function iter(iterResult, options) {
-	var dtstart = options.dtstart, freq = options.freq, interval = options.interval, until = options.until, bysetpos = options.bysetpos;
-	var count = options.count;
-	if (count === 0 || interval === 0) return emitResult(iterResult);
-	var counterDate = DateTime.fromDate(dtstart);
-	var ii = new Iterinfo(options);
-	ii.rebuild(counterDate.year, counterDate.month);
-	var timeset = makeTimeset(ii, counterDate, options);
-	for (;;) {
-		var _a = ii.getdayset(freq)(counterDate.year, counterDate.month, counterDate.day), dayset = _a[0], start = _a[1], end = _a[2];
-		var filtered = removeFilteredDays(dayset, start, end, ii, options);
-		if (notEmpty(bysetpos)) {
-			var poslist = buildPoslist(bysetpos, timeset, start, end, ii, dayset);
-			for (var j = 0; j < poslist.length; j++) {
-				var res = poslist[j];
-				if (until && res > until) return emitResult(iterResult);
-				if (res >= dtstart) {
-					var rezonedDate = rezoneIfNeeded(res, options);
-					if (!iterResult.accept(rezonedDate)) return emitResult(iterResult);
-					if (count) {
-						--count;
-						if (!count) return emitResult(iterResult);
-					}
-				}
-			}
-		} else for (var j = start; j < end; j++) {
-			var currentDay = dayset[j];
-			if (!isPresent(currentDay)) continue;
-			var date = fromOrdinal(ii.yearordinal + currentDay);
-			for (var k = 0; k < timeset.length; k++) {
-				var time = timeset[k];
-				var res = combine(date, time);
-				if (until && res > until) return emitResult(iterResult);
-				if (res >= dtstart) {
-					var rezonedDate = rezoneIfNeeded(res, options);
-					if (!iterResult.accept(rezonedDate)) return emitResult(iterResult);
-					if (count) {
-						--count;
-						if (!count) return emitResult(iterResult);
-					}
-				}
-			}
-		}
-		if (options.interval === 0) return emitResult(iterResult);
-		counterDate.add(options, filtered);
-		if (counterDate.year > 9999) return emitResult(iterResult);
-		if (!freqIsDailyOrGreater(freq)) timeset = ii.gettimeset(freq)(counterDate.hour, counterDate.minute, counterDate.second, 0);
-		ii.rebuild(counterDate.year, counterDate.month);
-	}
-}
-function isFiltered(ii, currentDay, options) {
-	var bymonth = options.bymonth, byweekno = options.byweekno, byweekday = options.byweekday, byeaster = options.byeaster, bymonthday = options.bymonthday, bynmonthday = options.bynmonthday, byyearday = options.byyearday;
-	return notEmpty(bymonth) && !includes(bymonth, ii.mmask[currentDay]) || notEmpty(byweekno) && !ii.wnomask[currentDay] || notEmpty(byweekday) && !includes(byweekday, ii.wdaymask[currentDay]) || notEmpty(ii.nwdaymask) && !ii.nwdaymask[currentDay] || byeaster !== null && !includes(ii.eastermask, currentDay) || (notEmpty(bymonthday) || notEmpty(bynmonthday)) && !includes(bymonthday, ii.mdaymask[currentDay]) && !includes(bynmonthday, ii.nmdaymask[currentDay]) || notEmpty(byyearday) && (currentDay < ii.yearlen && !includes(byyearday, currentDay + 1) && !includes(byyearday, -ii.yearlen + currentDay) || currentDay >= ii.yearlen && !includes(byyearday, currentDay + 1 - ii.yearlen) && !includes(byyearday, -ii.nextyearlen + currentDay - ii.yearlen));
-}
-function rezoneIfNeeded(date, options) {
-	return new DateWithZone(date, options.tzid).rezonedDate();
-}
-function emitResult(iterResult) {
-	return iterResult.getValue();
-}
-function removeFilteredDays(dayset, start, end, ii, options) {
-	var filtered = false;
-	for (var dayCounter = start; dayCounter < end; dayCounter++) {
-		var currentDay = dayset[dayCounter];
-		filtered = isFiltered(ii, currentDay, options);
-		if (filtered) dayset[currentDay] = null;
-	}
-	return filtered;
-}
-function makeTimeset(ii, counterDate, options) {
-	var freq = options.freq, byhour = options.byhour, byminute = options.byminute, bysecond = options.bysecond;
-	if (freqIsDailyOrGreater(freq)) return buildTimeset(options);
-	if (freq >= RRule.HOURLY && notEmpty(byhour) && !includes(byhour, counterDate.hour) || freq >= RRule.MINUTELY && notEmpty(byminute) && !includes(byminute, counterDate.minute) || freq >= RRule.SECONDLY && notEmpty(bysecond) && !includes(bysecond, counterDate.second)) return [];
-	return ii.gettimeset(freq)(counterDate.hour, counterDate.minute, counterDate.second, counterDate.millisecond);
-}
-// node_modules/rrule/dist/esm/rrule.js
-var Days = {
-	MO: new Weekday(0),
-	TU: new Weekday(1),
-	WE: new Weekday(2),
-	TH: new Weekday(3),
-	FR: new Weekday(4),
-	SA: new Weekday(5),
-	SU: new Weekday(6)
-};
-var DEFAULT_OPTIONS$1 = {
-	freq: Frequency.YEARLY,
-	dtstart: null,
-	interval: 1,
-	wkst: Days.MO,
-	count: null,
-	until: null,
-	tzid: null,
-	bysetpos: null,
-	bymonth: null,
-	bymonthday: null,
-	bynmonthday: null,
-	byyearday: null,
-	byweekno: null,
-	byweekday: null,
-	bynweekday: null,
-	byhour: null,
-	byminute: null,
-	bysecond: null,
-	byeaster: null
-};
-var defaultKeys = Object.keys(DEFAULT_OPTIONS$1);
-/**
-*
-* @param {Options?} options - see <http://labix.org/python-dateutil/#head-cf004ee9a75592797e076752b2a889c10f445418>
-* - The only required option is `freq`, one of RRule.YEARLY, RRule.MONTHLY, ...
-* @constructor
-*/
-var RRule = function() {
-	function RRule(options, noCache) {
-		if (options === void 0) options = {};
-		if (noCache === void 0) noCache = false;
-		this._cache = noCache ? null : new Cache();
-		this.origOptions = initializeOptions$1(options);
-		var parsedOptions = parseOptions(options).parsedOptions;
-		this.options = parsedOptions;
-	}
-	RRule.parseText = function(text, language) {
-		return parseText(text, language);
-	};
-	RRule.fromText = function(text, language) {
-		return fromText(text, language);
-	};
-	RRule.fromString = function(str) {
-		return new RRule(RRule.parseString(str) || void 0);
-	};
-	RRule.prototype._iter = function(iterResult) {
-		return iter(iterResult, this.options);
-	};
-	RRule.prototype._cacheGet = function(what, args) {
-		if (!this._cache) return false;
-		return this._cache._cacheGet(what, args);
-	};
-	RRule.prototype._cacheAdd = function(what, value, args) {
-		if (!this._cache) return;
-		return this._cache._cacheAdd(what, value, args);
-	};
-	/**
-	* @param {Function} iterator - optional function that will be called
-	* on each date that is added. It can return false
-	* to stop the iteration.
-	* @return Array containing all recurrences.
-	*/
-	RRule.prototype.all = function(iterator) {
-		if (iterator) return this._iter(new CallbackIterResult("all", {}, iterator));
-		var result = this._cacheGet("all");
-		if (result === false) {
-			result = this._iter(new IterResult("all", {}));
-			this._cacheAdd("all", result);
-		}
-		return result;
-	};
-	/**
-	* Returns all the occurrences of the rrule between after and before.
-	* The inc keyword defines what happens if after and/or before are
-	* themselves occurrences. With inc == True, they will be included in the
-	* list, if they are found in the recurrence set.
-	*
-	* @return Array
-	*/
-	RRule.prototype.between = function(after, before, inc, iterator) {
-		if (inc === void 0) inc = false;
-		if (!isValidDate(after) || !isValidDate(before)) throw new Error("Invalid date passed in to RRule.between");
-		var args = {
-			before,
-			after,
-			inc
-		};
-		if (iterator) return this._iter(new CallbackIterResult("between", args, iterator));
-		var result = this._cacheGet("between", args);
-		if (result === false) {
-			result = this._iter(new IterResult("between", args));
-			this._cacheAdd("between", result, args);
-		}
-		return result;
-	};
-	/**
-	* Returns the last recurrence before the given datetime instance.
-	* The inc keyword defines what happens if dt is an occurrence.
-	* With inc == True, if dt itself is an occurrence, it will be returned.
-	*
-	* @return Date or null
-	*/
-	RRule.prototype.before = function(dt, inc) {
-		if (inc === void 0) inc = false;
-		if (!isValidDate(dt)) throw new Error("Invalid date passed in to RRule.before");
-		var args = {
-			dt,
-			inc
-		};
-		var result = this._cacheGet("before", args);
-		if (result === false) {
-			result = this._iter(new IterResult("before", args));
-			this._cacheAdd("before", result, args);
-		}
-		return result;
-	};
-	/**
-	* Returns the first recurrence after the given datetime instance.
-	* The inc keyword defines what happens if dt is an occurrence.
-	* With inc == True, if dt itself is an occurrence, it will be returned.
-	*
-	* @return Date or null
-	*/
-	RRule.prototype.after = function(dt, inc) {
-		if (inc === void 0) inc = false;
-		if (!isValidDate(dt)) throw new Error("Invalid date passed in to RRule.after");
-		var args = {
-			dt,
-			inc
-		};
-		var result = this._cacheGet("after", args);
-		if (result === false) {
-			result = this._iter(new IterResult("after", args));
-			this._cacheAdd("after", result, args);
-		}
-		return result;
-	};
-	/**
-	* Returns the number of recurrences in this set. It will have go trough
-	* the whole recurrence, if this hasn't been done before.
-	*/
-	RRule.prototype.count = function() {
-		return this.all().length;
-	};
-	/**
-	* Converts the rrule into its string representation
-	*
-	* @see <http://www.ietf.org/rfc/rfc2445.txt>
-	* @return String
-	*/
-	RRule.prototype.toString = function() {
-		return optionsToString(this.origOptions);
-	};
-	/**
-	* Will convert all rules described in nlp:ToText
-	* to text.
-	*/
-	RRule.prototype.toText = function(gettext, language, dateFormatter) {
-		return toText(this, gettext, language, dateFormatter);
-	};
-	RRule.prototype.isFullyConvertibleToText = function() {
-		return isFullyConvertible(this);
-	};
-	/**
-	* @return a RRule instance with the same freq and options
-	* as this one (cache is not cloned)
-	*/
-	RRule.prototype.clone = function() {
-		return new RRule(this.origOptions);
-	};
-	RRule.FREQUENCIES = [
-		"YEARLY",
-		"MONTHLY",
-		"WEEKLY",
-		"DAILY",
-		"HOURLY",
-		"MINUTELY",
-		"SECONDLY"
-	];
-	RRule.YEARLY = Frequency.YEARLY;
-	RRule.MONTHLY = Frequency.MONTHLY;
-	RRule.WEEKLY = Frequency.WEEKLY;
-	RRule.DAILY = Frequency.DAILY;
-	RRule.HOURLY = Frequency.HOURLY;
-	RRule.MINUTELY = Frequency.MINUTELY;
-	RRule.SECONDLY = Frequency.SECONDLY;
-	RRule.MO = Days.MO;
-	RRule.TU = Days.TU;
-	RRule.WE = Days.WE;
-	RRule.TH = Days.TH;
-	RRule.FR = Days.FR;
-	RRule.SA = Days.SA;
-	RRule.SU = Days.SU;
-	RRule.parseString = parseString;
-	RRule.optionsToString = optionsToString;
-	return RRule;
-}();
-// node_modules/rrule/dist/esm/iterset.js
-function iterSet(iterResult, _rrule, _exrule, _rdate, _exdate, tzid) {
-	var _exdateHash = {};
-	var _accept = iterResult.accept;
-	function evalExdate(after, before) {
-		_exrule.forEach(function(rrule) {
-			rrule.between(after, before, true).forEach(function(date) {
-				_exdateHash[Number(date)] = true;
-			});
-		});
-	}
-	_exdate.forEach(function(date) {
-		var zonedDate = new DateWithZone(date, tzid).rezonedDate();
-		_exdateHash[Number(zonedDate)] = true;
-	});
-	iterResult.accept = function(date) {
-		var dt = Number(date);
-		if (isNaN(dt)) return _accept.call(this, date);
-		if (!_exdateHash[dt]) {
-			evalExdate(/* @__PURE__ */ new Date(dt - 1), new Date(dt + 1));
-			if (!_exdateHash[dt]) {
-				_exdateHash[dt] = true;
-				return _accept.call(this, date);
-			}
-		}
-		return true;
-	};
-	if (iterResult.method === "between") {
-		evalExdate(iterResult.args.after, iterResult.args.before);
-		iterResult.accept = function(date) {
-			var dt = Number(date);
-			if (!_exdateHash[dt]) {
-				_exdateHash[dt] = true;
-				return _accept.call(this, date);
-			}
-			return true;
-		};
-	}
-	for (var i = 0; i < _rdate.length; i++) {
-		var zonedDate = new DateWithZone(_rdate[i], tzid).rezonedDate();
-		if (!iterResult.accept(new Date(zonedDate.getTime()))) break;
-	}
-	_rrule.forEach(function(rrule) {
-		iter(iterResult, rrule.options);
-	});
-	var res = iterResult._result;
-	sort(res);
-	switch (iterResult.method) {
-		case "all":
-		case "between": return res;
-		case "before": return res.length && res[res.length - 1] || null;
-		default: return res.length && res[0] || null;
-	}
-}
-// node_modules/rrule/dist/esm/rrulestr.js
-/**
-* RRuleStr
-* To parse a set of rrule strings
-*/
-var DEFAULT_OPTIONS = {
-	dtstart: null,
-	cache: false,
-	unfold: false,
-	forceset: false,
-	compatible: false,
-	tzid: null
-};
-function parseInput(s, options) {
-	var rrulevals = [];
-	var rdatevals = [];
-	var exrulevals = [];
-	var exdatevals = [];
-	var parsedDtstart = parseDtstart(s);
-	var dtstart = parsedDtstart.dtstart;
-	var tzid = parsedDtstart.tzid;
-	splitIntoLines(s, options.unfold).forEach(function(line) {
-		var _a;
-		if (!line) return;
-		var _b = breakDownLine(line), name = _b.name, parms = _b.parms, value = _b.value;
-		switch (name.toUpperCase()) {
-			case "RRULE":
-				if (parms.length) throw new Error("unsupported RRULE parm: ".concat(parms.join(",")));
-				rrulevals.push(parseString(line));
-				break;
-			case "RDATE":
-				var rdateTzid = ((_a = /RDATE(?:;TZID=([^:=]+))?/i.exec(line)) !== null && _a !== void 0 ? _a : [])[1];
-				if (rdateTzid && !tzid) tzid = rdateTzid;
-				rdatevals = rdatevals.concat(parseRDate(value, parms));
-				break;
-			case "EXRULE":
-				if (parms.length) throw new Error("unsupported EXRULE parm: ".concat(parms.join(",")));
-				exrulevals.push(parseString(value));
-				break;
-			case "EXDATE":
-				exdatevals = exdatevals.concat(parseRDate(value, parms));
-				break;
-			case "DTSTART": break;
-			default: throw new Error("unsupported property: " + name);
-		}
-	});
-	return {
-		dtstart,
-		tzid,
-		rrulevals,
-		rdatevals,
-		exrulevals,
-		exdatevals
-	};
-}
-function buildRule(s, options) {
-	var _a = parseInput(s, options), rrulevals = _a.rrulevals, rdatevals = _a.rdatevals, exrulevals = _a.exrulevals, exdatevals = _a.exdatevals, dtstart = _a.dtstart, tzid = _a.tzid;
-	var noCache = options.cache === false;
-	if (options.compatible) {
-		options.forceset = true;
-		options.unfold = true;
-	}
-	if (options.forceset || rrulevals.length > 1 || rdatevals.length || exrulevals.length || exdatevals.length) {
-		var rset_1 = new RRuleSet(noCache);
-		rset_1.dtstart(dtstart);
-		rset_1.tzid(tzid || void 0);
-		rrulevals.forEach(function(val) {
-			rset_1.rrule(new RRule(groomRruleOptions(val, dtstart, tzid), noCache));
-		});
-		rdatevals.forEach(function(date) {
-			rset_1.rdate(date);
-		});
-		exrulevals.forEach(function(val) {
-			rset_1.exrule(new RRule(groomRruleOptions(val, dtstart, tzid), noCache));
-		});
-		exdatevals.forEach(function(date) {
-			rset_1.exdate(date);
-		});
-		if (options.compatible && options.dtstart) rset_1.rdate(dtstart);
-		return rset_1;
-	}
-	var val = rrulevals[0] || {};
-	return new RRule(groomRruleOptions(val, val.dtstart || options.dtstart || dtstart, val.tzid || options.tzid || tzid), noCache);
-}
-function rrulestr(s, options) {
-	if (options === void 0) options = {};
-	return buildRule(s, initializeOptions(options));
-}
-function groomRruleOptions(val, dtstart, tzid) {
-	return __assign(__assign({}, val), {
-		dtstart,
-		tzid
-	});
-}
-function initializeOptions(options) {
-	var invalid = [];
-	var keys = Object.keys(options);
-	var defaultKeys = Object.keys(DEFAULT_OPTIONS);
-	keys.forEach(function(key) {
-		if (!includes(defaultKeys, key)) invalid.push(key);
-	});
-	if (invalid.length) throw new Error("Invalid options: " + invalid.join(", "));
-	return __assign(__assign({}, DEFAULT_OPTIONS), options);
-}
-function extractName(line) {
-	if (line.indexOf(":") === -1) return {
-		name: "RRULE",
-		value: line
-	};
-	var _a = split(line, ":", 1);
-	return {
-		name: _a[0],
-		value: _a[1]
-	};
-}
-function breakDownLine(line) {
-	var _a = extractName(line), name = _a.name, value = _a.value;
-	var parms = name.split(";");
-	if (!parms) throw new Error("empty property name");
-	return {
-		name: parms[0].toUpperCase(),
-		parms: parms.slice(1),
-		value
-	};
-}
-function splitIntoLines(s, unfold) {
-	if (unfold === void 0) unfold = false;
-	s = s && s.trim();
-	if (!s) throw new Error("Invalid empty string");
-	if (!unfold) return s.split(/\s/);
-	var lines = s.split("\n");
-	var i = 0;
-	while (i < lines.length) {
-		var line = lines[i] = lines[i].replace(/\s+$/g, "");
-		if (!line) lines.splice(i, 1);
-		else if (i > 0 && line[0] === " ") {
-			lines[i - 1] += line.slice(1);
-			lines.splice(i, 1);
-		} else i += 1;
-	}
-	return lines;
-}
-function validateDateParm(parms) {
-	parms.forEach(function(parm) {
-		if (!/(VALUE=DATE(-TIME)?)|(TZID=)/.test(parm)) throw new Error("unsupported RDATE/EXDATE parm: " + parm);
-	});
-}
-function parseRDate(rdateval, parms) {
-	validateDateParm(parms);
-	return rdateval.split(",").map(function(datestr) {
-		return untilStringToDate(datestr);
-	});
-}
-// node_modules/rrule/dist/esm/rruleset.js
-function createGetterSetter(fieldName) {
-	var _this = this;
-	return function(field) {
-		if (field !== void 0) _this["_".concat(fieldName)] = field;
-		if (_this["_".concat(fieldName)] !== void 0) return _this["_".concat(fieldName)];
-		for (var i = 0; i < _this._rrule.length; i++) {
-			var field_1 = _this._rrule[i].origOptions[fieldName];
-			if (field_1) return field_1;
-		}
-	};
-}
-var RRuleSet = function(_super) {
-	__extends(RRuleSet, _super);
-	/**
-	*
-	* @param {Boolean?} noCache
-	* The same stratagy as RRule on cache, default to false
-	* @constructor
-	*/
-	function RRuleSet(noCache) {
-		if (noCache === void 0) noCache = false;
-		var _this = _super.call(this, {}, noCache) || this;
-		_this.dtstart = createGetterSetter.apply(_this, ["dtstart"]);
-		_this.tzid = createGetterSetter.apply(_this, ["tzid"]);
-		_this._rrule = [];
-		_this._rdate = [];
-		_this._exrule = [];
-		_this._exdate = [];
-		return _this;
-	}
-	RRuleSet.prototype._iter = function(iterResult) {
-		return iterSet(iterResult, this._rrule, this._exrule, this._rdate, this._exdate, this.tzid());
-	};
-	/**
-	* Adds an RRule to the set
-	*
-	* @param {RRule}
-	*/
-	RRuleSet.prototype.rrule = function(rrule) {
-		_addRule(rrule, this._rrule);
-	};
-	/**
-	* Adds an EXRULE to the set
-	*
-	* @param {RRule}
-	*/
-	RRuleSet.prototype.exrule = function(rrule) {
-		_addRule(rrule, this._exrule);
-	};
-	/**
-	* Adds an RDate to the set
-	*
-	* @param {Date}
-	*/
-	RRuleSet.prototype.rdate = function(date) {
-		_addDate(date, this._rdate);
-	};
-	/**
-	* Adds an EXDATE to the set
-	*
-	* @param {Date}
-	*/
-	RRuleSet.prototype.exdate = function(date) {
-		_addDate(date, this._exdate);
-	};
-	/**
-	* Get list of included rrules in this recurrence set.
-	*
-	* @return List of rrules
-	*/
-	RRuleSet.prototype.rrules = function() {
-		return this._rrule.map(function(e) {
-			return rrulestr(e.toString());
-		});
-	};
-	/**
-	* Get list of excluded rrules in this recurrence set.
-	*
-	* @return List of exrules
-	*/
-	RRuleSet.prototype.exrules = function() {
-		return this._exrule.map(function(e) {
-			return rrulestr(e.toString());
-		});
-	};
-	/**
-	* Get list of included datetimes in this recurrence set.
-	*
-	* @return List of rdates
-	*/
-	RRuleSet.prototype.rdates = function() {
-		return this._rdate.map(function(e) {
-			return new Date(e.getTime());
-		});
-	};
-	/**
-	* Get list of included datetimes in this recurrence set.
-	*
-	* @return List of exdates
-	*/
-	RRuleSet.prototype.exdates = function() {
-		return this._exdate.map(function(e) {
-			return new Date(e.getTime());
-		});
-	};
-	RRuleSet.prototype.valueOf = function() {
-		var result = [];
-		if (!this._rrule.length && this._dtstart) result = result.concat(optionsToString({ dtstart: this._dtstart }));
-		this._rrule.forEach(function(rrule) {
-			result = result.concat(rrule.toString().split("\n"));
-		});
-		this._exrule.forEach(function(exrule) {
-			result = result.concat(exrule.toString().split("\n").map(function(line) {
-				return line.replace(/^RRULE:/, "EXRULE:");
-			}).filter(function(line) {
-				return !/^DTSTART/.test(line);
-			}));
-		});
-		if (this._rdate.length) result.push(rdatesToString("RDATE", this._rdate, this.tzid()));
-		if (this._exdate.length) result.push(rdatesToString("EXDATE", this._exdate, this.tzid()));
-		return result;
-	};
-	/**
-	* to generate recurrence field such as:
-	* DTSTART:19970902T010000Z
-	* RRULE:FREQ=YEARLY;COUNT=2;BYDAY=TU
-	* RRULE:FREQ=YEARLY;COUNT=1;BYDAY=TH
-	*/
-	RRuleSet.prototype.toString = function() {
-		return this.valueOf().join("\n");
-	};
-	/**
-	* Create a new RRuleSet Object completely base on current instance
-	*/
-	RRuleSet.prototype.clone = function() {
-		var rrs = new RRuleSet(!!this._cache);
-		this._rrule.forEach(function(rule) {
-			return rrs.rrule(rule.clone());
-		});
-		this._exrule.forEach(function(rule) {
-			return rrs.exrule(rule.clone());
-		});
-		this._rdate.forEach(function(date) {
-			return rrs.rdate(new Date(date.getTime()));
-		});
-		this._exdate.forEach(function(date) {
-			return rrs.exdate(new Date(date.getTime()));
-		});
-		return rrs;
-	};
-	return RRuleSet;
-}(RRule);
-function _addRule(rrule, collection) {
-	if (!(rrule instanceof RRule)) throw new TypeError(String(rrule) + " is not RRule instance");
-	if (!includes(collection.map(String), String(rrule))) collection.push(rrule);
-}
-function _addDate(date, collection) {
-	if (!(date instanceof Date)) throw new TypeError(String(date) + " is not Date instance");
-	if (!includes(collection.map(Number), Number(date))) {
-		collection.push(date);
-		sort(collection);
-	}
-}
-function rdatesToString(param, rdates, tzid) {
-	var isUTC = !tzid || tzid.toUpperCase() === "UTC";
-	var header = isUTC ? "".concat(param, ":") : "".concat(param, ";TZID=").concat(tzid, ":");
-	var dateString = rdates.map(function(rdate) {
-		return timeToUntilString(rdate.valueOf(), isUTC);
-	}).join(",");
-	return "".concat(header).concat(dateString);
-}
-// src/domain/recurrence.ts
-const toFloating = (d) => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()));
-/** A rule we can expand (TIME-12): it parses, yields a first occurrence without throwing, and is at most hourly. */
-function isValidRule(rule) {
-	try {
-		const opts = parse(rule);
-		if (opts.freq === void 0 || opts.freq > RRule.HOURLY) return false;
-		new RRule(opts).after(/* @__PURE__ */ new Date(0), true);
-		return true;
-	} catch {
-		return false;
-	}
-}
-function anchorOf(s) {
-	if (s.kind === "day") return fromLocalDate(s.date);
-	if (s.kind === "timed") return new Date(s.start);
-	return null;
-}
-function parse(rule) {
-	const { dtstart: _d, tzid: _t, ...opts } = RRule.parseString(rule);
-	return opts;
-}
-/**
-* Month-end clamping (TIME-18): a plain monthly rule from the 29th–31st falls on the month's last
-* day when the month is shorter, and a plain yearly rule from Feb 29 falls on Feb 28 in common
-* years, as countdowns already count (TIME-14). Explicit BY* rules are left as RFC 5545 has them.
-*/
-function clamped(opts, start) {
-	if (Object.keys(opts).some((k) => ![
-		"freq",
-		"interval",
-		"count",
-		"until",
-		"wkst"
-	].includes(k))) return opts;
-	const day = start.getUTCDate();
-	if (opts.freq === RRule.MONTHLY && day > 28) return {
-		...opts,
-		bymonthday: Array.from({ length: day - 27 }, (_, i) => 28 + i),
-		bysetpos: -1
-	};
-	if (opts.freq === RRule.YEARLY && start.getUTCMonth() === 1 && day === 29) return {
-		...opts,
-		bymonth: 2,
-		bymonthday: [28, 29],
-		bysetpos: -1
-	};
-	return opts;
-}
-/** The rrule for a rule string from a floating start. */
-const ruleFrom = (rule, start) => new RRule({
-	...clamped(parse(rule), start),
-	dtstart: start,
-	tzid: null
-});
-/** The series start as a floating wall clock: in the zone it was written in (TIME-03), else the viewer's. */
-function floatAnchor(t, anchor) {
-	const tz = t.schedule.kind === "timed" ? t.recurrence?.tz : null;
-	return tz && isZone(tz) ? wallIn(anchor, tz) : toFloating(anchor);
-}
-function build(t, anchor) {
-	return ruleFrom(t.recurrence?.rule ?? "", floatAnchor(t, anchor));
-}
-/** `YYYY-MM-DD` for day schedules, `YYYY-MM-DDTHH:mm` for timed ones. */
-function keyOf(kind, floating) {
-	return floating.toISOString().slice(0, kind === "timed" ? 16 : 10);
-}
-/** The schedule a given occurrence of a series has (same duration as the anchor). */
-function scheduleForKey(base, key) {
-	if (base.kind === "day") return {
-		kind: "day",
-		date: key.slice(0, 10)
-	};
-	if (base.kind === "timed") return timed(atWallKey(key), durationMinutes(base) ?? 0);
-	return base;
-}
-function occurrence(base, floating) {
-	const key = keyOf(base.kind, floating);
-	return {
-		key,
-		schedule: scheduleForKey(base, key)
-	};
-}
-/**
-* How a series expands. Normally in the viewer's floating wall-clock time. A timed rule that
-* carries `DTSTART;TZID=…` (imported .ics, TIME-04) expands in that zone's wall clock instead,
-* so a UTC or London series keeps its real times when the viewer's DST differs. Keys stay the
-* viewer's wall clock either way.
-*/
-function expansion(t) {
-	const anchor = anchorOf(t.schedule);
-	if (!anchor || !t.recurrence) return null;
-	const { rule } = t.recurrence;
-	const tz = t.schedule.kind === "timed" ? RRule.parseString(rule).tzid : null;
-	if (!tz || !isZone(tz)) return {
-		tz: null,
-		rrule: build(t, anchor),
-		toF: toFloating,
-		key: (f) => keyOf(t.schedule.kind, f),
-		occ: (f) => occurrence(t.schedule, f)
-	};
-	const dur = durationMinutes(t.schedule) ?? 0;
-	return {
-		tz,
-		rrule: ruleFrom(rule, wallIn(anchor, tz)),
-		toF: (d) => wallIn(d, tz),
-		key: (f) => wallKey(fromWall(f, tz)),
-		occ: (f) => {
-			const start = fromWall(f, tz);
-			return {
-				key: wallKey(start),
-				schedule: timed(start, dur)
-			};
-		}
-	};
-}
-/** First occurrence (at or after `from`, default: the series start) that isn't excluded. */
-function nextOccurrence(t, from) {
-	const x = expansion(t);
-	if (!x || !t.recurrence) return null;
-	const ex = new Set(t.recurrence.exdates);
-	let cursor = from ? x.toF(from) : /* @__PURE__ */ new Date(x.rrule.options.dtstart.getTime() - 1);
-	let found = x.rrule.after(cursor, true);
-	while (found && ex.has(x.key(found))) {
-		cursor = found;
-		found = x.rrule.after(cursor, false);
-	}
-	return found ? x.occ(found) : null;
-}
-/**
-* What a task looks like right now in list views: its own schedule, or for a series the
-* current (first not-yet-handled) occurrence. `null` means the series has run out.
-*/
-function effective(t) {
-	if (!t.recurrence || t.schedule.kind === "none") return {
-		schedule: t.schedule,
-		key: null
-	};
-	const next = nextOccurrence(t);
-	return next ? {
-		schedule: next.schedule,
-		key: next.key
-	} : null;
-}
-/** "This occurrence": exclude it from the series and return it as a standalone task. */
-function detachOccurrence(series, key, newId, now) {
-	const rec = series.recurrence ?? {
-		rule: "",
-		exdates: [],
-		tz: null
-	};
-	return {
-		series: {
-			...series,
-			recurrence: {
-				...rec,
-				exdates: [.../* @__PURE__ */ new Set([...rec.exdates, key])]
-			},
-			updatedAt: now
-		},
-		single: {
-			...series,
-			id: newId,
-			recurrence: null,
-			recurrenceParentId: series.id,
-			schedule: scheduleForKey(series.schedule, key),
-			createdAt: now,
-			updatedAt: now
-		}
-	};
-}
-// src/domain/waiting.ts
-/** Boundary parse (DB rows, backups, the agent API). Anything malformed is no wait. */
-function parseWaiting(v) {
-	if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
-	const r = v;
-	if (r.kind === "person" && typeof r.who === "string" && r.who.trim() && isLocalDate(r.followUp)) return {
-		kind: "person",
-		who: r.who.trim().slice(0, 100),
-		followUp: r.followUp
-	};
-	if (r.kind === "task" && typeof r.taskId === "string" && r.taskId) return {
-		kind: "task",
-		taskId: r.taskId
-	};
-	return null;
-}
-/** The task a wait is still blocked on is open and not deleted. */
-const blockerOpen = (w, tasks) => w?.kind === "task" && tasks[w.taskId]?.status === "open" && !tasks[w.taskId]?.deletedAt;
-/**
-* Still waiting: a person before the follow-up date, or a task while `blocked` (its blocker is open,
-* computed by `derive`). Once it comes back the task returns to its normal views, wait still shown.
-*/
-function isWaiting(w, blocked, today) {
-	if (!w) return false;
-	return w.kind === "person" ? today < w.followUp : blocked;
-}
-/** A person's wait that has come back today or earlier: it shows in Today as a follow-up. */
-const followUpDue = (w, today) => w?.kind === "person" && w.followUp <= today;
-// src/domain/autoPlan.ts
-const NINE_TO_FIVE = [{
-	start: "09:00",
-	end: "17:00"
-}];
-const AUTO_PLAN_DEFAULTS = {
-	horizonDays: 14,
-	workingHours: [
-		[],
-		NINE_TO_FIVE,
-		NINE_TO_FIVE,
-		NINE_TO_FIVE,
-		NINE_TO_FIVE,
-		NINE_TO_FIVE,
-		[]
-	],
-	bufferMin: 5,
-	minChunkMin: 30,
-	maxChunkMin: null,
-	dailyCapMin: null,
-	planLate: false
-};
-// src/domain/types.ts
-const PRIORITIES = [
-	0,
-	1,
-	2,
-	3
-];
-const TASK_STATUSES = [
-	"open",
-	"done",
-	"wont_do"
-];
-const LIST_LAYOUTS = [
-	"list",
-	"kanban",
-	"timeline"
-];
-const INBOX_ID = "inbox";
-(({ horizonDays: _, ...rest }) => ({
-	on: false,
-	...rest
-}))(AUTO_PLAN_DEFAULTS);
-function oneOf(allowed, v) {
-	return allowed.includes(v);
-}
-function isRecord(v) {
-	return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-// src/db/rows.ts
-const str = (v, fallback = "") => typeof v === "string" ? v : fallback;
-const zoneOrNull = (v) => typeof v === "string" && isZone(v) ? v : null;
-const optStr = (v) => typeof v === "string" && v !== "" ? v : null;
-const num = (v, fallback = 0) => typeof v === "number" && Number.isFinite(v) ? v : fallback;
-const bool = (v) => v === 1 || v === true;
-function json(v) {
-	if (typeof v !== "string") return void 0;
-	try {
-		return JSON.parse(v);
-	} catch {
-		return;
-	}
-}
-const arr = (v) => {
-	const parsed = json(v);
-	return Array.isArray(parsed) ? parsed : [];
-};
-function parseReminder(v) {
-	if (!isRecord(v)) return null;
-	if (v.kind === "before" && typeof v.minutes === "number" && v.minutes >= 0) return {
-		kind: "before",
-		minutes: v.minutes
-	};
-	if (v.kind === "dayOf" && typeof v.daysBefore === "number" && typeof v.time === "string" && /^\d{2}:\d{2}$/.test(v.time)) return {
-		kind: "dayOf",
-		daysBefore: v.daysBefore,
-		time: v.time
-	};
-	return null;
-}
-function parseChecklistItem(v) {
-	if (!isRecord(v) || typeof v.id !== "string" || typeof v.title !== "string") return null;
-	return {
-		id: v.id,
-		title: v.title,
-		done: v.done === true
-	};
-}
-function scheduleFromRow(r) {
-	if (isInstant(r.start_at) && isInstant(r.end_at)) return {
-		kind: "timed",
-		start: r.start_at,
-		end: r.end_at
-	};
-	if (isLocalDate(r.due_date)) return {
-		kind: "day",
-		date: r.due_date
-	};
-	return bool(r.someday) ? { kind: "someday" } : { kind: "none" };
-}
-/** Whole minutes, 1 to 24 h; anything else is no duration. */
-const parseDuration = (v) => typeof v === "number" && Number.isFinite(v) && v >= 1 && v <= 1440 ? Math.round(v) : null;
-function parseTask(r) {
-	if (typeof r.id !== "string" || typeof r.list_id !== "string") return null;
-	const schedule = scheduleFromRow(r);
-	const rule = optStr(r.rrule);
-	const now = (/* @__PURE__ */ new Date()).toISOString();
-	return {
-		id: r.id,
-		title: str(r.title),
-		description: str(r.description),
-		listId: r.list_id,
-		parentId: optStr(r.parent_id),
-		sectionId: optStr(r.section_id),
-		status: oneOf(TASK_STATUSES, r.status) ? r.status : "open",
-		priority: oneOf(PRIORITIES, r.priority) ? r.priority : 0,
-		schedule,
-		deadline: isLocalDate(r.deadline) ? r.deadline : null,
-		durationMin: parseDuration(r.duration_min),
-		waiting: ((w) => w?.kind === "task" && w.taskId === r.id ? null : w)(parseWaiting(json(r.waiting))),
-		assigneeId: optStr(r.assignee_id),
-		actualMin: parseDuration(r.actual_min),
-		study: parseStudy(r.study),
-		generatedFrom: optStr(r.generated_from),
-		recurrence: rule && (schedule.kind === "day" || schedule.kind === "timed") && isValidRule(rule) ? {
-			rule,
-			exdates: arr(r.exdates).filter((x) => typeof x === "string"),
-			tz: zoneOrNull(r.rrule_tz)
-		} : null,
-		recurrenceParentId: optStr(r.recurrence_parent_id),
-		tags: arr(r.tags).filter((x) => typeof x === "string"),
-		checklist: arr(r.checklist).map(parseChecklistItem).filter((x) => x !== null),
-		reminders: arr(r.reminders).map(parseReminder).filter((x) => x !== null),
-		sortOrder: num(r.sort_order),
-		pinned: bool(r.pinned),
-		createdAt: isInstant(r.created_at) ? r.created_at : now,
-		updatedAt: isInstant(r.updated_at) ? r.updated_at : now,
-		completedAt: isInstant(r.completed_at) ? r.completed_at : null,
-		deletedAt: isInstant(r.deleted_at) ? r.deleted_at : null
-	};
-}
-function taskToRow(t) {
-	const s = t.schedule;
-	return {
-		id: t.id,
-		title: t.title,
-		description: t.description,
-		list_id: t.listId,
-		parent_id: t.parentId,
-		section_id: t.sectionId,
-		status: t.status,
-		priority: t.priority,
-		due_date: s.kind === "day" ? s.date : null,
-		start_at: s.kind === "timed" ? s.start : null,
-		end_at: s.kind === "timed" ? s.end : null,
-		someday: s.kind === "someday" ? 1 : 0,
-		deadline: t.deadline,
-		duration_min: t.durationMin,
-		waiting: t.waiting ? JSON.stringify(t.waiting) : null,
-		assignee_id: t.assigneeId,
-		actual_min: t.actualMin,
-		study: t.study.kind === "none" ? null : JSON.stringify(t.study),
-		generated_from: t.generatedFrom,
-		rrule: t.recurrence?.rule ?? null,
-		exdates: JSON.stringify(t.recurrence?.exdates ?? []),
-		rrule_tz: t.recurrence?.tz ?? null,
-		recurrence_parent_id: t.recurrenceParentId,
-		tags: JSON.stringify(t.tags),
-		checklist: JSON.stringify(t.checklist),
-		reminders: JSON.stringify(t.reminders),
-		sort_order: t.sortOrder,
-		pinned: t.pinned ? 1 : 0,
-		created_at: t.createdAt,
-		updated_at: t.updatedAt,
-		completed_at: t.completedAt,
-		deleted_at: t.deletedAt
-	};
-}
-function parseList(r) {
-	if (typeof r.id !== "string") return null;
-	return {
-		id: r.id,
-		name: str(r.name, "Untitled"),
-		color: optStr(r.color),
-		icon: optStr(r.emoji),
-		folderId: optStr(r.folder_id),
-		pinned: bool(r.pinned),
-		archived: bool(r.archived),
-		tint: bool(r.tint),
-		layout: oneOf(LIST_LAYOUTS, r.layout) ? r.layout : "list",
-		sortOrder: num(r.sort_order)
-	};
-}
-// src/domain/taskViews.ts
-const vmCache = /* @__PURE__ */ new WeakMap();
-/** Null for a recurring series with no occurrences left. Cached per (immutable) task object. */
-function toVM(task) {
-	const hit = vmCache.get(task);
-	if (hit !== void 0) return hit;
-	const eff = effective(task);
-	const vm = eff && {
-		task,
-		schedule: eff.schedule,
-		date: scheduleDate(eff.schedule),
-		key: eff.key,
-		blocked: task.waiting?.kind === "task"
-	};
-	vmCache.set(task, vm);
-	return vm;
-}
-/** Still waiting for a person or an open task (D267): out of Today and Upcoming, in Waiting. */
-const waitingNow = (vm, today) => isWaiting(vm.task.waiting, vm.blocked, today);
-/** The day a view files a task under. A timed block follows End-of-day like "today" does (HAB-13); the rest use their date. */
-const dayOf = (vm) => vm.schedule.kind === "timed" ? todayLocal(new Date(vm.schedule.start)) : vm.date;
-function inSmartList(id, vm, today) {
-	const t = vm.task;
-	if (t.status !== "open") return false;
-	const waiting = waitingNow(vm, today);
-	switch (id) {
-		case "inbox": return t.listId === INBOX_ID;
-		case "today":
-			if (waiting || vm.schedule.kind === "someday") return false;
-			return dayOf(vm) !== null && dayOf(vm) <= today || t.deadline !== null && t.deadline <= today || followUpDue(t.waiting, today);
-		case "upcoming": return !waiting && dayOf(vm) !== null && dayOf(vm) > today && !(t.deadline !== null && t.deadline <= today) && !followUpDue(t.waiting, today);
-		case "someday": return vm.schedule.kind === "someday";
-		case "waiting": return waiting;
-	}
-}
-/** A timed block is overdue once it has ended before today, so one running past midnight isn't (HAB-12). */
-const isOverdue = (vm, today) => {
-	if (vm.task.status !== "open" || vm.date === null) return false;
-	const s = vm.schedule;
-	return (s.kind === "timed" ? todayLocal(new Date(Math.max(Date.parse(s.start), Date.parse(s.end) - 1))) : vm.date) < today;
-};
-/**
-* Lower is better; null = no match. Every query word must hit: exact 0, prefix 1,
-* word-start 2, substring 3.
-*/
-function matchScore(text, query) {
-	const hay = fold(text);
-	const words = fold(query).split(/\s+/).filter(Boolean);
-	if (!words.length) return null;
-	let score = 0;
-	for (const w of words) {
-		if (hay === w) continue;
-		if (hay.startsWith(w)) score += 1;
-		else if (new RegExp(`(^|[\\s\\-_/#(])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(hay)) score += 2;
-		else if (hay.includes(w)) score += 3;
-		else return null;
-	}
-	return score;
-}
-let memo = null;
-/** Derived once per store change, shared by every view. */
-function derive(tasks, lists) {
-	if (memo && memo.tasks === tasks && memo.lists === lists) return memo.out;
-	const vms = [];
-	const kids = /* @__PURE__ */ new Map();
-	for (const t of Object.values(tasks)) {
-		if (t.deletedAt) continue;
-		let vm = toVM(t);
-		if (!vm) continue;
-		if (t.waiting?.kind === "task" && blockerOpen(t.waiting, tasks) !== vm.blocked) vm = {
-			...vm,
-			blocked: !vm.blocked
-		};
-		vms.push(vm);
-		if (t.parentId) {
-			const arr = kids.get(t.parentId);
-			if (arr) arr.push(vm);
-			else kids.set(t.parentId, [vm]);
-		}
-	}
-	for (const arr of kids.values()) arr.sort((a, b) => a.task.sortOrder - b.task.sortOrder);
-	const out = {
-		vms,
-		byId: new Map(vms.map((v) => [v.task.id, v])),
-		childrenOf: (id) => kids.get(id) ?? [],
-		active: vms.filter((v) => !lists[v.task.listId]?.archived),
-		roots: []
-	};
-	out.roots = out.active.filter((v) => !v.task.parentId);
-	memo = {
-		tasks,
-		lists,
-		out
-	};
-	return out;
-}
 // src/domain/agentPermissions.ts
 const ORDER = [
 	"read",
@@ -8945,6 +5572,27 @@ const OP_SCOPE = {
 	events: "calendar",
 	tools: null
 };
+/** The MCP tools (cli/src/main.rs `tool_op`) and the op each runs. */
+const TOOL_OP = {
+	list_tasks: "list",
+	search_tasks: "search",
+	get_task: "get",
+	add_task: "add",
+	update_task: "update",
+	complete_task: "complete",
+	reopen_task: "reopen",
+	delete_task: "delete",
+	restore_task: "restore",
+	list_trash: "trash",
+	list_habits: "habits",
+	list_lists: "lists",
+	list_tags: "tags",
+	check_in_habit: "checkin",
+	list_events: "events",
+	focus_status: "focus",
+	list_plan_blocks: "plan",
+	list_doesnt_fit: "doesntFit"
+};
 /** The scope each chat and webhook command needs (supabase/functions/inbound/bot.ts). */
 const CHAT_COMMAND_SCOPE = {
 	add: OP_SCOPE.add,
@@ -9016,37 +5664,540 @@ const CAN = {
 	delete: "delete tasks"
 };
 const denyMessage = (missing) => `This connection can't ${CAN[missing]}. To allow it, change what it may do in Settings → Connections.`;
-/** What an enforcement point does with a decision. */
-function gate(d, live = true) {
-	switch (d.kind) {
-		case "allow": return {
-			run: true,
-			wouldAsk: null
-		};
-		case "deny": return {
-			run: false,
-			message: denyMessage(d.missing)
-		};
-		case "ask": return live ? {
-			run: false,
-			pending: d.summary,
-			message: `Waiting for approval in Momentum: ${d.summary}. Ask the user to approve it, then retry the same call.`
-		} : {
-			run: true,
-			wouldAsk: d.summary
-		};
-	}
-}
 ({ ...THIS_COMPUTER_CLI });
-// src/domain/agentApprovals.ts
-/** JSON with sorted keys, so the same request always gives the same key. */
-function canonical(v) {
-	if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
-	if (v && typeof v === "object") {
-		const o = v;
-		return `{${Object.keys(o).filter((k) => o[k] !== void 0).sort().map((k) => `${JSON.stringify(k)}:${canonical(o[k])}`).join(",")}}`;
+const AGENT_TOOLS = [
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": true
+		},
+		"description": "List open tasks in a view: today, inbox, upcoming, someday, waiting, a list name, or a filter such as \"#work !high overdue\". Defaults to today.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"includeArchived": {
+					"description": "Also tasks in archived lists (their archived field is true).",
+					"type": "boolean"
+				},
+				"limit": {
+					"maximum": 200,
+					"minimum": 1,
+					"type": "integer"
+				},
+				"view": { "type": "string" }
+			},
+			"type": "object"
+		},
+		"name": "list_tasks"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": true
+		},
+		"description": "Find tasks whose title or notes contain the words. Open and finished by default; status narrows it.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"includeArchived": {
+					"description": "Also tasks in archived lists.",
+					"type": "boolean"
+				},
+				"limit": {
+					"maximum": 200,
+					"minimum": 1,
+					"type": "integer"
+				},
+				"status": {
+					"enum": [
+						"open",
+						"done",
+						"all"
+					],
+					"type": "string"
+				},
+				"text": { "type": "string" }
+			},
+			"required": ["text"],
+			"type": "object"
+		},
+		"name": "search_tasks"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": true
+		},
+		"description": "One task with its subtasks, and the images pasted into their notes (screenshots, photos) as image blocks, so call it to see a task's pictures. The attachments field names each image in note order, or says why one was left out (at most 4 images, 8 MB in all).",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": { "id": {
+				"description": "Task id from list_tasks (4+ leading characters are enough).",
+				"type": "string"
+			} },
+			"required": ["id"],
+			"type": "object"
+		},
+		"name": "get_task"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Add a task from quick-add text: dates, times, durations, !priority, #tags, ~List and repeats are picked out, e.g. \"call mom by fri 15m !high #family\".",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"assignee": {
+					"description": "Who is responsible, in a shared list: \"me\", a member's handle, or \"none\". Editors and the owner only.",
+					"type": "string"
+				},
+				"date": {
+					"description": "Planned day: YYYY-MM-DD or \"someday\".",
+					"type": "string"
+				},
+				"deadline": {
+					"description": "YYYY-MM-DD.",
+					"type": "string"
+				},
+				"durationMin": {
+					"description": "Expected minutes.",
+					"type": "integer"
+				},
+				"list": {
+					"description": "List name (default Inbox).",
+					"type": "string"
+				},
+				"parentId": {
+					"description": "Make it a subtask of this task.",
+					"type": "string"
+				},
+				"priority": {
+					"enum": [
+						"none",
+						"low",
+						"medium",
+						"high"
+					],
+					"type": "string"
+				},
+				"reason": {
+					"description": "Optional: why you are making this change, in a short sentence. Shown to the user with the change.",
+					"maxLength": 200,
+					"type": "string"
+				},
+				"tags": {
+					"items": { "type": "string" },
+					"type": "array"
+				},
+				"text": { "type": "string" },
+				"time": {
+					"description": "HH:mm: makes it a time block on its day (today if no date).",
+					"type": "string"
+				}
+			},
+			"required": ["text"],
+			"type": "object"
+		},
+		"name": "add_task"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Change fields of a task. Only the fields given change.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"assignee": {
+					"description": "Who is responsible, in a shared list: \"me\", a member's handle, or \"none\". Editors and the owner only.",
+					"type": "string"
+				},
+				"checklist": {
+					"description": "Replaces the checklist by item titles; [] clears it. Items whose title is kept stay ticked.",
+					"items": { "type": "string" },
+					"type": "array"
+				},
+				"date": {
+					"description": "Planned day: YYYY-MM-DD, \"someday\" or \"none\".",
+					"type": "string"
+				},
+				"deadline": {
+					"description": "Must be done by: YYYY-MM-DD or \"none\".",
+					"type": "string"
+				},
+				"description": {
+					"description": "Notes (Markdown).",
+					"type": "string"
+				},
+				"durationMin": {
+					"description": "Expected minutes, or null to clear.",
+					"type": ["integer", "null"]
+				},
+				"id": {
+					"description": "Task id from list_tasks (4+ leading characters are enough).",
+					"type": "string"
+				},
+				"list": {
+					"description": "List name.",
+					"type": "string"
+				},
+				"parentId": {
+					"description": "Move under this task (id), or \"none\" for top level. Refused if it would loop or nest too deep.",
+					"type": "string"
+				},
+				"pinned": { "type": "boolean" },
+				"priority": {
+					"enum": [
+						"none",
+						"low",
+						"medium",
+						"high"
+					],
+					"type": "string"
+				},
+				"reason": {
+					"description": "Optional: why you are making this change, in a short sentence. Shown to the user with the change.",
+					"maxLength": 200,
+					"type": "string"
+				},
+				"reminders": {
+					"description": "Replaces the reminders; [] clears them. Use {minutes} on a time block, {daysBefore, time} on a day task.",
+					"items": {
+						"properties": {
+							"daysBefore": {
+								"description": "For a day task: days before it.",
+								"type": "integer"
+							},
+							"minutes": {
+								"description": "Minutes before a time block starts.",
+								"type": "integer"
+							},
+							"time": {
+								"description": "HH:mm, with daysBefore.",
+								"type": "string"
+							}
+						},
+						"type": "object"
+					},
+					"type": "array"
+				},
+				"repeat": {
+					"description": "Repeat rule, an RRULE body such as \"FREQ=WEEKLY;BYDAY=MO,WE\" (daily or slower), or \"none\". Needs a planned day. On a repeating task also give scope \"all\" or \"following\".",
+					"type": "string"
+				},
+				"scope": {
+					"description": "Recurring tasks only: which occurrences change. Default this (just the current one).",
+					"enum": [
+						"this",
+						"following",
+						"all"
+					],
+					"type": "string"
+				},
+				"tags": {
+					"description": "Replaces the task's tags.",
+					"items": { "type": "string" },
+					"type": "array"
+				},
+				"time": {
+					"description": "HH:mm: makes it a time block on its planned day (today if none).",
+					"type": "string"
+				},
+				"title": { "type": "string" }
+			},
+			"required": ["id"],
+			"type": "object"
+		},
+		"name": "update_task"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Mark a task done (a recurring task completes its current occurrence). scope \"all\" also ends the series so no more occurrences come.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"id": {
+					"description": "Task id from list_tasks (4+ leading characters are enough).",
+					"type": "string"
+				},
+				"reason": {
+					"description": "Optional: why you are making this change, in a short sentence. Shown to the user with the change.",
+					"maxLength": 200,
+					"type": "string"
+				},
+				"scope": {
+					"description": "Recurring tasks only. this (default) completes the current occurrence; all ends the series.",
+					"enum": ["this", "all"],
+					"type": "string"
+				}
+			},
+			"required": ["id"],
+			"type": "object"
+		},
+		"name": "complete_task"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Reopen a finished task.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"id": {
+					"description": "Task id from list_tasks (4+ leading characters are enough).",
+					"type": "string"
+				},
+				"reason": {
+					"description": "Optional: why you are making this change, in a short sentence. Shown to the user with the change.",
+					"maxLength": 200,
+					"type": "string"
+				}
+			},
+			"required": ["id"],
+			"type": "object"
+		},
+		"name": "reopen_task"
+	},
+	{
+		"annotations": {
+			"destructiveHint": true,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Move ONE task to the Trash (recoverable for 30 days) and return it. A repeating task (repeats is set) loses only its current occurrence unless scope is \"all\". Needs the task's full id, not a shortened one. A task with subtasks is refused unless withSubtasks is true; the response lists everything removed. There is no bulk delete.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"id": {
+					"description": "The task's full id.",
+					"type": "string"
+				},
+				"reason": {
+					"description": "Optional: why you are making this change, in a short sentence. Shown to the user with the change.",
+					"maxLength": 200,
+					"type": "string"
+				},
+				"scope": {
+					"description": "Repeating tasks only. Default this (just the current occurrence).",
+					"enum": [
+						"this",
+						"following",
+						"all"
+					],
+					"type": "string"
+				},
+				"withSubtasks": {
+					"description": "Required when the task has subtasks; deletes them too.",
+					"type": "boolean"
+				}
+			},
+			"required": ["id"],
+			"type": "object"
+		},
+		"name": "delete_task"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Bring a task back from the Trash (with the subtasks deleted along with it).",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"id": {
+					"description": "Task id from list_tasks (4+ leading characters are enough).",
+					"type": "string"
+				},
+				"reason": {
+					"description": "Optional: why you are making this change, in a short sentence. Shown to the user with the change.",
+					"maxLength": 200,
+					"type": "string"
+				}
+			},
+			"required": ["id"],
+			"type": "object"
+		},
+		"name": "restore_task"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": true
+		},
+		"description": "Tasks currently in the Trash, newest first.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": { "limit": {
+				"maximum": 200,
+				"minimum": 1,
+				"type": "integer"
+			} },
+			"type": "object"
+		},
+		"name": "list_trash"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": true
+		},
+		"description": "Habits with today's progress and streak.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {},
+			"type": "object"
+		},
+		"name": "list_habits"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": true
+		},
+		"description": "The names of the lists a task can be added to or moved to.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {},
+			"type": "object"
+		},
+		"name": "list_lists"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": true
+		},
+		"description": "The tags in use.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {},
+			"type": "object"
+		},
+		"name": "list_tags"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Add to a habit's check-in for a day (default today, +1). A negative delta undoes; value sets the day's total. The habit is its name or id.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"date": {
+					"description": "YYYY-MM-DD, not in the future.",
+					"type": "string"
+				},
+				"delta": { "type": "integer" },
+				"habit": { "type": "string" },
+				"value": {
+					"minimum": 0,
+					"type": "integer"
+				}
+			},
+			"required": ["habit"],
+			"type": "object"
+		},
+		"name": "check_in_habit"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": true
+		},
+		"description": "Calendar events (not tasks) between two days, default the next 7 days.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"from": { "type": "string" },
+				"limit": {
+					"maximum": 200,
+					"minimum": 1,
+					"type": "integer"
+				},
+				"to": { "type": "string" }
+			},
+			"type": "object"
+		},
+		"name": "list_events"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": true
+		},
+		"description": "The focus timer: idle, running or paused, and on which task.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {},
+			"type": "object"
+		},
+		"name": "focus_status"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": true
+		},
+		"description": "Auto-plan blocks between two days (default the next 7 days): where the planner put each task, as local date and times plus UTC instants. A split task has several blocks (chunk of chunks).",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"from": { "type": "string" },
+				"limit": {
+					"maximum": 200,
+					"minimum": 1,
+					"type": "integer"
+				},
+				"to": { "type": "string" }
+			},
+			"type": "object"
+		},
+		"name": "list_plan_blocks"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": true
+		},
+		"description": "Tasks the last auto-plan couldn't place, with the reason and the minutes missing, plus the plan's warnings (days over the cap, late blocks, overlaps).",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {},
+			"type": "object"
+		},
+		"name": "list_doesnt_fit"
 	}
-	return JSON.stringify(v) ?? "null";
-}
-const requestKey = (grantId, request) => `${grantId}\n${canonical(request)}`;
-export { CHAT_COMMAND_SCOPE, INBOX_ID, addDaysLocal, bestName, decide, denyMessage, derive, detachOccurrence, effective, gate, grantScopes, inSmartList, isOverdue, matchScore, missingScope, moveToDate, parseList, parseQuickAdd, parseTask, requestKey, setDayEndHour, taskToRow, toLocalDate, toVM, todayLocal };
+];
+/** The tools a grant may call, for `tools/list`. Every call is still decided on its own. */
+const toolsFor = (scopes) => AGENT_TOOLS.filter((t) => {
+	const op = TOOL_OP[t.name];
+	return op !== void 0 && !missingScope(scopes, OP_SCOPE[op]);
+});
+export { CHAT_COMMAND_SCOPE, TOOL_OP, addDaysLocal, bestName, decide, denyMessage, durationMinutes, grantScopes, hhmm, missingScope, parseQuickAdd, toLocalDate, todayLocal, toolsFor };

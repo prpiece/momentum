@@ -35,7 +35,7 @@ describe("the shared domain bundle", () => {
   it("is current and contains only pure code", async () => {
     const { code, inputs } = await bundle();
     expect(readFileSync(OUT, "utf8")).toBe(code);
-    const allowed = /(src\/domain\/[a-zA-Z]+\.ts|src\/db\/rows\.ts|supabase\/functions\/inbound\/core\.ts|node_modules\/(chrono-node|date-fns|rrule|tslib)\/)/;
+    const allowed = /(src\/domain\/[a-zA-Z]+\.(ts|json)|src\/db\/rows\.ts|supabase\/functions\/inbound\/core\.ts|node_modules\/(chrono-node|date-fns|rrule|tslib)\/)/;
     expect(inputs.filter((i) => !allowed.test(i))).toEqual([]);
     expect(inputs.some((i) => /\.test\.ts$/.test(i))).toBe(false);
   });
@@ -79,7 +79,7 @@ describe("commands", () => {
       { tbl: "lists", id: work, fields: { id: work, name: "Work", deleted_at: null } },
       { tbl: "habits", id: habitId, fields: { id: habitId, name: "Read", goal: '{"kind":"once"}', deleted_at: null } },
       { tbl: "tasks", id: "late", fields: { id: "late", title: "Late report", list_id: work, status: "open", priority: 0, due_date: "2020-01-01", tags: "[]", checklist: "[]", reminders: "[]", exdates: "[]", sort_order: 0, pinned: 0, created_at: "2020-01-01T00:00:00.000Z", updated_at: "2020-01-01T00:00:00.000Z", deleted_at: null } },
-      { tbl: "tasks", id: "wait", fields: { id: "wait", title: "Hear back from Sam", list_id: work, status: "open", priority: 0, tags: "[]", checklist: "[]", reminders: "[]", exdates: "[]", sort_order: 0, pinned: 0, created_at: "2020-01-01T00:00:00.000Z", updated_at: "2020-01-01T00:00:00.000Z", waiting: '{"kind":"person","who":"Sam"}', deleted_at: null } },
+      { tbl: "tasks", id: "wait", fields: { id: "wait", title: "Hear back from Sam", list_id: work, status: "open", priority: 0, tags: "[]", checklist: "[]", reminders: "[]", exdates: "[]", sort_order: 0, pinned: 0, created_at: "2020-01-01T00:00:00.000Z", updated_at: "2020-01-01T00:00:00.000Z", waiting: '{"kind":"person","who":"Sam","followUp":"2099-01-01"}', deleted_at: null } },
     );
     chat = await webhook(u);
   });
@@ -307,6 +307,41 @@ describe("every command from the webhook (D288)", () => {
     expect((await post({ command: "search plain hook" })).body.reply).toBe('Matching "plain hook"\n1. plain hook task');
     expect((await post({ command: "done 1" })).body.reply).toBe('Done: "plain hook task".');
     expect(await rpc(w.db, "webhook_permission")).toBe("full");
+  });
+
+it("D394: a tool call runs the hosted server's tools, within scopes and approvals", async () => {
+    const w = await user();
+    const secret = await rpc<string>(w.db, "create_webhook");
+    await rpc(w.db, "set_webhook_scopes", { p_scopes: ["read", "add", "write", "delete"], p_confirm_delete: true });
+    const post = async (body: unknown) => {
+      const r = await handle(new Request(`${base}/webhook`, { method: "POST", headers: { "x-webhook-secret": secret }, body: JSON.stringify(body) }), env);
+      return { status: r.status, body: (await r.json()) as { result?: any; error?: string } };
+    };
+    const names = ((await post({ tool: "tools" })).body.result as { name: string }[]).map((t) => t.name);
+    expect(names).toContain("update_task");
+    const made = await post({ tool: "add_task", args: { text: "Tool task" } });
+    const id = made.body.result.task.id as string;
+    const up = await post({ tool: "update_task", args: { id, description: "some notes", deadline: "2030-12-24", date: "2030-12-01", repeat: "FREQ=WEEKLY", scope: "all" } });
+    expect(up.status).toBe(200);
+    expect(up.body.result.task).toMatchObject({ notes: "some notes", deadline: "2030-12-24", planned: "2030-12-01", repeats: "Every week" });
+    const row = (await admin().from("sync_rows").select("data").eq("owner_id", w.id).eq("tbl", "tasks").eq("id", id).single()).data?.data as Record<string, unknown>;
+    expect(row).toMatchObject({ description: "some notes", deadline: "2030-12-24", rrule: "FREQ=WEEKLY" });
+    expect((await post({ tool: "nope" })).status).toBe(400);
+    expect((await post({ tool: "update_task", args: { id, bogus: 1 } })).status).toBe(400);
+
+    // A delete asks first when confirm_delete is on; approved in the app, the same call runs.
+    const del = { tool: "delete_task", args: { id, scope: "all" } };
+    const waiting = await post(del);
+    expect(waiting.body.error).toContain("Waiting for approval in Momentum");
+    const [ask] = await rpc<{ id: string; source: string }[]>(w.db, "my_approvals");
+    expect(ask.source).toBe("webhook");
+    await rpc(w.db, "answer_approval", { p_id: ask.id, p_approve: true });
+    expect((await post(del)).status).toBe(200);
+
+    // Scopes: an add-only webhook is refused the other tools.
+    await rpc(w.db, "set_webhook_scopes", { p_scopes: ["add"], p_confirm_delete: true });
+    expect(await post({ tool: "list_tasks" })).toEqual({ status: 403, body: { error: "This connection can't read your tasks. To allow it, change what it may do in Settings → Connections." } });
+    expect((await post({ tool: "add_task", args: { text: "still adds" } })).status).toBe(200);
   });
 
   it("scopes follow the old permission and are read on every command (D370)", async () => {
