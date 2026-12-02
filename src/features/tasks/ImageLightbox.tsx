@@ -65,7 +65,7 @@ export function ImageLightbox({ src, alt, onClose }: { src: string; alt: string;
         </header>
         <div
           ref={stage}
-          className={`grid min-h-0 flex-1 place-items-center overflow-hidden bg-surface p-4 ${zoom > 1 ? "cursor-grab active:cursor-grabbing" : ""}`}
+          className={`relative min-h-0 flex-1 overflow-hidden bg-surface ${zoom > 1 ? "cursor-grab active:cursor-grabbing" : ""}`}
           onPointerDown={(e) => {
             if (zoom <= 1) return;
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -81,7 +81,7 @@ export function ImageLightbox({ src, alt, onClose }: { src: string; alt: string;
             alt={alt}
             draggable={false}
             style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
-            className="max-h-full max-w-full select-none object-contain"
+            className="absolute inset-4 size-[calc(100%-2rem)] select-none object-contain"
           />
         </div>
       </div>

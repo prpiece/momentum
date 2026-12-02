@@ -85,7 +85,7 @@ export function ProgressView() {
   const f = (d: string) => format(fromLocalDate(d), "d MMM");
 
   return (
-    <div className="h-full overflow-y-auto px-[var(--gutter)] pb-10 pt-[26px]">
+    <div className="h-full overflow-y-auto px-[var(--gutter)] pb-10 pt-2">
       <div className="mb-5">
         <PageHead title="Progress" sub={`${kind === "week" ? "This week" : "This month"} · ${f(span.from)} – ${f(span.to)}`}>
           <Segmented name="progress-kind" label="Range" value={kind} onChange={setKind} options={[{ value: "week", label: "Week" }, { value: "month", label: "Month" }]} />
@@ -180,6 +180,7 @@ export function ProgressView() {
           {range === "days" ? (
             <BarChart
               key="days"
+              width={420}
               title="Tasks completed per day, last 14 days"
               data={days}
               label={(b: Bucket) => format(fromLocalDate(b.start), "EEE, MMM d")}
@@ -188,6 +189,7 @@ export function ProgressView() {
           ) : (
             <BarChart
               key="weeks"
+              width={420}
               title="Tasks completed per week, last 12 weeks"
               data={weeks}
               label={(b) => `Week of ${format(fromLocalDate(b.start), "MMM d")}`}

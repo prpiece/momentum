@@ -63,7 +63,7 @@ export function NavItem(props: {
         {!props.collapsed && props.badge}
         {!props.collapsed && props.hint && <span className="ni-n">{props.hint}</span>}
         {!props.collapsed && props.count ? (
-          <span key={props.count} className={`ni-n anim-count ${props.menu ? "group-hover/nav:opacity-0" : ""}`}>
+          <span key={props.count} className={`ni-n anim-count ${props.menu ? "group-hover/nav:opacity-0 group-focus-within/nav:opacity-0 [@media(hover:none)]:hidden" : ""}`}>
             {props.count}
           </span>
         ) : null}
@@ -74,7 +74,7 @@ export function NavItem(props: {
           type="button"
           aria-label={`${props.label} options`}
           onClick={(e) => props.menu && openMenuAt(e.currentTarget, props.menu())}
-          className={`${iconBtn} absolute right-1 top-1/2 -translate-y-1/2 opacity-0 focus:opacity-100 group-hover/nav:opacity-100`}
+          className={`${iconBtn} pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 opacity-0 focus:pointer-events-auto focus:opacity-100 group-hover/nav:pointer-events-auto group-hover/nav:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100`}
         >
           <MoreHorizontal size={15} />
         </button>
@@ -87,14 +87,15 @@ export const icon = (I: LucideIcon) => <I size={16} strokeWidth={1.75} />;
 /** Lists and courses show their colour as a small dot only (D385). */
 export const listIcon = (l: TaskList) => <span aria-hidden className="size-2 rounded-[3px]" style={{ background: l.color ?? "var(--control-border)" }} />;
 
-export function SectionHeader({ label, open, onToggle, actions, tour }: { label: string; open: boolean; onToggle: () => void; actions?: ReactNode; tour?: string }) {
+export function SectionHeader({ label, open, onToggle, actions, tour, count }: { count?: number; label: string; open: boolean; onToggle: () => void; actions?: ReactNode; tour?: string }) {
   return (
     <div data-tour={tour} className="group/sec flex items-center pb-1.5 pl-2.5 pr-1 pt-[18px]">
       <button type="button" onClick={onToggle} aria-expanded={open} className="t-label flex flex-1 items-center gap-1 text-left hover:text-fg">
         {label}
-        <ChevronRight size={11} className={`opacity-0 transition-transform duration-[var(--dur)] group-hover/sec:opacity-100 ${open ? "rotate-90" : ""}`} />
+        {count !== undefined && <span className="tabular-nums font-normal">{count}</span>}
+        <ChevronRight size={11} className={`transition-transform duration-[var(--dur)] ${open ? "rotate-90" : ""}`} />
       </button>
-      <div className="flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/sec:opacity-100">{actions}</div>
+      <div className="pointer-events-none flex items-center gap-0.5 opacity-0 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover/sec:pointer-events-auto group-hover/sec:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">{actions}</div>
     </div>
   );
 }

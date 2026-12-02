@@ -5568,10 +5568,30 @@ const OP_SCOPE = {
 	reopen: "write",
 	restore: "write",
 	checkin: "write",
+	createList: "write",
+	updateList: "write",
+	createFolder: "write",
+	renameFolder: "write",
+	updateTag: "write",
+	createHabit: "write",
+	updateHabit: "write",
+	startFocus: "write",
+	stopFocus: "write",
+	autoPlan: "write",
 	delete: "delete",
+	deleteList: "delete",
+	deleteFolder: "delete",
+	deleteTag: "delete",
 	events: "calendar",
+	createEvent: "calendar",
+	updateEvent: "calendar",
+	deleteEvent: "calendar",
 	tools: null
 };
+/** A second scope an op needs: removing an event takes the calendar and the right to delete. */
+const OP_ALSO = { deleteEvent: "delete" };
+const needed = (op) => [OP_SCOPE[op], OP_ALSO[op]].flatMap((s) => s ?? []);
+const opMissing = (scopes, op) => needed(op).find((s) => !scopes.includes(s)) ?? null;
 /** The MCP tools (cli/src/main.rs `tool_op`) and the op each runs. */
 const TOOL_OP = {
 	list_tasks: "list",
@@ -5591,7 +5611,24 @@ const TOOL_OP = {
 	list_events: "events",
 	focus_status: "focus",
 	list_plan_blocks: "plan",
-	list_doesnt_fit: "doesntFit"
+	list_doesnt_fit: "doesntFit",
+	create_list: "createList",
+	update_list: "updateList",
+	delete_list: "deleteList",
+	create_folder: "createFolder",
+	rename_folder: "renameFolder",
+	delete_folder: "deleteFolder",
+	update_tag: "updateTag",
+	delete_tag: "deleteTag",
+	create_habit: "createHabit",
+	update_habit: "updateHabit",
+	log_habit: "checkin",
+	create_event: "createEvent",
+	update_event: "updateEvent",
+	delete_event: "deleteEvent",
+	start_focus: "startFocus",
+	stop_focus: "stopFocus",
+	run_auto_plan: "autoPlan"
 };
 /** The scope each chat and webhook command needs (supabase/functions/inbound/bot.ts). */
 const CHAT_COMMAND_SCOPE = {
@@ -5622,21 +5659,34 @@ const CHAT_COMMAND_SCOPE = {
 };
 /** The scope `need` that `scopes` lacks, or null. */
 const missingScope = (scopes, need) => need && !scopes.includes(need) ? need : null;
+/** Whether a grant may run `tool`'s op, for the tool list. */
+const mayUse = (scopes, op) => !opMissing(scopes, op);
 const VERB = {
 	delete: "Delete",
 	complete: "Complete"
 };
+/** Ops that remove a whole list, folder, tag or event: they ask when deletes ask, and always when they take more than BULK_LIMIT tasks with them. */
+const REMOVES = /* @__PURE__ */ new Set([
+	"deleteList",
+	"deleteFolder",
+	"deleteTag",
+	"deleteEvent"
+]);
 /** Allow, deny (naming the missing scope) or ask (with what the user would approve). */
 function decide(grant, action, impact = {
 	touches: 1,
 	title: "this task"
 }) {
 	const need = OP_SCOPE[action.op];
-	const missing = missingScope(grant.scopes, need);
+	const missing = opMissing(grant.scopes, action.op);
 	if (missing) return {
 		kind: "deny",
 		missing
 	};
+	if (REMOVES.has(action.op)) return grant.confirmDelete || impact.touches > 5 ? {
+		kind: "ask",
+		summary: impact.what ?? `Delete “${impact.title}”`
+	} : { kind: "allow" };
 	if (need === null || need === "read" || need === "calendar") return { kind: "allow" };
 	const verb = VERB[action.op] ?? "Change";
 	if (impact.series && (action.scope === "all" || action.scope === "following")) return {
@@ -6193,11 +6243,629 @@ const AGENT_TOOLS = [
 			"type": "object"
 		},
 		"name": "list_doesnt_fit"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Create a list, optionally in a folder.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"color": {
+					"description": "A preset colour.",
+					"enum": [
+						"indigo",
+						"ocean",
+						"teal",
+						"fern",
+						"amber",
+						"coral",
+						"rose",
+						"violet",
+						"slate",
+						"none"
+					],
+					"type": "string"
+				},
+				"folder": {
+					"description": "A folder's name or id.",
+					"type": "string"
+				},
+				"name": { "type": "string" }
+			},
+			"required": ["name"],
+			"type": "object"
+		},
+		"name": "create_list"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Change a list: rename it, recolour it, move it into a folder (folder \"none\" for top level), or archive or unarchive it. The Inbox can't be changed.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"archived": { "type": "boolean" },
+				"color": {
+					"description": "A preset colour.",
+					"enum": [
+						"indigo",
+						"ocean",
+						"teal",
+						"fern",
+						"amber",
+						"coral",
+						"rose",
+						"violet",
+						"slate",
+						"none"
+					],
+					"type": "string"
+				},
+				"folder": {
+					"description": "A folder's name or id, or \"none\".",
+					"type": "string"
+				},
+				"list": {
+					"description": "The list's name or id.",
+					"type": "string"
+				},
+				"name": { "type": "string" }
+			},
+			"required": ["list"],
+			"type": "object"
+		},
+		"name": "update_list"
+	},
+	{
+		"annotations": {
+			"destructiveHint": true,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Delete a list and the tasks in it, as the app does (the app can undo this; you can't). Asks the user first when their settings say so. The Inbox can't be deleted.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"list": {
+					"description": "The list's name or id.",
+					"type": "string"
+				},
+				"reason": {
+					"description": "Optional: why you are making this change, in a short sentence. Shown to the user with the change.",
+					"maxLength": 200,
+					"type": "string"
+				}
+			},
+			"required": ["list"],
+			"type": "object"
+		},
+		"name": "delete_list"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Create a folder for lists, optionally inside another folder (up to 3 levels).",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"name": { "type": "string" },
+				"parent": {
+					"description": "A folder's name or id.",
+					"type": "string"
+				}
+			},
+			"required": ["name"],
+			"type": "object"
+		},
+		"name": "create_folder"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Rename a folder.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"folder": {
+					"description": "The folder's name or id.",
+					"type": "string"
+				},
+				"name": { "type": "string" }
+			},
+			"required": ["folder", "name"],
+			"type": "object"
+		},
+		"name": "rename_folder"
+	},
+	{
+		"annotations": {
+			"destructiveHint": true,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Delete a folder. Its lists and subfolders move up one level; nothing else is lost.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": { "folder": {
+				"description": "The folder's name or id.",
+				"type": "string"
+			} },
+			"required": ["folder"],
+			"type": "object"
+		},
+		"name": "delete_folder"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Rename or recolour a tag. Tasks keep it.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"color": {
+					"description": "A preset colour.",
+					"enum": [
+						"indigo",
+						"ocean",
+						"teal",
+						"fern",
+						"amber",
+						"coral",
+						"rose",
+						"violet",
+						"slate",
+						"none"
+					],
+					"type": "string"
+				},
+				"name": {
+					"description": "The new name, one word.",
+					"type": "string"
+				},
+				"tag": {
+					"description": "The tag's name (without #) or id.",
+					"type": "string"
+				}
+			},
+			"required": ["tag"],
+			"type": "object"
+		},
+		"name": "update_tag"
+	},
+	{
+		"annotations": {
+			"destructiveHint": true,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Delete a tag and take it off every task that has it.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"reason": {
+					"description": "Optional: why you are making this change, in a short sentence. Shown to the user with the change.",
+					"maxLength": 200,
+					"type": "string"
+				},
+				"tag": {
+					"description": "The tag's name (without #) or id.",
+					"type": "string"
+				}
+			},
+			"required": ["tag"],
+			"type": "object"
+		},
+		"name": "delete_tag"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Create a habit. Default: tap to complete, every day.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"color": {
+					"description": "A preset colour.",
+					"enum": [
+						"indigo",
+						"ocean",
+						"teal",
+						"fern",
+						"amber",
+						"coral",
+						"rose",
+						"violet",
+						"slate",
+						"none"
+					],
+					"type": "string"
+				},
+				"frequency": {
+					"additionalProperties": false,
+					"description": "How often it is due. {kind:\"daily\"}, {kind:\"weekdays\", days:[0-6, 0 is Sunday]} or {kind:\"perWeek\", count:1-7} (build habits only).",
+					"properties": {
+						"count": {
+							"maximum": 7,
+							"minimum": 1,
+							"type": "integer"
+						},
+						"days": {
+							"items": {
+								"maximum": 6,
+								"minimum": 0,
+								"type": "integer"
+							},
+							"type": "array"
+						},
+						"kind": {
+							"enum": [
+								"daily",
+								"weekdays",
+								"perWeek"
+							],
+							"type": "string"
+						}
+					},
+					"required": ["kind"],
+					"type": "object"
+				},
+				"goal": {
+					"additionalProperties": false,
+					"description": "What a day asks for. {kind:\"once\"} tap to complete; {kind:\"count\"|\"amount\", target, unit?, period?:\"day\"|\"week\"} reach a target; {kind:\"limit\", cap, unit?} stay under; {kind:\"quit\"} avoid (the logged value counts slips).",
+					"properties": {
+						"cap": { "type": "number" },
+						"kind": {
+							"enum": [
+								"once",
+								"count",
+								"amount",
+								"limit",
+								"quit"
+							],
+							"type": "string"
+						},
+						"period": {
+							"enum": ["day", "week"],
+							"type": "string"
+						},
+						"target": { "type": "number" },
+						"unit": { "type": "string" }
+					},
+					"required": ["kind"],
+					"type": "object"
+				},
+				"name": { "type": "string" }
+			},
+			"required": ["name"],
+			"type": "object"
+		},
+		"name": "create_habit"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Change a habit's name, colour, goal or frequency, or archive it (archived: true) or bring it back. History stays.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"archived": { "type": "boolean" },
+				"color": {
+					"description": "A preset colour.",
+					"enum": [
+						"indigo",
+						"ocean",
+						"teal",
+						"fern",
+						"amber",
+						"coral",
+						"rose",
+						"violet",
+						"slate",
+						"none"
+					],
+					"type": "string"
+				},
+				"frequency": {
+					"additionalProperties": false,
+					"description": "How often it is due. {kind:\"daily\"}, {kind:\"weekdays\", days:[0-6, 0 is Sunday]} or {kind:\"perWeek\", count:1-7} (build habits only).",
+					"properties": {
+						"count": {
+							"maximum": 7,
+							"minimum": 1,
+							"type": "integer"
+						},
+						"days": {
+							"items": {
+								"maximum": 6,
+								"minimum": 0,
+								"type": "integer"
+							},
+							"type": "array"
+						},
+						"kind": {
+							"enum": [
+								"daily",
+								"weekdays",
+								"perWeek"
+							],
+							"type": "string"
+						}
+					},
+					"required": ["kind"],
+					"type": "object"
+				},
+				"goal": {
+					"additionalProperties": false,
+					"description": "What a day asks for. {kind:\"once\"} tap to complete; {kind:\"count\"|\"amount\", target, unit?, period?:\"day\"|\"week\"} reach a target; {kind:\"limit\", cap, unit?} stay under; {kind:\"quit\"} avoid (the logged value counts slips).",
+					"properties": {
+						"cap": { "type": "number" },
+						"kind": {
+							"enum": [
+								"once",
+								"count",
+								"amount",
+								"limit",
+								"quit"
+							],
+							"type": "string"
+						},
+						"period": {
+							"enum": ["day", "week"],
+							"type": "string"
+						},
+						"target": { "type": "number" },
+						"unit": { "type": "string" }
+					},
+					"required": ["kind"],
+					"type": "object"
+				},
+				"habit": {
+					"description": "The habit's name or id.",
+					"type": "string"
+				},
+				"name": { "type": "string" }
+			},
+			"required": ["habit"],
+			"type": "object"
+		},
+		"name": "update_habit"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Record a habit for a day (default today, never in the future). On a build habit it checks in (+1); on a quit or limit habit it logs a slip (+1). A negative delta undoes; value sets the day's total. The habit is its name or id.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"date": {
+					"description": "YYYY-MM-DD, today or earlier.",
+					"type": "string"
+				},
+				"delta": { "type": "integer" },
+				"habit": { "type": "string" },
+				"value": {
+					"minimum": 0,
+					"type": "integer"
+				}
+			},
+			"required": ["habit"],
+			"type": "object"
+		},
+		"name": "log_habit"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Add a calendar event (not a task): all-day by default, or a time block when time is given.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"color": {
+					"description": "A preset colour.",
+					"enum": [
+						"indigo",
+						"ocean",
+						"teal",
+						"fern",
+						"amber",
+						"coral",
+						"rose",
+						"violet",
+						"slate",
+						"none"
+					],
+					"type": "string"
+				},
+				"date": {
+					"description": "YYYY-MM-DD, the first day.",
+					"type": "string"
+				},
+				"days": {
+					"description": "Days an all-day event spans (default 1).",
+					"maximum": 366,
+					"minimum": 1,
+					"type": "integer"
+				},
+				"durationMin": {
+					"description": "Length of a time block (default 60).",
+					"maximum": 1440,
+					"minimum": 1,
+					"type": "integer"
+				},
+				"notes": { "type": "string" },
+				"repeat": {
+					"description": "An RRULE such as \"FREQ=WEEKLY;BYDAY=MO\", or \"none\" (the whole series changes).",
+					"type": "string"
+				},
+				"time": {
+					"description": "HH:mm start of a time block. \"none\" makes it all-day. Leave out for an all-day event.",
+					"type": "string"
+				},
+				"title": { "type": "string" }
+			},
+			"required": ["title", "date"],
+			"type": "object"
+		},
+		"name": "create_event"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Change a calendar event; the whole series changes when it repeats. Events from a calendar subscription or Google or Outlook can't be changed here.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"color": {
+					"description": "A preset colour.",
+					"enum": [
+						"indigo",
+						"ocean",
+						"teal",
+						"fern",
+						"amber",
+						"coral",
+						"rose",
+						"violet",
+						"slate",
+						"none"
+					],
+					"type": "string"
+				},
+				"date": {
+					"description": "YYYY-MM-DD, the first day.",
+					"type": "string"
+				},
+				"days": {
+					"description": "Days an all-day event spans (default 1).",
+					"maximum": 366,
+					"minimum": 1,
+					"type": "integer"
+				},
+				"durationMin": {
+					"description": "Length of a time block (default 60).",
+					"maximum": 1440,
+					"minimum": 1,
+					"type": "integer"
+				},
+				"id": { "type": "string" },
+				"notes": { "type": "string" },
+				"repeat": {
+					"description": "An RRULE such as \"FREQ=WEEKLY;BYDAY=MO\", or \"none\" (the whole series changes).",
+					"type": "string"
+				},
+				"time": {
+					"description": "HH:mm start of a time block. \"none\" makes it all-day. Leave out for an all-day event.",
+					"type": "string"
+				},
+				"title": { "type": "string" }
+			},
+			"required": ["id"],
+			"type": "object"
+		},
+		"name": "update_event"
+	},
+	{
+		"annotations": {
+			"destructiveHint": true,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Delete a calendar event (the whole series when it repeats). Asks the user first when their settings say so.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": { "id": { "type": "string" } },
+			"required": ["id"],
+			"type": "object"
+		},
+		"name": "delete_event"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Start a focus timer on this computer, on a task or on nothing. Only works through the app on a device; fails if a timer is already running.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"mode": {
+					"description": "Default pomodoro.",
+					"enum": ["pomodoro", "stopwatch"],
+					"type": "string"
+				},
+				"task": {
+					"description": "A task id.",
+					"type": "string"
+				}
+			},
+			"type": "object"
+		},
+		"name": "start_focus"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Stop the running focus timer and save its session. Only works through the app on a device.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {},
+			"type": "object"
+		},
+		"name": "stop_focus"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Re-plan the day now: place tasks into free time. Only works through the app on a device, and only when auto-plan is on.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {},
+			"type": "object"
+		},
+		"name": "run_auto_plan"
 	}
 ];
 /** The tools a grant may call, for `tools/list`. Every call is still decided on its own. */
 const toolsFor = (scopes) => AGENT_TOOLS.filter((t) => {
 	const op = TOOL_OP[t.name];
-	return op !== void 0 && !missingScope(scopes, OP_SCOPE[op]);
+	return op !== void 0 && mayUse(scopes, op);
 });
 export { CHAT_COMMAND_SCOPE, TOOL_OP, addDaysLocal, bestName, decide, denyMessage, durationMinutes, grantScopes, hhmm, missingScope, parseQuickAdd, toLocalDate, todayLocal, toolsFor };

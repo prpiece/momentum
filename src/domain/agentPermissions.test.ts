@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseRequest } from "./agentOps";
-import { accessLabel, CHAT_COMMAND_SCOPE, CLI_GRANT, decide, levelOf, narrower, parseLocalGrants, withLevel, withToggle, gate, grantScopes, legacyScopes, normaliseScopes, OP_SCOPE, THIS_COMPUTER_CLI, TOOL_OP, toolOps, type AgentGrant, type AgentScope } from "./agentPermissions";
+import { accessLabel, BULK_LIMIT, CHAT_COMMAND_SCOPE, CLI_GRANT, decide, levelOf, narrower, parseLocalGrants, withLevel, withToggle, gate, grantScopes, legacyScopes, normaliseScopes, OP_SCOPE, THIS_COMPUTER_CLI, TOOL_OP, toolOps, type AgentGrant, type AgentScope } from "./agentPermissions";
 
 const grant = (scopes: AgentScope[], confirmDelete = true): AgentGrant => ({ id: "g", name: "Test", kind: "local", scopes: normaliseScopes(scopes), confirmDelete });
 const READ = grant(["read"]);
@@ -45,7 +45,9 @@ describe("decide: each tool against each preset", () => {
     focus_status: READ, list_plan_blocks: READ, list_doesnt_fit: READ,
     add_task: ADD,
     update_task: EDIT, complete_task: EDIT, reopen_task: EDIT, restore_task: EDIT, check_in_habit: EDIT,
-    delete_task: DELETE,
+    create_list: EDIT, update_list: EDIT, create_folder: EDIT, rename_folder: EDIT, update_tag: EDIT, create_habit: EDIT, update_habit: EDIT,
+    log_habit: EDIT, start_focus: EDIT, stop_focus: EDIT, run_auto_plan: EDIT,
+    delete_task: DELETE, delete_list: DELETE, delete_folder: DELETE, delete_tag: DELETE,
   };
   const order = [READ, ADD, EDIT, DELETE];
   // Which presets reach each lowest preset's tools: add-only reads nothing.
@@ -55,7 +57,7 @@ describe("decide: each tool against each preset", () => {
     expect(Object.fromEntries([...rust.matchAll(/"(\w+)" => "(\w+)"/g)].map((m) => [m[1], m[2]]))).toEqual(TOOL_OP);
   });
   it("covers every tool and every op", () => {
-    expect(Object.keys(TOOL_OP).sort()).toEqual([...Object.keys(lowest), "list_events"].sort());
+    expect(Object.keys(TOOL_OP).sort()).toEqual([...Object.keys(lowest), "list_events", "create_event", "update_event", "delete_event"].sort());
     expect(new Set(Object.values(TOOL_OP))).toEqual(new Set(Object.keys(OP_SCOPE).filter((o) => o !== "tools")));
   });
   for (const [tool, min] of Object.entries(lowest)) {
@@ -70,6 +72,22 @@ describe("decide: each tool against each preset", () => {
   }
   it("an add-only grant reads nothing", () => {
     expect(decide(ADD, req("list"))).toEqual({ kind: "deny", missing: "read" });
+  });
+  it("removing an event needs the calendar and delete; other event writes only the calendar", () => {
+    const cal = { ...DELETE, scopes: normaliseScopes(["calendar"]) };
+    const del = { ...DELETE, scopes: normaliseScopes(["delete"]) };
+    expect(decide(cal, { op: "createEvent" }).kind).toBe("allow");
+    expect(decide(cal, { op: "deleteEvent" })).toEqual({ kind: "deny", missing: "delete" });
+    expect(decide(del, { op: "deleteEvent" })).toEqual({ kind: "deny", missing: "calendar" });
+    expect(decide({ ...DELETE, scopes: normaliseScopes(["calendar", "delete"]), confirmDelete: true }, { op: "deleteEvent" }, { touches: 1, title: "Dentist" })).toEqual({ kind: "ask", summary: "Delete “Dentist”" });
+    expect(toolOps(normaliseScopes(["calendar"]))).not.toContain("deleteEvent");
+  });
+  it("deleting a list, folder or tag asks when deletes ask, and past the bulk limit whatever the setting", () => {
+    for (const op of ["deleteList", "deleteFolder", "deleteTag"] as const) {
+      expect(decide({ ...DELETE, confirmDelete: false }, { op }, { touches: 2, title: "Work" }).kind).toBe("allow");
+      expect(decide({ ...DELETE, confirmDelete: true }, { op }, { touches: 2, title: "Work", what: "Delete the list “Work” and its 2 tasks" })).toEqual({ kind: "ask", summary: "Delete the list “Work” and its 2 tasks" });
+      expect(decide({ ...DELETE, confirmDelete: false }, { op }, { touches: BULK_LIMIT + 1, title: "Work" }).kind).toBe("ask");
+    }
   });
   it("calendar is only reachable with the calendar scope", () => {
     expect(decide(DELETE, req("events"))).toEqual({ kind: "deny", missing: "calendar" });
@@ -141,7 +159,7 @@ describe("filtered tool list", () => {
     expect(toolOps(ADD.scopes)).toEqual(["add"]);
     expect(toolOps(EDIT.scopes)).not.toContain("delete");
     expect(toolOps(EDIT.scopes)).not.toContain("events");
-    expect(toolOps(THIS_COMPUTER_CLI.scopes).sort()).toEqual(Object.values(TOOL_OP).sort());
+    expect(toolOps(THIS_COMPUTER_CLI.scopes).sort()).toEqual([...new Set(Object.values(TOOL_OP))].sort());
   });
 });
 

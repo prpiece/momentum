@@ -5,10 +5,10 @@ import { BarChart } from "../../components/ui/BarChart";
 import { NumField } from "../../components/ui/NumField";
 import { TaskCheckbox } from "../../components/ui/TaskCheckbox";
 import { formatMinutes, formatTime, fromLocalDate, todayLocal } from "../../domain/dates";
-import { DEFAULT_POMODORO, elapsedMs, formatClock, NO_PICK, phaseMs, remainingMs, type FocusMode, type FocusPick, type Phase } from "../../domain/focus";
+import { DEFAULT_POMODORO, elapsedMs, formatClock, phaseMs, remainingMs, type FocusMode, type FocusPick, type Phase } from "../../domain/focus";
 import { focusPerDay, perWeek, secondsOn, sessionParts } from "../../domain/stats";
 import { useData } from "../../stores/data";
-import { deleteSession, pauseFocus, resumeFocus, setFocusTask, skipPhase, startFocus, stopFocus, useFocus } from "../../stores/focus";
+import { deleteSession, pauseFocus, resumeFocus, selectFocusTask, skipPhase, startFocus, stopFocus, useFocus } from "../../stores/focus";
 import { useSettings } from "../../stores/settings";
 import { addProgressSection } from "../progress/ProgressView";
 import { toggleDone } from "../tasks/actions";
@@ -16,7 +16,6 @@ import { useDerived } from "../tasks/selectors";
 import { useSync } from "../../lib/sync/engine";
 import { FocusingNow, ShareFocusToggle } from "../friends/FocusTogether";
 import { AddSession } from "./AddSession";
-import { KeepOnTop } from "./KeepOnTop";
 import { TaskPicker } from "./TaskPicker";
 
 export function focusPhaseLabel(next: Phase | "done"): string {
@@ -32,6 +31,7 @@ export function useNow(active: boolean, ms = 1000) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!active) return;
+    setNow(Date.now());
     const id = setInterval(() => setNow(Date.now()), ms);
     return () => clearInterval(id);
   }, [active, ms]);
@@ -80,7 +80,7 @@ export function FocusView() {
   const tasks = useData((s) => s.tasks);
   const lists = useData((s) => s.lists);
   const [mode, setMode] = useState<FocusMode>("pomodoro");
-  const [pick, setPick] = useState<FocusPick>(NO_PICK);
+  const pick = useFocus((s) => s.pick);
   const now = useNow(t.status === "running");
 
   const live = t.status === "running" || t.status === "paused";
@@ -95,7 +95,7 @@ export function FocusView() {
   const todayMin = Math.round(secondsOn(todays, today) / 60);
   const boundPick: FocusPick = t.status === "idle" ? pick : t.status === "done" ? { taskId: t.taskId, subIds: [] } : { taskId: t.taskId, subIds: t.subIds };
   const list = boundPick.taskId ? lists[tasks[boundPick.taskId]?.listId ?? ""] : undefined;
-  const phase = live ? (t.mode === "stopwatch" ? "Stopwatch" : t.phase === "focus" ? `Session ${t.round}${t.cycles.kind === "finite" ? ` of ${t.cycles.count}` : ""}` : PHASE_NAME[t.phase]) : t.status === "done" ? "Session done" : "Ready";
+  const phase = live ? (t.mode === "stopwatch" ? "Stopwatch" : t.phase === "focus" ? `Session ${t.round}${t.cycles.kind === "finite" ? ` of ${t.cycles.count}` : ""}` : PHASE_NAME[t.phase]) : t.status === "done" ? "Session done" : "";
   const chip = [list?.name, phase].filter(Boolean).join(" · ");
   const sub =
     t.status === "idle"
@@ -114,7 +114,7 @@ export function FocusView() {
 
   return (
     // Narrow windows stack the timer above the side column and scroll; nothing may shrink under the ring.
-    <div className="flex h-full min-h-0 flex-col gap-7 overflow-y-auto px-[var(--gutter)] pb-6 pt-[26px] lg:flex-row">
+    <div className="flex h-full min-h-0 flex-col gap-7 overflow-y-auto px-[var(--gutter)] pb-6 pt-2 lg:flex-row">
       <section className="flex min-w-0 flex-1 flex-col gap-[18px]">
         <div className="flex flex-col items-center gap-4 rounded-panel border border-border px-6 pb-6 pt-7">
           {t.status === "idle" && (
@@ -126,11 +126,11 @@ export function FocusView() {
               ))}
             </div>
           )}
-          <span className="chip inline-flex items-center gap-1.5">
+          {chip && <span className="chip inline-flex items-center gap-1.5">
             {list && <span aria-hidden className="size-[7px] rounded-[2px]" style={{ background: list.color ?? "var(--muted)" }} />}
             {chip}
-          </span>
-          <TaskPicker value={boundPick} onChange={(p) => (t.status === "idle" ? setPick(p) : setFocusTask(p.taskId, p.subIds))} />
+          </span>}
+          <TaskPicker value={boundPick} onChange={(p) => selectFocusTask(p.taskId, p.subIds)} />
 
           <div className="relative size-[248px]" role="timer" aria-live="off">
             <svg viewBox="0 0 248 248" className="block size-full -rotate-90" aria-hidden>
@@ -181,7 +181,7 @@ export function FocusView() {
           </div>
 
           {t.status === "idle" && mode === "pomodoro" && (
-            <div className="flex max-w-xl flex-wrap items-center justify-center gap-3 text-[length:var(--fs-sm)] text-muted">
+            <div className="grid w-full max-w-xs grid-cols-[1fr_auto_auto] items-center gap-x-3 gap-y-2 rounded-card border border-border px-3.5 py-3 text-[length:var(--fs-sm)]">
               {(
                 [
                   ["focusMin", "Focus", 1, 180],
@@ -190,14 +190,15 @@ export function FocusView() {
                   ["longEvery", "Long break every", 2, 12],
                 ] as const
               ).map(([k, label, lo, hi]) => (
-                <label key={k} className="flex items-center gap-1.5">
-                  {label}
+                <label key={k} className="contents">
+                  <span className="text-fg-2">{label}</span>
                   <NumField label={label} lo={lo} hi={hi} def={DEFAULT_POMODORO[k]} value={cfg[k]} onCommit={(n) => update({ pomodoro: { ...cfg, [k]: n } })} />
-                  {k === "longEvery" ? "rounds" : "min"}
+                  <span className="text-muted">{k === "longEvery" ? "rounds" : "min"}</span>
                 </label>
               ))}
-              <span className="flex items-center gap-1.5">
-                Cycles
+              <span className="text-fg-2">Cycles</span>
+              <span className="col-span-2 flex items-center justify-end gap-2">
+                {cfg.cycles.kind === "finite" && <NumField label="Number of cycles" lo={1} hi={24} def={4} value={cfg.cycles.count} onCommit={(n) => update({ pomodoro: { ...cfg, cycles: { kind: "finite", count: n } } })} />}
                 <button
                   type="button"
                   role="switch"
@@ -208,7 +209,6 @@ export function FocusView() {
                 >
                   ∞
                 </button>
-                {cfg.cycles.kind === "finite" && <NumField label="Number of cycles" lo={1} hi={24} def={4} value={cfg.cycles.count} onCommit={(n) => update({ pomodoro: { ...cfg, cycles: { kind: "finite", count: n } } })} />}
               </span>
             </div>
           )}
@@ -225,7 +225,6 @@ export function FocusView() {
         {me ? <FocusingNow /> : <p className="text-[length:var(--fs-sm)] text-muted">Sign in to focus with friends.</p>}
         <div className="mt-1.5 flex flex-col overflow-hidden rounded-card border border-border empty:hidden">
           <ShareFocusToggle />
-          <KeepOnTop />
         </div>
         <div className="flex flex-col gap-1">
           <h2 className="text-[length:var(--fs-base)] font-semibold">Today's sessions</h2>

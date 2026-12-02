@@ -83,7 +83,10 @@ async function cachedProfile(account: string): Promise<Profile | null> {
 }
 
 /** The signed-in person's name for the sidebar: display name, else @handle, else the email's local part. */
-const nameOf = (p: Profile | null, email: string | null | undefined) => p?.display_name?.trim() || (p?.handle ? `@${p.handle}` : "") || email?.split("@")[0] || null;
+/** A uuid or long random token is an id, not a name: never show one (D394). */
+const isIdLike = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(v) || /^[\w-]{20,}$/.test(v) || /^[0-9a-f]{12,}$/i.test(v);
+const nameOf = (p: Profile | null, email: string | null | undefined) =>
+  [p?.display_name?.trim(), p?.handle ? `@${p.handle}` : "", email?.split("@")[0]].find((v) => v && !isIdLike(v)) || null;
 
 /** Calls `onName` with the cached name at once, then the server's when it answers (offline keeps the cached one). */
 export async function accountName(account: string, onName: (name: string) => void): Promise<void> {

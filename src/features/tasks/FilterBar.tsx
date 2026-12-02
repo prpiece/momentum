@@ -39,7 +39,7 @@ export function FilterBar({ view }: { view: ViewId }) {
   };
 
   return (
-    <div className={`input-wrap h-8 min-w-0 border-transparent bg-surface-2 transition-[width] duration-[var(--dur)] focus-within:w-60 max-[719px]:focus-within:w-40 ${query ? "w-60 max-[719px]:w-40" : "w-40 max-[719px]:w-28"}`}>
+    <div className={`input-wrap h-8 min-w-0 border-transparent bg-surface-2 w-52 max-[719px]:w-32`}>
       <Search size={14} className="shrink-0 text-muted" />
       <input
         ref={input}

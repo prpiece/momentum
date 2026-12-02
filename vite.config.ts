@@ -11,6 +11,9 @@ export default defineConfig({
   clearScreen: false,
   // Desktop app loading from local disk: one ~650 kB chunk is fine, no need to split.
   build: { chunkSizeWarningLimit: 1500 },
+  // Every window loads index.html. Without this the dep scan crawls every .html in the repo, including
+  // thousands of Tauri build outputs under src-tauri/target, and the dev server never finishes starting.
+  optimizeDeps: { entries: ["index.html"] },
   server: {
     port: 1420,
     strictPort: true,

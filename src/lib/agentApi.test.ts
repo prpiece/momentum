@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { todayLocal } from "../domain/dates";
 import { MAX_SUBTASK_DEPTH } from "../domain/types";
-import { addList, addTask, replaceAll, setEditGuard, updateList, useData } from "../stores/data";
-import { replaceHabits, setCheckin } from "../stores/habits";
+import { addEvent, addList, addTask, replaceAll, setEditGuard, updateList, useData } from "../stores/data";
+import { replaceHabits, setCheckin, useHabits } from "../stores/habits";
 import { usePlan } from "../stores/plan";
 import { normaliseScopes, type AgentGrant, type AgentScope } from "../domain/agentPermissions";
 import { answerAgentRequest, runAgentRequest } from "./agentApi";
@@ -564,3 +564,70 @@ describe("agents on this computer (D379)", () => {
   });
 });
 
+
+describe("managing lists, folders, tags, habits and events", () => {
+  const full: AgentGrant = { id: "g", name: "Claude", kind: "local", scopes: normaliseScopes(["delete", "calendar"]), confirmDelete: false };
+  const go = (op: string, args: unknown) => run(op, args, full) as Record<string, any>;
+  it("creates, recolours, files, archives and deletes a list with its tasks", () => {
+    const folder = go("createFolder", { name: "School" }).folder;
+    const l = go("createList", { name: "Chem", color: "teal", folder: "school" }).list;
+    expect(l).toMatchObject({ name: "Chem", color: "#0e8a85", folder: "School" });
+    go("updateList", { list: "chem", name: "Chemistry", archived: true, folder: "none" });
+    expect(useData.getState().lists[l.id]).toMatchObject({ name: "Chemistry", archived: true, folderId: null });
+    expect(() => go("updateList", { list: "Inbox", name: "x" })).toThrow(/Inbox/);
+    addTask({ title: "Lab report", listId: l.id });
+    expect(go("deleteList", { list: "Chemistry" })).toMatchObject({ tasksRemoved: 1 });
+    expect(useData.getState().lists[l.id]).toBeUndefined();
+    go("renameFolder", { folder: folder.id, name: "Uni" });
+    expect(useData.getState().folders[folder.id].name).toBe("Uni");
+    const inner = go("createList", { name: "Math", folder: "Uni" }).list;
+    go("deleteFolder", { folder: "Uni" });
+    expect(useData.getState().folders[folder.id]).toBeUndefined();
+    expect(useData.getState().lists[inner.id].folderId).toBeNull(); // moved up
+  });
+  it("renames, recolours and deletes a tag, taking it off the tasks", () => {
+    call("add", { text: "a #home" });
+    go("updateTag", { tag: "home", name: "house", color: "rose" });
+    expect(Object.values(useData.getState().tags)).toMatchObject([{ name: "house", color: "#d6457a" }]);
+    expect(call("add", { text: "b #HOUSE" }).task.tags).toEqual(["house"]);
+    expect(() => go("updateTag", { tag: "house", name: "house" })).not.toThrow();
+    expect(go("deleteTag", { tag: "house" })).toMatchObject({ tasksChanged: 2 });
+    expect(live().every((t) => t.tags.length === 0)).toBe(true);
+  });
+  it("deletes ask first when the grant says so, naming what goes with them", () => {
+    const l = addList("Work");
+    addTask({ title: "A", listId: l.id });
+    const ask = { ...full, confirmDelete: true };
+    expect(() => run("deleteList", { list: "Work" }, ask, true)).toThrow(/Waiting for approval.*Delete the list “Work” and its 1 task/);
+    expect(useData.getState().lists[l.id]).toBeDefined();
+    expect(() => run("deleteList", { list: "Work" }, { ...full, scopes: normaliseScopes(["write"]) }, true)).toThrow(/can't delete/);
+  });
+  it("creates and updates habits, and logs a slip on a quit habit for a past day", () => {
+    go("createHabit", { name: "Smoking", goal: { kind: "quit" } });
+    go("createHabit", { name: "Read", goal: { kind: "count", target: 3, unit: "chapters", period: "week" }, frequency: { kind: "perWeek", count: 3 } });
+    const yesterday = "2026-10-24";
+    expect(go("checkin", { habit: "smoking", date: yesterday })).toMatchObject({ checkin: 1, date: yesterday });
+    expect(() => go("updateHabit", { habit: "Smoking", frequency: { kind: "perWeek", count: 2 } })).toThrow(/perWeek/);
+    go("updateHabit", { habit: "Read", name: "Read books", color: "violet", archived: true });
+    expect(Object.values(useHabits.getState().habits).find((h) => h.name === "Read books")).toMatchObject({ color: "#8a4fd8", archived: true });
+    expect(go("habits", {}).habits.map((h: { name: string }) => h.name)).toEqual(["Smoking"]);
+  });
+  it("creates, moves and deletes events; subscription events are read-only", () => {
+    const e = go("createEvent", { title: "Dentist", date: "2026-11-02", time: "09:30", durationMin: 45 }).event;
+    expect(e).toMatchObject({ title: "Dentist", start: "09:30", end: "10:15", allDay: false });
+    expect(go("updateEvent", { id: e.id, date: "2026-11-03", title: "Dentist (moved)" }).event).toMatchObject({ date: "2026-11-03", start: "09:30" });
+    expect(() => run("deleteEvent", { id: e.id }, { ...full, scopes: normaliseScopes(["calendar"]) })).toThrow(/can't delete/);
+    go("deleteEvent", { id: e.id });
+    expect(go("events", { from: "2026-11-01", to: "2026-11-30" }).events).toHaveLength(0);
+    const sub = addEvent({ title: "Holiday", schedule: { kind: "day", date: "2026-11-05" }, source: "ics" });
+    expect(() => go("updateEvent", { id: sub.id, title: "x" })).toThrow(/read-only/);
+  });
+  it("focus starts and stops on a task; the plan refuses while auto-plan is off", async () => {
+    const t = addTask({ title: "Essay" });
+    expect(go("startFocus", { task: t.id, mode: "stopwatch" })).toMatchObject({ status: "running", mode: "stopwatch", task: { id: t.id } });
+    expect(() => go("startFocus", {})).toThrow(/already running/);
+    expect(go("stopFocus", {})).toHaveProperty("stopped");
+    expect(() => go("stopFocus", {})).toThrow(/No focus timer/);
+    expect(() => go("autoPlan", {})).toThrow(/Auto-plan is off/);
+  });
+});

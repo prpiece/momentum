@@ -9,7 +9,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import * as core from "../mcp/core.bundle.js";
-import type { AgentGrant, AgentRequest, AgentTask, CalendarEvent, Habit, LocalDate, Schedule, Tag, Task, TaskList, TaskPatch, TaskVM } from "../mcp/core.bundle.js";
+import type { AgentGrant, AgentRequest, AgentTask, CalendarEvent, Habit, LocalDate, ManageRequest, Schedule, Tag, Task, TaskList, TaskPatch, TaskVM } from "../mcp/core.bundle.js";
 
 export const { AgentError } = core;
 export type { AgentGrant, AgentRequest, AgentTask };
@@ -240,10 +240,15 @@ function getTask(s: Snap, id: string) {
   return { ...res, attachments: refs.map((name) => ({ name, skipped: "offline" as const })) };
 }
 
-function lists(s: Snap) {
+async function lists(c: Ctx, s: Snap) {
+  const folders = await allFolders(c);
+  const name = (id: string | null) => folders.find((f) => f.id === id)?.name ?? null;
   const all = Object.values(s.lists).sort((a, b) => a.sortOrder - b.sortOrder);
-  const out = all.map((l) => ({ name: l.name, archived: l.archived }));
-  return { lists: all.some((l) => l.id === core.INBOX_ID) ? out : [{ name: "Inbox", archived: false }, ...out] };
+  const out = all.map((l) => ({ id: l.id, name: l.name, archived: l.archived, color: l.color, folder: name(l.folderId) }));
+  return {
+    lists: all.some((l) => l.id === core.INBOX_ID) ? out : [{ id: core.INBOX_ID, name: "Inbox", archived: false, color: null, folder: null }, ...out],
+    folders: folders.map((f) => ({ id: f.id, name: f.name, parent: name(f.parentId) })),
+  };
 }
 
 function trashed(s: Snap) {
@@ -496,7 +501,7 @@ async function events(c: Ctx, r: Extract<AgentRequest, { op: "events" }>) {
   const from = r.from ?? today(c);
   const to = r.to ?? core.addDaysLocal(from, 6);
   if (core.daysBetween(from, to) > 366) throw new AgentError("Ask for at most a year of events at a time.");
-  const evs = (await rows(c, "events")).filter(live).flatMap((x) => core.parseEvent(x.rec) ?? [])
+  const evs = (await rows(c, "calendar_events")).filter(live).flatMap((x) => core.parseEvent(x.rec) ?? [])
     .map((e: CalendarEvent) => ({ ...e, schedule: mapTimed(e.schedule, toWallIso(c.tz)) }));
   const items = core.calendarItems({ tasks: [], events: evs, colorOf: () => "", showCompleted: false }, from, to)
     .filter((i) => i.source === "event")
@@ -532,16 +537,185 @@ async function focus(c: Ctx) {
   return ends && Date.parse(ends) > Date.now() ? { status: "running", endsAt: ends, task: null } : { status: "idle", task: null };
 }
 
+// ---------- lists, folders, tags, habits and events ----------
+
+type Row = Record<string, unknown>;
+const ON_DEVICE = "Focus timers and planning run in the Momentum app on a device, not on the server. Ask the user to do it in the app, or use an agent connected to this computer.";
+
+/** Writes a row of a table the tasks aren't in: the changed columns of `next` (all of them, with the tombstone cleared, for a new row). */
+async function put(c: Ctx, tbl: string, id: string, next: Row, before: Row | null = null) {
+  const fields = before ? Object.fromEntries(Object.entries(next).filter(([k, v]) => JSON.stringify(before[k] ?? null) !== JSON.stringify(v ?? null))) : { ...next, deleted_at: null };
+  if (!Object.keys(fields).length) return;
+  const { error } = await c.db.rpc("server_write", { p_account: c.account, p_tbl: tbl, p_id: id, p_fields: fields });
+  if (error) throw error;
+}
+const tombstone = (c: Ctx, tbl: string, id: string) => put(c, tbl, id, { deleted_at: iso() }, {});
+
+const allFolders = async (c: Ctx) => (await rows(c, "folders")).filter(live).flatMap((r) => core.parseFolder(r.rec) ?? []);
+const allHabits = async (c: Ctx) => (await rows(c, "habits")).filter(live).flatMap((r) => core.parseHabit(r.rec) ?? []);
+
+/** An event of the account, as the user's wall clock shows it. Subscription and linked events are the app's to change. */
+async function eventFor(c: Ctx, ref: string) {
+  const all = (await rows(c, "calendar_events")).filter(live).flatMap((x) => core.parseEvent(x.rec) ?? []);
+  const e = core.resolveOne(all, ref, "event", (x) => x.title);
+  if (e.source === "ics") throw new AgentError("This event comes from a calendar subscription and is read-only.");
+  if (e.link) throw new AgentError("This event syncs with Google or Outlook; change it in the app.");
+  return { event: { ...e, schedule: mapTimed(e.schedule, toWallIso(c.tz)) } as CalendarEvent, stored: e };
+}
+const eventRow = (c: Ctx, e: CalendarEvent) => core.eventToRow({ ...e, schedule: mapTimed(e.schedule, fromWallIso(c.tz)) });
+
+function listFor(s: Snap, ref: string): TaskList {
+  if (core.nameKey(ref) === "inbox" || ref.toLowerCase() === core.INBOX_ID) throw new AgentError("The Inbox can't be changed.");
+  return core.resolveOne(Object.values(s.lists), ref, "list", (l) => l.name);
+}
+const tagFor = (s: Snap, ref: string) => core.resolveOne(Object.values(s.tags), ref, "tag", (t) => t.name);
+function ownList(s: Snap, l: TaskList): TaskList {
+  if (s.roles.get(l.id) !== "owner") throw new AgentError("This list is shared with you; only its owner can change it.");
+  return l;
+}
+
+async function manage(c: Ctx, s: Snap | null, b: Batch, r: ManageRequest) {
+  const folderFor = async (ref: string) => core.resolveOne(await allFolders(c), ref, "folder", (f) => f.name);
+  const parent = async (ref: string | null) => (ref === null ? null : (await folderFor(ref)).id);
+  const next = (items: readonly { sortOrder: number }[]) => (items.length ? Math.max(...items.map((i) => i.sortOrder)) + 1 : 0);
+  const listOut = async (id: string) => (await lists(c, await snapshot(c))).lists.find((l) => l.id === id);
+  switch (r.op) {
+    case "createList": {
+      const sn = s as Snap;
+      const l: TaskList = { id: uid(), name: r.name, color: r.color, icon: null, folderId: await parent(r.folder), pinned: false, archived: false, tint: false, layout: "list", sortOrder: next(Object.values(sn.lists)) };
+      await put(c, "lists", l.id, core.listToRow(l));
+      return { list: await listOut(l.id) };
+    }
+    case "updateList": {
+      const sn = s as Snap;
+      const l = ownList(sn, listFor(sn, r.list));
+      const n: TaskList = {
+        ...l, ...(r.name !== undefined ? { name: r.name } : {}), ...(r.color !== undefined ? { color: r.color } : {}),
+        ...(r.folder !== undefined ? { folderId: await parent(r.folder) } : {}), ...(r.archived !== undefined ? { archived: r.archived } : {}),
+      };
+      await put(c, "lists", l.id, core.listToRow(n), core.listToRow(l));
+      return { list: await listOut(l.id) };
+    }
+    case "deleteList": {
+      const sn = s as Snap;
+      const l = ownList(sn, listFor(sn, r.list));
+      const at = iso();
+      // The tasks go to the Trash with it; the list's own row is removed.
+      const mine = Object.values(sn.tasks).filter((t) => t.listId === l.id && !t.deletedAt);
+      for (const t of mine) await save(c, sn, b, { ...t, deletedAt: at, updatedAt: at });
+      await tombstone(c, "lists", l.id);
+      return { removed: { id: l.id, name: l.name }, tasksRemoved: mine.length, note: "The list is gone and its tasks were moved to the Trash." };
+    }
+    case "createFolder": {
+      const all = await allFolders(c);
+      const p = await parent(r.parent);
+      if (p && !core.canAddChild(Object.fromEntries(all.map((f) => [f.id, f])), p)) throw new AgentError("Folders can only nest 3 levels deep.");
+      const f = { id: uid(), name: r.name, parentId: p, sortOrder: next(all.filter((x) => x.parentId === p)), collapsed: false };
+      await put(c, "folders", f.id, core.folderToRow(f));
+      return { folder: { id: f.id, name: f.name } };
+    }
+    case "renameFolder": {
+      const f = await folderFor(r.folder);
+      await put(c, "folders", f.id, core.folderToRow({ ...f, name: r.name }), core.folderToRow(f));
+      return { folder: { id: f.id, name: r.name } };
+    }
+    case "deleteFolder": {
+      const f = await folderFor(r.folder);
+      // Lists and subfolders move up first, as removeFolder does.
+      for (const k of (await allFolders(c)).filter((x) => x.parentId === f.id)) await put(c, "folders", k.id, core.folderToRow({ ...k, parentId: f.parentId }), core.folderToRow(k));
+      for (const l of Object.values((s ?? (await snapshot(c))).lists).filter((x) => x.folderId === f.id)) await put(c, "lists", l.id, core.listToRow({ ...l, folderId: f.parentId }), core.listToRow(l));
+      await tombstone(c, "folders", f.id);
+      return { removed: { id: f.id, name: f.name }, note: "Its lists and subfolders moved up one level." };
+    }
+    case "updateTag": {
+      const sn = s as Snap;
+      const t = tagFor(sn, r.tag);
+      if (r.name !== undefined && Object.values(sn.tags).some((o) => o.id !== t.id && o.name.toLowerCase() === r.name?.toLowerCase())) throw new AgentError(`A tag named “${r.name}” already exists.`);
+      const n: Tag = { ...t, ...(r.name !== undefined ? { name: r.name } : {}), ...(r.color !== undefined ? { color: r.color } : {}) };
+      await put(c, "tags", t.id, { id: n.id, name: n.name, color: n.color }, { id: t.id, name: t.name, color: t.color });
+      return { tag: { id: n.id, name: n.name, color: n.color } };
+    }
+    case "deleteTag": {
+      const sn = s as Snap;
+      const t = tagFor(sn, r.tag);
+      const at = iso();
+      const on = Object.values(sn.tasks).filter((x) => x.tags.includes(t.id));
+      for (const x of on) await save(c, sn, b, { ...x, tags: x.tags.filter((id) => id !== t.id), updatedAt: at });
+      await tombstone(c, "tags", t.id);
+      return { removed: { id: t.id, name: t.name }, tasksChanged: on.length };
+    }
+    case "createHabit": {
+      const all = await allHabits(c);
+      const h: Habit = {
+        icon: "check", color: "#5b5bd6", goal: { kind: "once" }, frequency: { kind: "daily" }, reminders: [], groupId: null, archived: false, startDate: today(c),
+        ...r.fields, name: r.name, id: uid(), sortOrder: next(all), createdAt: iso(),
+      };
+      await put(c, "habits", h.id, core.habitToRow(h));
+      return { habit: (await habitData(c)).habitRow(h, today(c)) };
+    }
+    case "updateHabit": {
+      const h = core.resolveOne(await allHabits(c), r.habit, "habit", (x) => x.name);
+      const n: Habit = { ...h, ...r.fields, ...(r.name !== undefined ? { name: r.name } : {}), ...(r.archived !== undefined ? { archived: r.archived } : {}) };
+      core.checkHabit(n.goal, n.frequency);
+      await put(c, "habits", h.id, core.habitToRow(n), core.habitToRow(h));
+      return { habit: (await habitData(c)).habitRow(n, today(c)), archived: n.archived };
+    }
+    case "createEvent": {
+      const at = iso();
+      const e: CalendarEvent = {
+        notes: "", spanDays: 1, color: null, recurrence: null, recurrenceParentId: null, source: "local", subscriptionId: null, countdown: null, pinned: false, deletedAt: null,
+        id: uid(), title: r.fields.title, schedule: { kind: "day", date: r.fields.date }, createdAt: at, updatedAt: at, ...core.eventPatch(null, r.fields),
+      };
+      await put(c, "calendar_events", e.id, eventRow(c, e));
+      return { event: core.agentEvent(e) };
+    }
+    case "updateEvent": {
+      const { event: e, stored } = await eventFor(c, r.id);
+      const n: CalendarEvent = { ...e, ...core.eventPatch(e, r.fields), updatedAt: iso() };
+      await put(c, "calendar_events", e.id, eventRow(c, n), core.eventToRow(stored));
+      return { event: core.agentEvent(n) };
+    }
+    case "deleteEvent": {
+      const { event: e } = await eventFor(c, r.id);
+      await put(c, "calendar_events", e.id, { deleted_at: iso() }, {});
+      return { removed: core.agentEvent(e), note: e.recurrence ? "The whole series was removed." : "Removed." };
+    }
+    case "startFocus": case "stopFocus": case "autoPlan":
+      throw new AgentError(ON_DEVICE);
+  }
+}
+
 // ---------- one call ----------
 
 /** What a change would touch, for the approval rules (D370). Only called once the grant has the scope. */
-function impactOf(s: Snap, r: AgentRequest): core.Impact | undefined {
-  if (r.op !== "delete" && r.op !== "update" && r.op !== "complete") return undefined;
+async function impactOf(c: Ctx, s: Snap | null, r: AgentRequest): Promise<core.Impact | undefined> {
+  const n = (k: number, one: string) => `${k} ${one}${k === 1 ? "" : "s"}`;
+  switch (r.op) {
+    case "deleteList": {
+      const l = listFor(s as Snap, r.list);
+      const k = Object.values((s as Snap).tasks).filter((t) => t.listId === l.id && !t.deletedAt).length;
+      return { touches: k, title: l.name, what: `Delete the list “${l.name}” and its ${n(k, "task")}` };
+    }
+    case "deleteTag": {
+      const t = tagFor(s as Snap, r.tag);
+      const k = Object.values((s as Snap).tasks).filter((x) => x.tags.includes(t.id) && !x.deletedAt).length;
+      return { touches: k, title: t.name, what: `Delete the tag #${t.name} (on ${n(k, "task")})` };
+    }
+    case "deleteFolder": {
+      const f = core.resolveOne(await allFolders(c), r.folder, "folder", (x) => x.name);
+      return { touches: 1, title: f.name, what: `Delete the folder “${f.name}” (its lists move up)` };
+    }
+    case "deleteEvent": {
+      const e = (await eventFor(c, r.id)).event;
+      return { touches: 1, title: e.title, what: `Delete the event “${e.title}”${e.recurrence ? " and all its repeats" : ""}` };
+    }
+  }
+  if (!s || (r.op !== "delete" && r.op !== "update" && r.op !== "complete")) return undefined;
   const t = find(s, r.id).task;
   return { touches: 1 + (r.op === "delete" && r.withSubtasks ? descendants(s, t.id).length : 0), title: t.title, series: !!t.recurrence };
 }
 
-const NEEDS_TASKS: ReadonlySet<string> = new Set(["list", "search", "get", "add", "update", "delete", "restore", "trash", "complete", "reopen", "lists", "tags", "plan"]);
+const NEEDS_TASKS: ReadonlySet<string> = new Set(["list", "search", "get", "add", "update", "delete", "restore", "trash", "complete", "reopen", "lists", "tags", "plan", "createList", "updateList", "deleteList", "updateTag", "deleteTag"]);
 
 /**
  * A request that asks first (D379): runs once the user approved this exact request on a device, else tells the
@@ -563,7 +737,7 @@ export async function runTool(c: Ctx, op: Exclude<AgentRequest["op"], "tools">, 
   const scoped = core.decide(c.grant, r);
   if (scoped.kind === "deny") throw new AgentError(core.denyMessage(scoped.missing));
   const s = NEEDS_TASKS.has(r.op) ? await snapshot(c) : null;
-  const g = core.gate(s ? core.decide(c.grant, r, impactOf(s, r)) : scoped);
+  const g = core.gate(core.decide(c.grant, r, await impactOf(c, s, r)));
   if (!g.run && !g.pending) throw new AgentError(g.message);
   if (!g.run && g.pending) await askFirst(c, r, g.pending);
   if (g.run && g.wouldAsk) console.info(`[agent] grant ${c.grant.id} would ask before: ${g.wouldAsk}`);
@@ -578,8 +752,8 @@ async function dispatch(c: Ctx, s: Snap | null, b: Batch, r: AgentRequest): Prom
     case "list": return list(c, need(), r);
     case "search": return search(need(), r);
     case "get": return getTask(need(), r.id);
-    case "lists": return lists(need());
-    case "tags": return { tags: Object.values(need().tags).map((t) => ({ name: t.name })).sort((a, b) => a.name.localeCompare(b.name)) };
+    case "lists": return lists(c, need());
+    case "tags": return { tags: Object.values(need().tags).map((t) => ({ id: t.id, name: t.name, color: t.color })).sort((a, b) => a.name.localeCompare(b.name)) };
     case "trash": return trash(need(), r.limit);
     case "add": return add(c, need(), b, r);
     case "update": return update(c, need(), b, r);
@@ -598,6 +772,7 @@ async function dispatch(c: Ctx, s: Snap | null, b: Batch, r: AgentRequest): Prom
     case "doesntFit": return { autoPlan: c.settings.autoPlan.on, items: [], warnings: [], note: "Only the desktop app knows what its last replan couldn't place." };
     case "focus": return focus(c);
     case "tools": return { ops: core.toolOps(c.grant.scopes) };
+    default: return manage(c, s, b, r);
   }
 }
 

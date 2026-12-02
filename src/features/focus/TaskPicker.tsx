@@ -215,9 +215,6 @@ function Panel({ value, onPick }: { value: FocusPick; onPick: (p: FocusPick) => 
           onPointerEnter={() => window.clearTimeout(hover.current)}
         >
           <div className="t-label truncate px-2 py-1 text-muted">{flyRow.t.title || "Untitled"}</div>
-          <div role="option" aria-selected="false" onClick={() => onPick({ taskId: fly.id, subIds: [] })} className={`${rowCls(false, false)} hover:bg-surface-2`}>
-            Whole task
-          </div>
           <ul role="listbox" aria-multiselectable aria-label="Subtasks" className="max-h-56 overflow-y-auto">
             {subs.map((s, i) => {
               const on = draft.includes(s.id);

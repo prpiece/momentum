@@ -146,7 +146,9 @@ export function tapCheckin(h: Habit, date: LocalDate, delta = 1) {
   const value = checkinOf(h.id, date)?.value ?? 0;
   const next = h.goal.kind === "once" ? (isDone(h, value) ? 0 : 1) : Math.max(0, value + delta);
   setCheckin(h.id, date, { value: next });
-  if (next > value) toast(isDone(h, next) && !isDone(h, value) ? `${h.name} done` : `${h.name}: ${next}`, { label: "Undo", run: () => setCheckin(h.id, date, { value }) });
+  if (next === value) return;
+  const msg = next < value ? `${h.name}: ${next === 0 ? "cleared" : next}` : isDone(h, next) && !isDone(h, value) ? `${h.name} done` : `${h.name}: ${next}`;
+  toast(msg, { label: "Undo", run: () => setCheckin(h.id, date, { value }) });
 }
 
 const mapCache = new WeakMap<Record<LocalDate, HabitCheckin>, CheckinMap>();

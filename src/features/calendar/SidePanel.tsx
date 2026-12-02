@@ -29,30 +29,17 @@ export function SidePanel({ weekStart, visible, onClose }: { weekStart: WeekStar
       aria-label="Calendar panel"
       className="flex w-[232px] shrink-0 flex-col border-l border-border max-[719px]:fixed max-[719px]:inset-x-0 max-[719px]:bottom-0 max-[719px]:z-30 max-[719px]:max-h-[75vh] max-[719px]:w-full max-[719px]:overflow-y-auto max-[719px]:rounded-t-panel max-[719px]:border-l-0 max-[719px]:border-t max-[719px]:bg-raised max-[719px]:shadow-float"
     >
+      <div className="shrink-0 border-b border-border pt-3">
+        <MiniMonth weekStart={weekStart} visible={visible} />
+      </div>
       <ArrangeTasks />
       <div className="max-h-[30%] shrink-0 overflow-y-auto border-t border-border px-3 py-1">
         <DoesntFit />
         <p className="hidden text-[length:var(--fs-sm)] text-muted only:block py-1.5">Everything fits</p>
       </div>
-      <details className="shrink-0 border-t border-border">
-        <summary className="cursor-pointer px-4 py-2.5 text-[length:var(--fs-sm)] font-medium text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-accent-text">Jump to a date</summary>
-        <MiniMonth weekStart={weekStart} visible={visible} />
-      </details>
-      <div className="flex shrink-0 flex-col gap-2 border-t border-border px-4 py-3 text-[length:var(--fs-xs)] text-fg-2">
-        <Key swatch="bg-surface-2">Busy: classes, shifts</Key>
-        <Key swatch="border border-dashed border-muted">Planned by Momentum</Key>
-        <Key swatch="border border-fg">Happening now</Key>
-      </div>
     </aside>
   );
 }
-
-const Key = ({ swatch, children }: { swatch: string; children: string }) => (
-  <span className="flex items-center gap-2">
-    <span className={`h-3 w-[18px] rounded-[4px] ${swatch}`} />
-    {children}
-  </span>
-);
 
 function showRange(lo: string, hi: string) {
   const n = daysBetween(lo, hi) + 1;

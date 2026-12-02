@@ -5673,7 +5673,7 @@ const STUDY_DEFAULTS = {
 	reviewPct: 15,
 	subjectMin: {}
 };
-const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const isObj$1 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const whole = (v, lo, hi) => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi ? v : null;
 /** The `study` column (JSON text) or any stored value; anything that isn't a valid plan is "not a study task". */
 function parseStudy(raw) {
@@ -5683,7 +5683,7 @@ function parseStudy(raw) {
 	} catch {
 		return NO_STUDY;
 	}
-	if (!isObj(v) || v.kind !== "plan") return NO_STUDY;
+	if (!isObj$1(v) || v.kind !== "plan") return NO_STUDY;
 	const mode = STUDY_MODES.find((m) => m === v.mode);
 	const weight = STUDY_WEIGHTS.find((w) => w === v.weight) ?? 2;
 	if (!mode) return NO_STUDY;
@@ -6477,8 +6477,8 @@ const FEATURES = [
 	},
 	{
 		id: "mini-window",
-		title: "Keep the timer on top",
-		howTo: "The mini window shows your next tasks, the timer and the matrix while you work elsewhere. Clicking the tray icon shows or hides it, and the tray tooltip says how many tasks are left today and which is next.",
+		title: "Mini window",
+		howTo: "The mini window stays on top of other apps and shows your next tasks, the timer and the matrix while you work elsewhere (the mini-window button in the header opens it). Clicking the tray icon shows or hides it, and the tray tooltip says how many tasks are left today and which is next.",
 		icon: "window",
 		group: "Habits & focus",
 		since: OLD,
@@ -6746,7 +6746,7 @@ const FEATURES = [
 	{
 		id: "agent-approvals",
 		title: "Approve deletes and big changes",
-		howTo: "When an agent or the webhook wants to delete a task or change more than five at once, Momentum asks first, on your computer or phone. Approve it and the agent tries again.",
+		howTo: "When an agent or the webhook wants to delete a task, list, folder, tag or event, or change more than five tasks at once, Momentum asks first, on your computer or phone. Approve it and the agent tries again.",
 		icon: "window",
 		group: "Keyboard",
 		since: "1.4.0",
@@ -6990,7 +6990,7 @@ const SOUNDS = [
 const ENERGIES = ["normal", "low"];
 const MAX_NODES = 200;
 const MAX_DEPTH = 5;
-const HHMM$1 = /^([01]\d|2[0-3]):[0-5]\d$/;
+const HHMM$2 = /^([01]\d|2[0-3]):[0-5]\d$/;
 const str$2 = (v, max) => typeof v === "string" ? v.slice(0, max) : "";
 const strings = (v, max, len) => Array.isArray(v) ? v.filter((x) => typeof x === "string" && !!x.trim()).slice(0, max).map((x) => x.slice(0, len)) : [];
 function parseReminder$1(v) {
@@ -6999,7 +6999,7 @@ function parseReminder$1(v) {
 		kind: "before",
 		minutes: v.minutes
 	};
-	if (v.kind === "dayOf" && typeof v.daysBefore === "number" && Number.isInteger(v.daysBefore) && v.daysBefore >= 0 && v.daysBefore <= 365 && typeof v.time === "string" && HHMM$1.test(v.time)) return {
+	if (v.kind === "dayOf" && typeof v.daysBefore === "number" && Number.isInteger(v.daysBefore) && v.daysBefore >= 0 && v.daysBefore <= 365 && typeof v.time === "string" && HHMM$2.test(v.time)) return {
 		kind: "dayOf",
 		daysBefore: v.daysBefore,
 		time: v.time
@@ -7019,7 +7019,7 @@ function parseNode(v, depth, budget) {
 		durationMin: typeof v.durationMin === "number" && Number.isInteger(v.durationMin) && v.durationMin >= 1 && v.durationMin <= 1440 ? v.durationMin : null,
 		when: w ? {
 			offset: w.offset,
-			time: typeof w.time === "string" && HHMM$1.test(w.time) ? w.time : null
+			time: typeof w.time === "string" && HHMM$2.test(w.time) ? w.time : null
 		} : null,
 		reminders: Array.isArray(v.reminders) ? v.reminders.map(parseReminder$1).filter((r) => !!r).slice(0, 10) : [],
 		children: depth < MAX_DEPTH && Array.isArray(v.children) ? v.children.map((c) => parseNode(c, depth + 1, budget)).filter((c) => !!c) : []
@@ -7044,6 +7044,7 @@ function parseTemplates(raw) {
 // src/domain/settings.ts
 const DEFAULT_SETTINGS = {
 	weekFill: null,
+	listsLabel: "",
 	setupVersion: 0,
 	theme: "system",
 	accent: "blue",
@@ -7058,6 +7059,13 @@ const DEFAULT_SETTINGS = {
 	taskOpen: "side",
 	sidebarCollapsed: false,
 	defaultView: "home",
+	navMain: [
+		"home",
+		"today",
+		"inbox",
+		"upcoming",
+		"calendar"
+	],
 	weekStart: 1,
 	timeFormat: "24h",
 	dateFormat: "system",
@@ -7261,13 +7269,13 @@ function parseCalendar(raw) {
 		allDay: isRecord(r.allDay) ? Object.fromEntries(Object.entries(r.allDay).filter((e) => oneOf(ALL_DAY, e[1])).slice(0, 200)) : d.allDay
 	};
 }
-const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const HHMM$1 = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** Whole minutes in [lo, hi], else undefined. */
 const minutesIn = (v, lo, hi) => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi ? v : void 0;
 /** Per weekday, Sunday first: up to 8 `HH:mm` ranges a day; an empty day is a day off. Anything malformed keeps the default week. */
 function parseWorkingHours(raw) {
 	if (!Array.isArray(raw) || raw.length !== 7) return DEFAULT_SETTINGS.autoPlan.workingHours;
-	return raw.map((day) => (Array.isArray(day) ? day : []).filter((x) => isRecord(x) && typeof x.start === "string" && typeof x.end === "string" && HHMM.test(x.start) && HHMM.test(x.end) && x.start !== x.end).slice(0, 8).map((x) => ({
+	return raw.map((day) => (Array.isArray(day) ? day : []).filter((x) => isRecord(x) && typeof x.start === "string" && typeof x.end === "string" && HHMM$1.test(x.start) && HHMM$1.test(x.end) && x.start !== x.end).slice(0, 8).map((x) => ({
 		start: x.start,
 		end: x.end
 	})));
@@ -7479,6 +7487,7 @@ function parseSettings(raw) {
 	const d = DEFAULT_SETTINGS;
 	return {
 		weekFill: oneOf(WEEK_FILLS, r.weekFill) ? r.weekFill : !("weekFill" in r) && r.onboarded === true ? "both" : null,
+		listsLabel: typeof r.listsLabel === "string" ? r.listsLabel.trim().slice(0, 40) : "",
 		setupVersion: typeof r.setupVersion === "number" && Number.isInteger(r.setupVersion) && r.setupVersion >= 0 ? r.setupVersion : 0,
 		theme: oneOf(THEMES, r.theme) ? r.theme : d.theme,
 		accent: parseAccent(r.accent) ?? d.accent,
@@ -7491,6 +7500,7 @@ function parseSettings(raw) {
 		taskOpen: oneOf(TASK_OPENS, r.taskOpen) ? r.taskOpen : d.taskOpen,
 		sidebarCollapsed: typeof r.sidebarCollapsed === "boolean" ? r.sidebarCollapsed : d.sidebarCollapsed,
 		defaultView: ((v) => isViewId(v) ? v : d.defaultView)(renamed(r.defaultView)),
+		navMain: Array.isArray(r.navMain) ? [...new Set(r.navMain.filter((v) => isViewId(v) && !/^(list|tag|filter):/.test(v) && v !== "settings"))] : d.navMain,
 		weekStart: oneOf(WEEK_STARTS, r.weekStart) ? r.weekStart : d.weekStart,
 		timeFormat: oneOf(TIME_FORMATS, r.timeFormat) ? r.timeFormat : d.timeFormat,
 		dateFormat: oneOf(DATE_FORMATS, r.dateFormat) ? r.dateFormat : d.dateFormat,
@@ -7613,6 +7623,158 @@ function originLabel(entries, createdAt, me, now = /* @__PURE__ */ new Date()) {
 	if (!made) return createdAt >= "2026-11-27T00:00:00.000Z" && Date.parse(createdAt) > now.getTime() - 7776e6 ? "outside" : "you";
 	if (made.actorId && me && made.actorId !== me) return "outside";
 	return OUTSIDE.has(originOf([made]).kind) ? "outside" : "you";
+}
+// src/domain/fuzzy.ts
+/** Lower-cased, accents and NFC/NFD differences removed ("Café" = "cafe"), so search and name matching ignore them (QA-12). */
+const fold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/ß/g, "ss").toLowerCase();
+/** List names match quick add's `~Name`: whitespace dropped, accents and case ignored. */
+const nameKey = (name) => fold(name.replace(/\s+/g, ""));
+const letters = (s) => fold(s).replace(/[^\p{L}\p{N}]/gu, "");
+function editDistance(a, b) {
+	let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+	for (let i = 1; i <= a.length; i++) {
+		const row = [i];
+		for (let j = 1; j <= b.length; j++) row.push(Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)));
+		prev = row;
+	}
+	return prev[b.length];
+}
+const SOUND = {};
+for (const [group, code] of [
+	["bfpv", "1"],
+	["cgjkqsxz", "2"],
+	["dt", "3"],
+	["l", "4"],
+	["mn", "5"],
+	["r", "6"]
+]) for (const ch of group) SOUND[ch] = code;
+/** Soundex-style key: consonant classes, vowels dropped, repeats collapsed (up to 6 chars). */
+function soundKey(s) {
+	const cs = letters(s);
+	let prev = SOUND[cs.charAt(0)] ?? "";
+	let key = prev || cs.charAt(0);
+	for (const ch of cs.slice(1)) {
+		const code = SOUND[ch];
+		if (code && code !== prev) key += code;
+		if (ch !== "h" && ch !== "w") prev = code ?? "";
+	}
+	return key.slice(0, 6);
+}
+/** 0..1: 1 for the same letters, at least 0.85 for sound-alikes, otherwise 1 - edit distance / length. */
+function similarity(a, b) {
+	const x = letters(a);
+	const y = letters(b);
+	if (!x || !y) return 0;
+	if (x === y) return 1;
+	const edit = 1 - editDistance(x, y) / Math.max(x.length, y.length);
+	return Math.min(x.length, y.length) >= 3 && soundKey(x) === soundKey(y) ? Math.max(edit, .85) : edit;
+}
+const MATCH_THRESHOLD = .8;
+/** The existing name closest to `query`, or null when none is close enough. */
+function bestName(query, names) {
+	let best = null;
+	let top = MATCH_THRESHOLD;
+	for (const n of names) {
+		const s = similarity(query, n);
+		if (s > top || s === top && best === null) [best, top] = [n, s];
+	}
+	return best;
+}
+// src/domain/habits.ts
+/** A weekly-total goal: any day's check-ins add up toward the week's target. */
+const isWeeklyTotal = (h) => (h.goal.kind === "count" || h.goal.kind === "amount") && h.goal.period === "week";
+/** Build habits are done by reaching a target; limit and quit habits are "avoid" habits. */
+const isBuild = (h) => h.goal.kind === "once" || h.goal.kind === "count" || h.goal.kind === "amount";
+/** The number the day's value is measured against (cap for limit, 1 for quit). */
+const targetOf = (h) => h.goal.kind === "once" ? 1 : h.goal.kind === "quit" ? 1 : h.goal.kind === "limit" ? Math.max(0, h.goal.cap) : h.goal.target;
+/** Whether the day succeeded: target reached (build), or not over the cap / no slip (limit, quit). */
+function isDone(h, value) {
+	const v = value ?? 0;
+	if (h.goal.kind === "limit") return v <= h.goal.cap;
+	if (h.goal.kind === "quit") return v === 0;
+	return v >= targetOf(h);
+}
+/** Short goal text for headers: "5 km a day", "max 5 min a day", "none". Empty for plain once-habits. */
+function goalLabel(g) {
+	if (g.kind === "once") return "";
+	if (g.kind === "quit") return "none";
+	const n = (x) => Number.isInteger(x) ? String(x) : x.toFixed(1);
+	return (g.kind === "limit" ? `max ${n(g.cap)} ${g.unit} a day` : `${n(g.target)} ${g.unit} a ${g.period}`).replace("  ", " ");
+}
+const weekStartOf = (d, ws) => toLocalDate(startOfWeek(fromLocalDate(d), { weekStartsOn: ws }));
+const isPausedOn = (h, date) => !!h.pauses?.some((p) => date >= p.from && (p.to === null || date <= p.to));
+/** Whether the habit expects a check-in on `date` (per-week habits accept any day). */
+function isScheduled(h, date) {
+	if (date < h.startDate || isPausedOn(h, date)) return false;
+	const f = h.frequency;
+	if (f.kind === "weekdays") return f.days.includes(fromLocalDate(date).getDay());
+	return true;
+}
+/** Days of the week that succeeded. Only days from the start date that have passed count (today too): an unlogged limit/quit day succeeds by default, so future days must not. */
+function weekDoneCount(h, checkins, weekStart, today) {
+	let n = 0;
+	for (let i = 0; i < 7; i++) {
+		const d = addDaysLocal(weekStart, i);
+		if (d < h.startDate || d > today || isPausedOn(h, d)) continue;
+		if (isDone(h, checkins.get(d))) n++;
+	}
+	return n;
+}
+const weeklyTarget = (h) => h.frequency.kind === "perWeek" ? Math.max(1, Math.min(7, h.frequency.count)) : 0;
+/** The sum of a week's check-ins (weekly-total goals). */
+function weekTotal(checkins, weekStart) {
+	let n = 0;
+	for (let i = 0; i < 7; i++) n += checkins.get(addDaysLocal(weekStart, i)) ?? 0;
+	return n;
+}
+/** Habits judged by the week: per-week frequencies and weekly-total goals. */
+const byWeek = (h) => h.frequency.kind === "perWeek" || isWeeklyTotal(h);
+function weekMet(h, checkins, w, today) {
+	let avail = 0;
+	for (let i = 0; i < 7; i++) if (addDaysLocal(w, i) >= h.startDate && !isPausedOn(h, addDaysLocal(w, i))) avail++;
+	if (avail === 0 && h.pauses?.length) return true;
+	return isWeeklyTotal(h) ? weekTotal(checkins, w) >= targetOf(h) : weekDoneCount(h, checkins, w, today) >= Math.min(weeklyTarget(h), Math.max(1, avail));
+}
+/** Progress for the habit's period: this week's total for a weekly goal, otherwise the day's value. */
+const periodValue = (h, checkins, date, ws) => isWeeklyTotal(h) ? weekTotal(checkins, weekStartOf(date, ws)) : checkins.get(date) ?? 0;
+/** Show it in Today: scheduled today and not done yet (per-week: this week's target not met yet). */
+function isDueToday(h, checkins, today, ws) {
+	if (h.archived || !isScheduled(h, today)) return false;
+	if (isWeeklyTotal(h)) return !weekMet(h, checkins, weekStartOf(today, ws), today) || (checkins.get(today) ?? 0) > 0;
+	if (h.frequency.kind === "perWeek") return weekDoneCount(h, checkins, weekStartOf(today, ws), today) < weeklyTarget(h) || isDone(h, checkins.get(today));
+	return true;
+}
+/**
+* Current streak. Daily / weekday habits count consecutive *scheduled* days that were done;
+* unscheduled days neither break nor extend it, and an unfinished today doesn't break it yet.
+* Per-week habits count consecutive weeks that met the target; the current week only adds once met.
+*/
+function currentStreak(h, checkins, today, ws) {
+	if (byWeek(h)) {
+		let week = weekStartOf(today, ws);
+		let count = weekMet(h, checkins, week, today) ? 1 : 0;
+		week = addDaysLocal(week, -7);
+		while (addDaysLocal(week, 6) >= h.startDate && weekMet(h, checkins, week, today)) {
+			count++;
+			week = addDaysLocal(week, -7);
+		}
+		return {
+			count,
+			unit: "week"
+		};
+	}
+	let count = 0;
+	let d = today;
+	if (isScheduled(h, d) && !isDone(h, checkins.get(d)) && isBuild(h)) d = addDaysLocal(d, -1);
+	for (; d >= h.startDate; d = addDaysLocal(d, -1)) {
+		if (!isScheduled(h, d)) continue;
+		if (!isDone(h, checkins.get(d))) break;
+		count++;
+	}
+	return {
+		count,
+		unit: "day"
+	};
 }
 // src/domain/agentOps.ts
 var AgentError = class extends Error {};
@@ -7825,7 +7987,9 @@ const REASON_OPS = /* @__PURE__ */ new Set([
 	"delete",
 	"restore",
 	"complete",
-	"reopen"
+	"reopen",
+	"deleteList",
+	"deleteTag"
 ]);
 /** The agent's short reason for a write, or null. */
 function reasonOf(op, raw) {
@@ -7992,6 +8156,388 @@ function parseRequest(op, raw) {
 		case "tags":
 			only(args, []);
 			return { op };
+		default: return parseManage(op, args);
+	}
+}
+const PRESETS = Object.fromEntries(ACCENT_PRESETS.map((p) => [p.name.toLowerCase(), p.hex]));
+const MAX_NAME = 100;
+const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+/** `color` as a preset name (indigo, ocean, ...): its hex, null for "none", undefined when absent. */
+function colorOf(args) {
+	if (!("color" in args)) return void 0;
+	const v = args.color;
+	if (v === null || v === "" || v === "none") return null;
+	const hex = typeof v === "string" ? PRESETS[v.trim().toLowerCase()] : void 0;
+	if (!hex) throw new AgentError(`color must be one of ${Object.keys(PRESETS).join(", ")}, or none.`);
+	return hex;
+}
+function nameOf(args, k) {
+	const v = capped(oneLine(str$1(args, k, true)).trim(), MAX_NAME, k);
+	if (!v) throw new AgentError(`${k} can't be empty.`);
+	return v;
+}
+const refOf = (args, k) => str$1(args, k, true).trim();
+/** A reference that may be absent, or "none" for no value (a list's folder). */
+const optRef = (args, k) => !(k in args) ? void 0 : args[k] === null || args[k] === "" || args[k] === "none" ? null : refOf(args, k);
+const keyed = (items, allowed, what) => {
+	const extra = Object.keys(items).filter((k) => !allowed.includes(k));
+	if (extra.length) throw new AgentError(`${what} has unknown field${extra.length > 1 ? "s" : ""}: ${extra.join(", ")}.`);
+};
+/** The one item `ref` names: an id, an id prefix (4+ characters) or a name (case, accents and spaces ignored). */
+function resolveOne(items, ref, what, name) {
+	const want = ref.trim();
+	const exact = items.filter((i) => i.id === want.toLowerCase() || nameKey(name(i)) === nameKey(want));
+	const hits = exact.length ? exact : want.length >= 4 ? items.filter((i) => i.id.startsWith(want.toLowerCase())) : [];
+	if (hits.length === 1) return hits[0];
+	throw new AgentError(hits.length ? `Several ${what}s match “${ref}”; use the id.` : `No ${what} “${ref}”. ${what[0].toUpperCase()}${what.slice(1)}s: ${items.map(name).join(", ") || "none"}.`);
+}
+function goalOf(v) {
+	const bad = () => new AgentError("goal must be {kind:\"once\"}, {kind:\"quit\"}, {kind:\"count\"|\"amount\", target, unit?, period?:\"day\"|\"week\"} or {kind:\"limit\", cap, unit?}.");
+	if (!isObj(v)) throw bad();
+	const unit = v.unit === void 0 ? "" : typeof v.unit === "string" ? oneLine(v.unit).trim().slice(0, 20) : null;
+	const num = (x, min) => typeof x === "number" && Number.isFinite(x) && x >= min && x <= 1e6 ? x : null;
+	switch (v.kind) {
+		case "once":
+		case "quit":
+			keyed(v, ["kind"], "goal");
+			return { kind: v.kind };
+		case "count":
+		case "amount": {
+			keyed(v, [
+				"kind",
+				"target",
+				"unit",
+				"period"
+			], "goal");
+			const target = num(v.target, 1e-6);
+			const period = v.period ?? "day";
+			if (target === null || unit === null || period !== "day" && period !== "week") throw bad();
+			return {
+				kind: v.kind,
+				target,
+				unit,
+				period
+			};
+		}
+		case "limit": {
+			keyed(v, [
+				"kind",
+				"cap",
+				"unit"
+			], "goal");
+			const cap = num(v.cap, 0);
+			if (cap === null || unit === null) throw bad();
+			return {
+				kind: "limit",
+				cap,
+				unit
+			};
+		}
+		default: throw bad();
+	}
+}
+function frequencyOf(v) {
+	const bad = () => new AgentError("frequency must be {kind:\"daily\"}, {kind:\"weekdays\", days:[0-6, 0 is Sunday]} or {kind:\"perWeek\", count:1-7}.");
+	if (!isObj(v)) throw bad();
+	if (v.kind === "daily") return keyed(v, ["kind"], "frequency"), { kind: "daily" };
+	if (v.kind === "weekdays") {
+		keyed(v, ["kind", "days"], "frequency");
+		if (!Array.isArray(v.days) || !v.days.length || v.days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) throw bad();
+		return {
+			kind: "weekdays",
+			days: [...new Set(v.days)].sort()
+		};
+	}
+	if (v.kind === "perWeek") {
+		keyed(v, ["kind", "count"], "frequency");
+		if (typeof v.count !== "number" || !Number.isInteger(v.count) || v.count < 1 || v.count > 7) throw bad();
+		return {
+			kind: "perWeek",
+			count: v.count
+		};
+	}
+	throw bad();
+}
+/** "x per week" needs a target to reach, so quit and limit habits are daily or on set days (the row parser would turn it into daily). */
+function checkHabit(goal, frequency) {
+	if (frequency.kind === "perWeek" && !isBuild({ goal })) throw new AgentError("A quit or limit habit can't be perWeek: use daily or weekdays.");
+}
+function habitFields(args) {
+	const f = {};
+	const c = colorOf(args);
+	if (c === null) throw new AgentError("A habit needs a color: pick one of the presets.");
+	if (c !== void 0) f.color = c;
+	if ("goal" in args) f.goal = goalOf(args.goal);
+	if ("frequency" in args) f.frequency = frequencyOf(args.frequency);
+	return f;
+}
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+function eventFields(args) {
+	const f = {};
+	if ("title" in args) f.title = capped(oneLine(str$1(args, "title", true)).trim(), MAX_TITLE, "title");
+	if ("notes" in args) f.notes = capped(str$1(args, "notes") ?? "", MAX_NOTES, "notes");
+	if ("date" in args) {
+		if (!isLocalDate(args.date)) throw new AgentError("date must be YYYY-MM-DD.");
+		f.date = args.date;
+	}
+	if ("time" in args) {
+		const v = args.time;
+		if (v === null || v === "" || v === "none") f.time = null;
+		else if (typeof v === "string" && HHMM.test(v)) f.time = v;
+		else throw new AgentError("time must be HH:mm (24-hour), or \"none\" for an all-day event.");
+	}
+	for (const [k, max] of [["durationMin", 1440], ["days", 366]]) {
+		if (!(k in args)) continue;
+		const v = args[k];
+		if (typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > max) throw new AgentError(`${k} must be a whole number between 1 and ${max}.`);
+		f[k] = v;
+	}
+	const c = colorOf(args);
+	if (c !== void 0) f.color = c;
+	if ("repeat" in args) {
+		const v = args.repeat;
+		if (v === null || v === "" || v === "none") f.repeat = null;
+		else if (typeof v === "string" && isValidRule(v.trim().replace(/^RRULE:/i, ""))) f.repeat = v.trim().replace(/^RRULE:/i, "");
+		else throw new AgentError("repeat must be an RRULE such as \"FREQ=WEEKLY;BYDAY=MO\", or \"none\".");
+	}
+	return f;
+}
+/** The event's fields after `f` (a new event when `cur` is null). A time block keeps its time and length unless told otherwise. */
+function eventPatch(cur, f) {
+	const patch = {};
+	if (f.title !== void 0) patch.title = f.title;
+	if (f.notes !== void 0) patch.notes = f.notes;
+	if (f.color !== void 0) patch.color = f.color;
+	if (f.repeat !== void 0) patch.recurrence = f.repeat === null ? null : {
+		rule: f.repeat,
+		exdates: [],
+		tz: null
+	};
+	if ([
+		"date",
+		"time",
+		"durationMin",
+		"days"
+	].some((k) => k in f)) {
+		const s = cur?.schedule;
+		const date = f.date ?? (s ? scheduleDate(s) : null);
+		if (!date) throw new AgentError("date is required.");
+		const time = f.time !== void 0 ? f.time : s?.kind === "timed" ? hhmm(new Date(s.start)) : null;
+		if (time) {
+			if (f.days !== void 0 && f.days > 1) throw new AgentError("days is for all-day events; a time block has a start time and durationMin.");
+			patch.schedule = timed(atLocalTime(date, time), f.durationMin ?? (s?.kind === "timed" ? durationMinutes(s) : null) ?? 60);
+			patch.spanDays = 1;
+			patch.countdown = null;
+		} else {
+			if (f.durationMin !== void 0) throw new AgentError("durationMin needs a time; give time too.");
+			patch.schedule = {
+				kind: "day",
+				date
+			};
+			patch.spanDays = f.days ?? cur?.spanDays ?? 1;
+		}
+	}
+	return patch;
+}
+/** An event as an agent sees it. */
+function agentEvent(e) {
+	const s = e.schedule;
+	return {
+		id: e.id,
+		title: e.title,
+		notes: e.notes,
+		date: scheduleDate(s),
+		days: e.spanDays,
+		allDay: s.kind !== "timed",
+		start: s.kind === "timed" ? hhmm(new Date(s.start)) : null,
+		end: s.kind === "timed" ? hhmm(new Date(s.end)) : null,
+		repeats: e.recurrence ? describeRule(e.recurrence.rule) : null,
+		color: e.color
+	};
+}
+function parseManage(op, args) {
+	const one = (allowed) => only(args, allowed);
+	switch (op) {
+		case "createList":
+			one([
+				"name",
+				"color",
+				"folder"
+			]);
+			return {
+				op,
+				name: nameOf(args, "name"),
+				color: colorOf(args) ?? null,
+				folder: optRef(args, "folder") ?? null
+			};
+		case "updateList": {
+			one([
+				"list",
+				"name",
+				"color",
+				"folder",
+				"archived"
+			]);
+			const r = {
+				op,
+				list: refOf(args, "list")
+			};
+			if ("name" in args) r.name = nameOf(args, "name");
+			if ("color" in args) r.color = colorOf(args);
+			if ("folder" in args) r.folder = optRef(args, "folder");
+			if ("archived" in args) r.archived = flag(args, "archived");
+			if (Object.keys(r).length === 2) throw new AgentError("Nothing to update: give name, color, folder or archived.");
+			return r;
+		}
+		case "deleteList":
+			one(["list"]);
+			return {
+				op,
+				list: refOf(args, "list")
+			};
+		case "createFolder":
+			one(["name", "parent"]);
+			return {
+				op,
+				name: nameOf(args, "name"),
+				parent: optRef(args, "parent") ?? null
+			};
+		case "renameFolder":
+			one(["folder", "name"]);
+			return {
+				op,
+				folder: refOf(args, "folder"),
+				name: nameOf(args, "name")
+			};
+		case "deleteFolder":
+			one(["folder"]);
+			return {
+				op,
+				folder: refOf(args, "folder")
+			};
+		case "updateTag": {
+			one([
+				"tag",
+				"name",
+				"color"
+			]);
+			const r = {
+				op,
+				tag: refOf(args, "tag").replace(/^#/, "")
+			};
+			if ("name" in args) {
+				const n = refOf(args, "name").replace(/^#/, "");
+				if (!n || /[#\s\u0000-\u001f\u200b-\u200f\u2060\ufeff]/.test(n) || n.length > 50) throw new AgentError("name must be a single word.");
+				r.name = n;
+			}
+			if ("color" in args) r.color = colorOf(args);
+			if (Object.keys(r).length === 2) throw new AgentError("Nothing to update: give name or color.");
+			return r;
+		}
+		case "deleteTag":
+			one(["tag"]);
+			return {
+				op,
+				tag: refOf(args, "tag").replace(/^#/, "")
+			};
+		case "createHabit": {
+			one([
+				"name",
+				"color",
+				"goal",
+				"frequency"
+			]);
+			const fields = habitFields(args);
+			checkHabit(fields.goal ?? { kind: "once" }, fields.frequency ?? { kind: "daily" });
+			return {
+				op,
+				name: nameOf(args, "name"),
+				fields
+			};
+		}
+		case "updateHabit": {
+			one([
+				"habit",
+				"name",
+				"color",
+				"goal",
+				"frequency",
+				"archived"
+			]);
+			const r = {
+				op,
+				habit: refOf(args, "habit"),
+				fields: habitFields(args)
+			};
+			if ("name" in args) r.name = nameOf(args, "name");
+			if ("archived" in args) r.archived = flag(args, "archived");
+			if (Object.keys(r).length === 3 && !Object.keys(r.fields).length) throw new AgentError("Nothing to update: give name, color, goal, frequency or archived.");
+			return r;
+		}
+		case "createEvent": {
+			one([
+				"title",
+				"notes",
+				"date",
+				"time",
+				"durationMin",
+				"days",
+				"color",
+				"repeat"
+			]);
+			const fields = eventFields(args);
+			if (!fields.title || !fields.date) throw new AgentError("title and date are required.");
+			eventPatch(null, fields);
+			return {
+				op,
+				fields: {
+					...fields,
+					title: fields.title,
+					date: fields.date
+				}
+			};
+		}
+		case "updateEvent": {
+			one([
+				"id",
+				"title",
+				"notes",
+				"date",
+				"time",
+				"durationMin",
+				"days",
+				"color",
+				"repeat"
+			]);
+			const { id: _id, ...rest } = args;
+			const fields = eventFields(rest);
+			if (!Object.keys(fields).length) throw new AgentError("Nothing to update: give at least one field.");
+			return {
+				op,
+				id: idOf(args),
+				fields
+			};
+		}
+		case "deleteEvent":
+			one(["id"]);
+			return {
+				op,
+				id: idOf(args)
+			};
+		case "startFocus": {
+			one(["task", "mode"]);
+			const mode = args.mode ?? "pomodoro";
+			if (mode !== "pomodoro" && mode !== "stopwatch") throw new AgentError("mode must be \"pomodoro\" or \"stopwatch\".");
+			return {
+				op,
+				task: str$1(args, "task")?.trim().toLowerCase() || null,
+				mode
+			};
+		}
+		case "stopFocus":
+		case "autoPlan":
+			one([]);
+			return { op };
 		default: throw new AgentError(`Unknown operation: ${String(op)}.`);
 	}
 }
@@ -8066,10 +8612,30 @@ const OP_SCOPE = {
 	reopen: "write",
 	restore: "write",
 	checkin: "write",
+	createList: "write",
+	updateList: "write",
+	createFolder: "write",
+	renameFolder: "write",
+	updateTag: "write",
+	createHabit: "write",
+	updateHabit: "write",
+	startFocus: "write",
+	stopFocus: "write",
+	autoPlan: "write",
 	delete: "delete",
+	deleteList: "delete",
+	deleteFolder: "delete",
+	deleteTag: "delete",
 	events: "calendar",
+	createEvent: "calendar",
+	updateEvent: "calendar",
+	deleteEvent: "calendar",
 	tools: null
 };
+/** A second scope an op needs: removing an event takes the calendar and the right to delete. */
+const OP_ALSO = { deleteEvent: "delete" };
+const needed = (op) => [OP_SCOPE[op], OP_ALSO[op]].flatMap((s) => s ?? []);
+const opMissing = (scopes, op) => needed(op).find((s) => !scopes.includes(s)) ?? null;
 /** The MCP tools (cli/src/main.rs `tool_op`) and the op each runs. */
 const TOOL_OP = {
 	list_tasks: "list",
@@ -8089,28 +8655,56 @@ const TOOL_OP = {
 	list_events: "events",
 	focus_status: "focus",
 	list_plan_blocks: "plan",
-	list_doesnt_fit: "doesntFit"
+	list_doesnt_fit: "doesntFit",
+	create_list: "createList",
+	update_list: "updateList",
+	delete_list: "deleteList",
+	create_folder: "createFolder",
+	rename_folder: "renameFolder",
+	delete_folder: "deleteFolder",
+	update_tag: "updateTag",
+	delete_tag: "deleteTag",
+	create_habit: "createHabit",
+	update_habit: "updateHabit",
+	log_habit: "checkin",
+	create_event: "createEvent",
+	update_event: "updateEvent",
+	delete_event: "deleteEvent",
+	start_focus: "startFocus",
+	stop_focus: "stopFocus",
+	run_auto_plan: "autoPlan"
 };
 OP_SCOPE.add, OP_SCOPE.list, OP_SCOPE.list, OP_SCOPE.list, OP_SCOPE.list, OP_SCOPE.list, OP_SCOPE.list, OP_SCOPE.search, OP_SCOPE.get, OP_SCOPE.trash, OP_SCOPE.habits, OP_SCOPE.focus, OP_SCOPE.update, OP_SCOPE.update, OP_SCOPE.update, OP_SCOPE.update, OP_SCOPE.complete, OP_SCOPE.reopen, OP_SCOPE.restore, OP_SCOPE.checkin, OP_SCOPE.delete;
-/** The scope `need` that `scopes` lacks, or null. */
-const missingScope = (scopes, need) => need && !scopes.includes(need) ? need : null;
 /** The ops a grant may use, for the tool list. The list only helps the agent: every call is still decided. */
-const toolOps = (scopes) => Object.values(TOOL_OP).filter((op) => !missingScope(scopes, OP_SCOPE[op]));
+const toolOps = (scopes) => [...new Set(Object.values(TOOL_OP))].filter((op) => !opMissing(scopes, op));
+/** Whether a grant may run `tool`'s op, for the tool list. */
+const mayUse = (scopes, op) => !opMissing(scopes, op);
 const VERB = {
 	delete: "Delete",
 	complete: "Complete"
 };
+/** Ops that remove a whole list, folder, tag or event: they ask when deletes ask, and always when they take more than BULK_LIMIT tasks with them. */
+const REMOVES = /* @__PURE__ */ new Set([
+	"deleteList",
+	"deleteFolder",
+	"deleteTag",
+	"deleteEvent"
+]);
 /** Allow, deny (naming the missing scope) or ask (with what the user would approve). */
 function decide(grant, action, impact = {
 	touches: 1,
 	title: "this task"
 }) {
 	const need = OP_SCOPE[action.op];
-	const missing = missingScope(grant.scopes, need);
+	const missing = opMissing(grant.scopes, action.op);
 	if (missing) return {
 		kind: "deny",
 		missing
 	};
+	if (REMOVES.has(action.op)) return grant.confirmDelete || impact.touches > 5 ? {
+		kind: "ask",
+		summary: impact.what ?? `Delete “${impact.title}”`
+	} : { kind: "allow" };
 	if (need === null || need === "read" || need === "calendar") return { kind: "allow" };
 	const verb = VERB[action.op] ?? "Change";
 	if (impact.series && (action.scope === "all" || action.scope === "following")) return {
@@ -8704,6 +9298,624 @@ var tools = [
 			"type": "object"
 		},
 		"name": "list_doesnt_fit"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Create a list, optionally in a folder.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"color": {
+					"description": "A preset colour.",
+					"enum": [
+						"indigo",
+						"ocean",
+						"teal",
+						"fern",
+						"amber",
+						"coral",
+						"rose",
+						"violet",
+						"slate",
+						"none"
+					],
+					"type": "string"
+				},
+				"folder": {
+					"description": "A folder's name or id.",
+					"type": "string"
+				},
+				"name": { "type": "string" }
+			},
+			"required": ["name"],
+			"type": "object"
+		},
+		"name": "create_list"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Change a list: rename it, recolour it, move it into a folder (folder \"none\" for top level), or archive or unarchive it. The Inbox can't be changed.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"archived": { "type": "boolean" },
+				"color": {
+					"description": "A preset colour.",
+					"enum": [
+						"indigo",
+						"ocean",
+						"teal",
+						"fern",
+						"amber",
+						"coral",
+						"rose",
+						"violet",
+						"slate",
+						"none"
+					],
+					"type": "string"
+				},
+				"folder": {
+					"description": "A folder's name or id, or \"none\".",
+					"type": "string"
+				},
+				"list": {
+					"description": "The list's name or id.",
+					"type": "string"
+				},
+				"name": { "type": "string" }
+			},
+			"required": ["list"],
+			"type": "object"
+		},
+		"name": "update_list"
+	},
+	{
+		"annotations": {
+			"destructiveHint": true,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Delete a list and the tasks in it, as the app does (the app can undo this; you can't). Asks the user first when their settings say so. The Inbox can't be deleted.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"list": {
+					"description": "The list's name or id.",
+					"type": "string"
+				},
+				"reason": {
+					"description": "Optional: why you are making this change, in a short sentence. Shown to the user with the change.",
+					"maxLength": 200,
+					"type": "string"
+				}
+			},
+			"required": ["list"],
+			"type": "object"
+		},
+		"name": "delete_list"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Create a folder for lists, optionally inside another folder (up to 3 levels).",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"name": { "type": "string" },
+				"parent": {
+					"description": "A folder's name or id.",
+					"type": "string"
+				}
+			},
+			"required": ["name"],
+			"type": "object"
+		},
+		"name": "create_folder"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Rename a folder.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"folder": {
+					"description": "The folder's name or id.",
+					"type": "string"
+				},
+				"name": { "type": "string" }
+			},
+			"required": ["folder", "name"],
+			"type": "object"
+		},
+		"name": "rename_folder"
+	},
+	{
+		"annotations": {
+			"destructiveHint": true,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Delete a folder. Its lists and subfolders move up one level; nothing else is lost.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": { "folder": {
+				"description": "The folder's name or id.",
+				"type": "string"
+			} },
+			"required": ["folder"],
+			"type": "object"
+		},
+		"name": "delete_folder"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Rename or recolour a tag. Tasks keep it.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"color": {
+					"description": "A preset colour.",
+					"enum": [
+						"indigo",
+						"ocean",
+						"teal",
+						"fern",
+						"amber",
+						"coral",
+						"rose",
+						"violet",
+						"slate",
+						"none"
+					],
+					"type": "string"
+				},
+				"name": {
+					"description": "The new name, one word.",
+					"type": "string"
+				},
+				"tag": {
+					"description": "The tag's name (without #) or id.",
+					"type": "string"
+				}
+			},
+			"required": ["tag"],
+			"type": "object"
+		},
+		"name": "update_tag"
+	},
+	{
+		"annotations": {
+			"destructiveHint": true,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Delete a tag and take it off every task that has it.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"reason": {
+					"description": "Optional: why you are making this change, in a short sentence. Shown to the user with the change.",
+					"maxLength": 200,
+					"type": "string"
+				},
+				"tag": {
+					"description": "The tag's name (without #) or id.",
+					"type": "string"
+				}
+			},
+			"required": ["tag"],
+			"type": "object"
+		},
+		"name": "delete_tag"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Create a habit. Default: tap to complete, every day.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"color": {
+					"description": "A preset colour.",
+					"enum": [
+						"indigo",
+						"ocean",
+						"teal",
+						"fern",
+						"amber",
+						"coral",
+						"rose",
+						"violet",
+						"slate",
+						"none"
+					],
+					"type": "string"
+				},
+				"frequency": {
+					"additionalProperties": false,
+					"description": "How often it is due. {kind:\"daily\"}, {kind:\"weekdays\", days:[0-6, 0 is Sunday]} or {kind:\"perWeek\", count:1-7} (build habits only).",
+					"properties": {
+						"count": {
+							"maximum": 7,
+							"minimum": 1,
+							"type": "integer"
+						},
+						"days": {
+							"items": {
+								"maximum": 6,
+								"minimum": 0,
+								"type": "integer"
+							},
+							"type": "array"
+						},
+						"kind": {
+							"enum": [
+								"daily",
+								"weekdays",
+								"perWeek"
+							],
+							"type": "string"
+						}
+					},
+					"required": ["kind"],
+					"type": "object"
+				},
+				"goal": {
+					"additionalProperties": false,
+					"description": "What a day asks for. {kind:\"once\"} tap to complete; {kind:\"count\"|\"amount\", target, unit?, period?:\"day\"|\"week\"} reach a target; {kind:\"limit\", cap, unit?} stay under; {kind:\"quit\"} avoid (the logged value counts slips).",
+					"properties": {
+						"cap": { "type": "number" },
+						"kind": {
+							"enum": [
+								"once",
+								"count",
+								"amount",
+								"limit",
+								"quit"
+							],
+							"type": "string"
+						},
+						"period": {
+							"enum": ["day", "week"],
+							"type": "string"
+						},
+						"target": { "type": "number" },
+						"unit": { "type": "string" }
+					},
+					"required": ["kind"],
+					"type": "object"
+				},
+				"name": { "type": "string" }
+			},
+			"required": ["name"],
+			"type": "object"
+		},
+		"name": "create_habit"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Change a habit's name, colour, goal or frequency, or archive it (archived: true) or bring it back. History stays.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"archived": { "type": "boolean" },
+				"color": {
+					"description": "A preset colour.",
+					"enum": [
+						"indigo",
+						"ocean",
+						"teal",
+						"fern",
+						"amber",
+						"coral",
+						"rose",
+						"violet",
+						"slate",
+						"none"
+					],
+					"type": "string"
+				},
+				"frequency": {
+					"additionalProperties": false,
+					"description": "How often it is due. {kind:\"daily\"}, {kind:\"weekdays\", days:[0-6, 0 is Sunday]} or {kind:\"perWeek\", count:1-7} (build habits only).",
+					"properties": {
+						"count": {
+							"maximum": 7,
+							"minimum": 1,
+							"type": "integer"
+						},
+						"days": {
+							"items": {
+								"maximum": 6,
+								"minimum": 0,
+								"type": "integer"
+							},
+							"type": "array"
+						},
+						"kind": {
+							"enum": [
+								"daily",
+								"weekdays",
+								"perWeek"
+							],
+							"type": "string"
+						}
+					},
+					"required": ["kind"],
+					"type": "object"
+				},
+				"goal": {
+					"additionalProperties": false,
+					"description": "What a day asks for. {kind:\"once\"} tap to complete; {kind:\"count\"|\"amount\", target, unit?, period?:\"day\"|\"week\"} reach a target; {kind:\"limit\", cap, unit?} stay under; {kind:\"quit\"} avoid (the logged value counts slips).",
+					"properties": {
+						"cap": { "type": "number" },
+						"kind": {
+							"enum": [
+								"once",
+								"count",
+								"amount",
+								"limit",
+								"quit"
+							],
+							"type": "string"
+						},
+						"period": {
+							"enum": ["day", "week"],
+							"type": "string"
+						},
+						"target": { "type": "number" },
+						"unit": { "type": "string" }
+					},
+					"required": ["kind"],
+					"type": "object"
+				},
+				"habit": {
+					"description": "The habit's name or id.",
+					"type": "string"
+				},
+				"name": { "type": "string" }
+			},
+			"required": ["habit"],
+			"type": "object"
+		},
+		"name": "update_habit"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Record a habit for a day (default today, never in the future). On a build habit it checks in (+1); on a quit or limit habit it logs a slip (+1). A negative delta undoes; value sets the day's total. The habit is its name or id.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"date": {
+					"description": "YYYY-MM-DD, today or earlier.",
+					"type": "string"
+				},
+				"delta": { "type": "integer" },
+				"habit": { "type": "string" },
+				"value": {
+					"minimum": 0,
+					"type": "integer"
+				}
+			},
+			"required": ["habit"],
+			"type": "object"
+		},
+		"name": "log_habit"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Add a calendar event (not a task): all-day by default, or a time block when time is given.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"color": {
+					"description": "A preset colour.",
+					"enum": [
+						"indigo",
+						"ocean",
+						"teal",
+						"fern",
+						"amber",
+						"coral",
+						"rose",
+						"violet",
+						"slate",
+						"none"
+					],
+					"type": "string"
+				},
+				"date": {
+					"description": "YYYY-MM-DD, the first day.",
+					"type": "string"
+				},
+				"days": {
+					"description": "Days an all-day event spans (default 1).",
+					"maximum": 366,
+					"minimum": 1,
+					"type": "integer"
+				},
+				"durationMin": {
+					"description": "Length of a time block (default 60).",
+					"maximum": 1440,
+					"minimum": 1,
+					"type": "integer"
+				},
+				"notes": { "type": "string" },
+				"repeat": {
+					"description": "An RRULE such as \"FREQ=WEEKLY;BYDAY=MO\", or \"none\" (the whole series changes).",
+					"type": "string"
+				},
+				"time": {
+					"description": "HH:mm start of a time block. \"none\" makes it all-day. Leave out for an all-day event.",
+					"type": "string"
+				},
+				"title": { "type": "string" }
+			},
+			"required": ["title", "date"],
+			"type": "object"
+		},
+		"name": "create_event"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Change a calendar event; the whole series changes when it repeats. Events from a calendar subscription or Google or Outlook can't be changed here.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"color": {
+					"description": "A preset colour.",
+					"enum": [
+						"indigo",
+						"ocean",
+						"teal",
+						"fern",
+						"amber",
+						"coral",
+						"rose",
+						"violet",
+						"slate",
+						"none"
+					],
+					"type": "string"
+				},
+				"date": {
+					"description": "YYYY-MM-DD, the first day.",
+					"type": "string"
+				},
+				"days": {
+					"description": "Days an all-day event spans (default 1).",
+					"maximum": 366,
+					"minimum": 1,
+					"type": "integer"
+				},
+				"durationMin": {
+					"description": "Length of a time block (default 60).",
+					"maximum": 1440,
+					"minimum": 1,
+					"type": "integer"
+				},
+				"id": { "type": "string" },
+				"notes": { "type": "string" },
+				"repeat": {
+					"description": "An RRULE such as \"FREQ=WEEKLY;BYDAY=MO\", or \"none\" (the whole series changes).",
+					"type": "string"
+				},
+				"time": {
+					"description": "HH:mm start of a time block. \"none\" makes it all-day. Leave out for an all-day event.",
+					"type": "string"
+				},
+				"title": { "type": "string" }
+			},
+			"required": ["id"],
+			"type": "object"
+		},
+		"name": "update_event"
+	},
+	{
+		"annotations": {
+			"destructiveHint": true,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Delete a calendar event (the whole series when it repeats). Asks the user first when their settings say so.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": { "id": { "type": "string" } },
+			"required": ["id"],
+			"type": "object"
+		},
+		"name": "delete_event"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Start a focus timer on this computer, on a task or on nothing. Only works through the app on a device; fails if a timer is already running.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {
+				"mode": {
+					"description": "Default pomodoro.",
+					"enum": ["pomodoro", "stopwatch"],
+					"type": "string"
+				},
+				"task": {
+					"description": "A task id.",
+					"type": "string"
+				}
+			},
+			"type": "object"
+		},
+		"name": "start_focus"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Stop the running focus timer and save its session. Only works through the app on a device.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {},
+			"type": "object"
+		},
+		"name": "stop_focus"
+	},
+	{
+		"annotations": {
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"readOnlyHint": false
+		},
+		"description": "Re-plan the day now: place tasks into free time. Only works through the app on a device, and only when auto-plan is on.",
+		"inputSchema": {
+			"additionalProperties": false,
+			"properties": {},
+			"type": "object"
+		},
+		"name": "run_auto_plan"
 	}
 ];
 // src/domain/agentTools.ts
@@ -8714,7 +9926,7 @@ const AGENT_TOOLS = tools;
 /** The tools a grant may call, for `tools/list`. Every call is still decided on its own. */
 const toolsFor = (scopes) => AGENT_TOOLS.filter((t) => {
 	const op = TOOL_OP[t.name];
-	return op !== void 0 && !missingScope(scopes, OP_SCOPE[op]);
+	return op !== void 0 && mayUse(scopes, op);
 });
 /** The keys of an agent result that hold tasks (AgentTask objects or lists of them). */
 const TASK_KEYS = [
@@ -11278,62 +12490,6 @@ const configuration = new ENDefaultConfiguration();
 const casual = new Chrono(configuration.createCasualConfiguration(false));
 new Chrono(configuration.createConfiguration(true, false));
 const GB = new Chrono(configuration.createCasualConfiguration(true));
-// src/domain/fuzzy.ts
-/** Lower-cased, accents and NFC/NFD differences removed ("Café" = "cafe"), so search and name matching ignore them (QA-12). */
-const fold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/ß/g, "ss").toLowerCase();
-/** List names match quick add's `~Name`: whitespace dropped, accents and case ignored. */
-const nameKey = (name) => fold(name.replace(/\s+/g, ""));
-const letters = (s) => fold(s).replace(/[^\p{L}\p{N}]/gu, "");
-function editDistance(a, b) {
-	let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
-	for (let i = 1; i <= a.length; i++) {
-		const row = [i];
-		for (let j = 1; j <= b.length; j++) row.push(Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)));
-		prev = row;
-	}
-	return prev[b.length];
-}
-const SOUND = {};
-for (const [group, code] of [
-	["bfpv", "1"],
-	["cgjkqsxz", "2"],
-	["dt", "3"],
-	["l", "4"],
-	["mn", "5"],
-	["r", "6"]
-]) for (const ch of group) SOUND[ch] = code;
-/** Soundex-style key: consonant classes, vowels dropped, repeats collapsed (up to 6 chars). */
-function soundKey(s) {
-	const cs = letters(s);
-	let prev = SOUND[cs.charAt(0)] ?? "";
-	let key = prev || cs.charAt(0);
-	for (const ch of cs.slice(1)) {
-		const code = SOUND[ch];
-		if (code && code !== prev) key += code;
-		if (ch !== "h" && ch !== "w") prev = code ?? "";
-	}
-	return key.slice(0, 6);
-}
-/** 0..1: 1 for the same letters, at least 0.85 for sound-alikes, otherwise 1 - edit distance / length. */
-function similarity(a, b) {
-	const x = letters(a);
-	const y = letters(b);
-	if (!x || !y) return 0;
-	if (x === y) return 1;
-	const edit = 1 - editDistance(x, y) / Math.max(x.length, y.length);
-	return Math.min(x.length, y.length) >= 3 && soundKey(x) === soundKey(y) ? Math.max(edit, .85) : edit;
-}
-const MATCH_THRESHOLD = .8;
-/** The existing name closest to `query`, or null when none is close enough. */
-function bestName(query, names) {
-	let best = null;
-	let top = MATCH_THRESHOLD;
-	for (const n of names) {
-		const s = similarity(query, n);
-		if (s > top || s === top && best === null) [best, top] = [n, s];
-	}
-	return best;
-}
 const PRIORITY_WORDS = {
 	high: 3,
 	h: 3,
@@ -11955,6 +13111,32 @@ function parseList(r) {
 		sortOrder: num(r.sort_order)
 	};
 }
+const listToRow = (l) => ({
+	id: l.id,
+	name: l.name,
+	color: l.color,
+	emoji: l.icon,
+	folder_id: l.folderId,
+	pinned: l.pinned ? 1 : 0,
+	archived: l.archived ? 1 : 0,
+	tint: l.tint ? 1 : 0,
+	layout: l.layout,
+	sort_order: l.sortOrder
+});
+const parseFolder = (r) => typeof r.id === "string" ? {
+	id: r.id,
+	name: str(r.name, "Folder"),
+	parentId: optStr(r.parent_id),
+	sortOrder: num(r.sort_order),
+	collapsed: bool(r.collapsed)
+} : null;
+const folderToRow = (f) => ({
+	id: f.id,
+	name: f.name,
+	parent_id: f.parentId,
+	sort_order: f.sortOrder,
+	collapsed: f.collapsed ? 1 : 0
+});
 const parseTag = (r) => typeof r.id === "string" && typeof r.name === "string" ? {
 	id: r.id,
 	name: r.name,
@@ -12027,6 +13209,35 @@ function parseEvent(r) {
 		deletedAt: isInstant(r.deleted_at) ? r.deleted_at : null
 	};
 }
+function eventToRow(e) {
+	const s = e.schedule;
+	return {
+		id: e.id,
+		title: e.title,
+		notes: e.notes,
+		start_date: s.kind === "day" ? s.date : null,
+		span_days: e.spanDays,
+		start_at: s.kind === "timed" ? s.start : null,
+		end_at: s.kind === "timed" ? s.end : null,
+		color: e.color,
+		rrule: e.recurrence?.rule ?? null,
+		exdates: JSON.stringify(e.recurrence?.exdates ?? []),
+		rrule_tz: e.recurrence?.tz ?? null,
+		recurrence_parent_id: e.recurrenceParentId,
+		source: e.source,
+		subscription_id: e.subscriptionId,
+		countdown: e.countdown,
+		pinned: e.pinned ? 1 : 0,
+		provider: e.link?.provider ?? null,
+		external_calendar_id: e.link?.calendarId ?? null,
+		external_id: e.link?.externalId ?? null,
+		etag: e.link?.etag ?? null,
+		ext_synced_at: e.link?.syncedAt ?? null,
+		created_at: e.createdAt,
+		updated_at: e.updatedAt,
+		deleted_at: e.deletedAt
+	};
+}
 /** A plan block row (D369). Anything that can't be a block (bad times, chunk out of range) is dropped. */
 function parsePlanBlock(r) {
 	const int = (v, min) => typeof v === "number" && Number.isInteger(v) && v >= min ? v : null;
@@ -12046,102 +13257,6 @@ function parsePlanBlock(r) {
 		start: r.start_at,
 		end: r.end_at,
 		revision
-	};
-}
-// src/domain/habits.ts
-/** A weekly-total goal: any day's check-ins add up toward the week's target. */
-const isWeeklyTotal = (h) => (h.goal.kind === "count" || h.goal.kind === "amount") && h.goal.period === "week";
-/** Build habits are done by reaching a target; limit and quit habits are "avoid" habits. */
-const isBuild = (h) => h.goal.kind === "once" || h.goal.kind === "count" || h.goal.kind === "amount";
-/** The number the day's value is measured against (cap for limit, 1 for quit). */
-const targetOf = (h) => h.goal.kind === "once" ? 1 : h.goal.kind === "quit" ? 1 : h.goal.kind === "limit" ? Math.max(0, h.goal.cap) : h.goal.target;
-/** Whether the day succeeded: target reached (build), or not over the cap / no slip (limit, quit). */
-function isDone(h, value) {
-	const v = value ?? 0;
-	if (h.goal.kind === "limit") return v <= h.goal.cap;
-	if (h.goal.kind === "quit") return v === 0;
-	return v >= targetOf(h);
-}
-/** Short goal text for headers: "5 km a day", "max 5 min a day", "none". Empty for plain once-habits. */
-function goalLabel(g) {
-	if (g.kind === "once") return "";
-	if (g.kind === "quit") return "none";
-	const n = (x) => Number.isInteger(x) ? String(x) : x.toFixed(1);
-	return (g.kind === "limit" ? `max ${n(g.cap)} ${g.unit} a day` : `${n(g.target)} ${g.unit} a ${g.period}`).replace("  ", " ");
-}
-const weekStartOf = (d, ws) => toLocalDate(startOfWeek(fromLocalDate(d), { weekStartsOn: ws }));
-const isPausedOn = (h, date) => !!h.pauses?.some((p) => date >= p.from && (p.to === null || date <= p.to));
-/** Whether the habit expects a check-in on `date` (per-week habits accept any day). */
-function isScheduled(h, date) {
-	if (date < h.startDate || isPausedOn(h, date)) return false;
-	const f = h.frequency;
-	if (f.kind === "weekdays") return f.days.includes(fromLocalDate(date).getDay());
-	return true;
-}
-/** Days of the week that succeeded. Only days from the start date that have passed count (today too): an unlogged limit/quit day succeeds by default, so future days must not. */
-function weekDoneCount(h, checkins, weekStart, today) {
-	let n = 0;
-	for (let i = 0; i < 7; i++) {
-		const d = addDaysLocal(weekStart, i);
-		if (d < h.startDate || d > today || isPausedOn(h, d)) continue;
-		if (isDone(h, checkins.get(d))) n++;
-	}
-	return n;
-}
-const weeklyTarget = (h) => h.frequency.kind === "perWeek" ? Math.max(1, Math.min(7, h.frequency.count)) : 0;
-/** The sum of a week's check-ins (weekly-total goals). */
-function weekTotal(checkins, weekStart) {
-	let n = 0;
-	for (let i = 0; i < 7; i++) n += checkins.get(addDaysLocal(weekStart, i)) ?? 0;
-	return n;
-}
-/** Habits judged by the week: per-week frequencies and weekly-total goals. */
-const byWeek = (h) => h.frequency.kind === "perWeek" || isWeeklyTotal(h);
-function weekMet(h, checkins, w, today) {
-	let avail = 0;
-	for (let i = 0; i < 7; i++) if (addDaysLocal(w, i) >= h.startDate && !isPausedOn(h, addDaysLocal(w, i))) avail++;
-	if (avail === 0 && h.pauses?.length) return true;
-	return isWeeklyTotal(h) ? weekTotal(checkins, w) >= targetOf(h) : weekDoneCount(h, checkins, w, today) >= Math.min(weeklyTarget(h), Math.max(1, avail));
-}
-/** Progress for the habit's period: this week's total for a weekly goal, otherwise the day's value. */
-const periodValue = (h, checkins, date, ws) => isWeeklyTotal(h) ? weekTotal(checkins, weekStartOf(date, ws)) : checkins.get(date) ?? 0;
-/** Show it in Today: scheduled today and not done yet (per-week: this week's target not met yet). */
-function isDueToday(h, checkins, today, ws) {
-	if (h.archived || !isScheduled(h, today)) return false;
-	if (isWeeklyTotal(h)) return !weekMet(h, checkins, weekStartOf(today, ws), today) || (checkins.get(today) ?? 0) > 0;
-	if (h.frequency.kind === "perWeek") return weekDoneCount(h, checkins, weekStartOf(today, ws), today) < weeklyTarget(h) || isDone(h, checkins.get(today));
-	return true;
-}
-/**
-* Current streak. Daily / weekday habits count consecutive *scheduled* days that were done;
-* unscheduled days neither break nor extend it, and an unfinished today doesn't break it yet.
-* Per-week habits count consecutive weeks that met the target; the current week only adds once met.
-*/
-function currentStreak(h, checkins, today, ws) {
-	if (byWeek(h)) {
-		let week = weekStartOf(today, ws);
-		let count = weekMet(h, checkins, week, today) ? 1 : 0;
-		week = addDaysLocal(week, -7);
-		while (addDaysLocal(week, 6) >= h.startDate && weekMet(h, checkins, week, today)) {
-			count++;
-			week = addDaysLocal(week, -7);
-		}
-		return {
-			count,
-			unit: "week"
-		};
-	}
-	let count = 0;
-	let d = today;
-	if (isScheduled(h, d) && !isDone(h, checkins.get(d)) && isBuild(h)) d = addDaysLocal(d, -1);
-	for (; d >= h.startDate; d = addDaysLocal(d, -1)) {
-		if (!isScheduled(h, d)) continue;
-		if (!isDone(h, checkins.get(d))) break;
-		count++;
-	}
-	return {
-		count,
-		unit: "day"
 	};
 }
 // src/db/habitRows.ts
@@ -12241,6 +13356,23 @@ function parseHabit(r) {
 		createdAt: isInstant(r.created_at) ? r.created_at : (/* @__PURE__ */ new Date()).toISOString()
 	};
 }
+const habitToRow = (h) => ({
+	id: h.id,
+	name: h.name,
+	icon: h.icon,
+	color: h.color,
+	goal: JSON.stringify(h.goal),
+	frequency: JSON.stringify(h.pauses?.length ? {
+		...h.frequency,
+		pauses: h.pauses
+	} : h.frequency),
+	reminders: JSON.stringify(h.reminders),
+	group_id: h.groupId,
+	sort_order: h.sortOrder,
+	archived: h.archived ? 1 : 0,
+	start_date: h.startDate,
+	created_at: h.createdAt
+});
 const isMood = (v) => v === 1 || v === 2 || v === 3 || v === 4 || v === 5;
 function parseCheckin(r) {
 	if (typeof r.habit_id !== "string" || !isLocalDate(r.date)) return null;
@@ -12585,6 +13717,14 @@ function calendarItems(src, from, to) {
 	}
 	return out;
 }
+/** 1 for a top-level folder. A dangling parent counts as top level; the hop cap guards cycles. */
+function folderDepth(folders, id) {
+	let depth = 1;
+	for (let p = folders[id]?.parentId; p && folders[p] && depth <= 12; p = folders[p].parentId) depth++;
+	return depth;
+}
+/** True when a new subfolder fits under `id`. */
+const canAddChild = (folders, id) => folderDepth(folders, id) < 3;
 // src/domain/attachments.ts
 /** Note images are stored as `![](attachment:<file name>)` in a task's Markdown description (D78). */
 const NAME = "[A-Za-z0-9_-]{1,64}\\.[A-Za-z0-9]+";
@@ -12597,4 +13737,4 @@ const attachmentRefs = (texts) => {
 	for (const t of texts) for (const m of t.matchAll(REF)) out.add(m[1]);
 	return out;
 };
-export { AGENT_INSTRUCTIONS, AgentError, DATA_NOTICE, INBOX_ID, MAX_SUBTASK_DEPTH, SMART_LISTS, TOOL_OP, addDaysLocal, agentTask, applyPlanned, askMessage, atLocalTime, attachmentRefs, calendarItems, currentBlocks, currentStreak, daysBetween, decide, denyMessage, derive, detachOccurrence, durationMinutes, effective, gate, goalLabel, hhmm, inSmartList, isAttachmentName, isBuild, isDone, isDueToday, isWeeklyTotal, matchScore, matchesFilter, nameKey, nextOccurrence, normaliseScopes, originLabel, parseActivity, parseCheckin, parseEvent, parseFilter, parseHabit, parseList, parsePlanBlock, parseQuickAdd, parseRequest, parseSettings, parseTag, parseTask, periodValue, reasonOf, requestKey, scheduleDate, setDayEndHour, shiftSeries, sortVMs, splitSeries, targetOf, taskIdsIn, taskToRow, timed, toLocalDate, todayLocal, toolOps, toolsFor, withOrigins };
+export { AGENT_INSTRUCTIONS, AgentError, DATA_NOTICE, INBOX_ID, MAX_SUBTASK_DEPTH, SMART_LISTS, TOOL_OP, addDaysLocal, agentEvent, agentTask, applyPlanned, askMessage, atLocalTime, attachmentRefs, calendarItems, canAddChild, checkHabit, currentBlocks, currentStreak, daysBetween, decide, denyMessage, derive, detachOccurrence, durationMinutes, effective, eventPatch, eventToRow, folderToRow, gate, goalLabel, habitToRow, hhmm, inSmartList, isAttachmentName, isBuild, isDone, isDueToday, isWeeklyTotal, listToRow, matchScore, matchesFilter, nameKey, nextOccurrence, normaliseScopes, originLabel, parseActivity, parseCheckin, parseEvent, parseFilter, parseFolder, parseHabit, parseList, parsePlanBlock, parseQuickAdd, parseRequest, parseSettings, parseTag, parseTask, periodValue, reasonOf, requestKey, resolveOne, scheduleDate, setDayEndHour, shiftSeries, sortVMs, splitSeries, targetOf, taskIdsIn, taskToRow, timed, toLocalDate, todayLocal, toolOps, toolsFor, withOrigins };

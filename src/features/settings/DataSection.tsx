@@ -2,15 +2,17 @@ import { CalendarPlus, Download, FileJson, FileSpreadsheet, ListPlus, Upload } f
 import { useEffect, useState } from "react";
 import { Logo } from "../../components/Logo";
 import { isTauri } from "../../db/client";
-import { autoBackupSettings, backupNow, chooseBackupFolder, exportBackup, hasBackupPassphrase, importIcs, listCloudBackups, parseBackupText, pickFile, readBackup, readCloudBackup, restoreBackup, restorePassphrase, saveAutoBackupSettings, setBackupPassphrase, useDefaultBackupFolder } from "../../db/backup";
+import { autoBackupSettings, backupNow, chooseBackupFolder, exportBackup, hasBackupPassphrase, importIcs, listCloudBackups, parseBackupText, pickFile, readBackup, readCloudBackup, restoreBackup, restorePassphrase, saveAutoBackupSettings, setBackupPassphrase, snapshotDatabase, useDefaultBackupFolder } from "../../db/backup";
 import { ACCENT_PRESETS } from "../../domain/color";
 import { tasksToCsv } from "../../domain/csv";
 import { tasksToJson } from "../../domain/export";
 import { toIcs } from "../../domain/ics";
 import { useSync } from "../../lib/sync/engine";
-import { useData } from "../../stores/data";
+import { deleteEvents, deleteTasks, purgeTasks, removeFolder, removeList, removeTag, useData } from "../../stores/data";
+import { removeGroup, removeHabit, useHabits } from "../../stores/habits";
 import { dataDirLabel } from "../../lib/platform";
 import { useAppVersion } from "../../lib/updater";
+import { INBOX_ID } from "../../domain/types";
 import { confirm, toast } from "../../stores/ui";
 import { SiteLink } from "./SiteLink";
 import { startExternalImport } from "../tasks/startExternalImport";
@@ -136,6 +138,35 @@ export function DataSection() {
     toast(`Imported ${count} event${count === 1 ? "" : "s"}${skipped ? `, skipped ${skipped}` : ""}. They're read-only; re-importing the same file updates them.`);
   });
 
+  const [typed, setTyped] = useState("");
+  const armed = typed.trim().toUpperCase() === "DELETE";
+  const syncNote = signedIn ? " You are signed in: these deletions sync to your account and your other devices as deletions, not as a wipe of the account. Anything you haven't synced yet is deleted there too." : " Not signed in: nothing else is affected.";
+  const resetTasks = run(async () => {
+    const ids = Object.values(useData.getState().tasks).filter((t) => !t.deletedAt && !t.parentId).map((t) => t.id);
+    if (!ids.length) return toast("There are no tasks to delete.");
+    const body = `${ids.length} tasks and their subtasks move to Trash, where you can restore them for 30 days. Lists, events and habits stay.${syncNote}`;
+    if (!(await confirm("Delete all tasks?", body, "Delete all tasks"))) return;
+    deleteTasks(ids);
+    setTyped("");
+    toast(`${ids.length} tasks moved to Trash.`);
+  });
+  const resetAll = run(async () => {
+    const body = `Permanently deletes every task (Trash too), list, folder, tag, event and habit with its check-ins. Settings and your account stay. A copy of the database is saved first.${syncNote} This can't be undone from inside Momentum.`;
+    if (!(await confirm("Delete all data?", body, "Delete all data"))) return;
+    const snapshot = isTauri ? await snapshotDatabase("before-reset") : null;
+    const d = useData.getState();
+    Object.keys(d.lists).filter((id) => id !== INBOX_ID).forEach(removeList);
+    Object.keys(useData.getState().folders).forEach(removeFolder);
+    Object.keys(d.tags).forEach(removeTag);
+    deleteEvents(Object.keys(d.events));
+    purgeTasks(Object.keys(useData.getState().tasks));
+    const h = useHabits.getState();
+    Object.keys(h.habits).forEach(removeHabit);
+    Object.keys(h.groups).forEach(removeGroup);
+    setTyped("");
+    toast(snapshot ? `All data deleted. A copy was saved to ${snapshot}` : "All data deleted.");
+  });
+
   return (
     <div className="space-y-3">
       {!isTauri && <p className="text-xs text-muted">Backups and imports work in the desktop app.</p>}
@@ -233,6 +264,19 @@ export function DataSection() {
       <p className="text-xs text-muted">
         Your data lives on this computer in <span className="tabular-nums">{dataDirLabel}</span>, and syncs to your account when you sign in. The database is copied to its <span className="tabular-nums">backups</span> folder automatically before every upgrade.
       </p>
+      <div className="space-y-2 rounded-card border border-danger p-3">
+        <h3 className="t-label text-danger">Reset</h3>
+        <p className="text-sm text-fg-2">Export a backup first if you might want this data back. Type DELETE to unlock the buttons.</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="DELETE" autoComplete="off" className="input w-32" aria-label="Type DELETE to confirm" />
+          <button type="button" disabled={!armed || busy} onClick={resetTasks} className="btn btn-secondary text-danger">
+            Delete all tasks
+          </button>
+          <button type="button" disabled={!armed || busy || !isTauri} onClick={resetAll} className="btn btn-secondary text-danger">
+            Delete all data
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

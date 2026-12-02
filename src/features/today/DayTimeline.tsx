@@ -1,4 +1,4 @@
-import { useDraggable } from "@dnd-kit/core";
+import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { CalendarDays, Clock, Play } from "lucide-react";
 import { TaskCheckbox } from "../../components/ui/TaskCheckbox";
 import type { CalItem } from "../../domain/calendar";
@@ -11,6 +11,7 @@ import { useData } from "../../stores/data";
 import { useSettings } from "../../stores/settings";
 import { go, openContextMenu, openEvent, openTask } from "../../stores/ui";
 import { toggleDone } from "../tasks/actions";
+import { blockKeys } from "../calendar/Blocks";
 import { taskMenu } from "../tasks/taskMenu";
 
 /** The day as a timeline (mock 00): 84px time column, a rail with dots, events grey, work bordered, the NOW block in ink. */
@@ -24,7 +25,7 @@ export function DayTimeline({ entries }: { entries: DayEntry[] }) {
         const start = e.kind === "item" ? e.item.start! : e.start;
         const key = e.kind === "item" ? e.item.uid : `free:${e.start.toISOString()}`;
         return (
-          <div key={key} className="grid grid-cols-[84px_20px_minmax(0,1fr)] items-stretch max-[719px]:grid-cols-[52px_16px_minmax(0,1fr)]">
+          <Row key={key} start={start} className="grid grid-cols-[84px_20px_minmax(0,1fr)] items-stretch max-[719px]:grid-cols-[52px_16px_minmax(0,1fr)]">
             <div className={`text-[12.5px] tabular-nums ${now ? "pt-5 font-semibold text-fg" : e.kind === "free" ? "pt-2 text-muted" : "pt-3.5 text-muted"}`}>{t(start)}</div>
             <div aria-hidden className="relative flex justify-center">
               <span className="absolute inset-y-0 w-px bg-border" />
@@ -41,9 +42,19 @@ export function DayTimeline({ entries }: { entries: DayEntry[] }) {
                 <WorkBlock item={e.item} now={e.now} time={`${t(e.item.start!)}–${t(e.item.end!)}`} />
               )}
             </div>
-          </div>
+          </Row>
         );
       })}
+    </div>
+  );
+}
+
+/** A timeline row is a drop target: dropping an item on it moves that item to the row's start time. */
+function Row({ start, className, children }: { start: Date; className: string; children: React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: `today-row:${start.toISOString()}`, data: { type: "slot", date: todayLocal(), mode: "time", at: start.toISOString() } });
+  return (
+    <div ref={setNodeRef} className={`${className} ${isOver ? "bg-accent-soft" : ""}`}>
+      {children}
     </div>
   );
 }
@@ -80,7 +91,7 @@ function WorkBlock({ item, now, time }: { item: CalItem; now: boolean; time: str
   const list = useData((s) => (task ? s.lists[task.listId] : undefined));
   const fill = useSettings((s) => s.settings.weekFill);
   const today = todayLocal();
-  const { setNodeRef, attributes, listeners, isDragging } = useDraggable({ id: `today-plan:${item.uid}`, data: { type: "task", id: taskId, key, container: "today-plan", date: today } });
+  const { setNodeRef, attributes, listeners, isDragging } = useDraggable({ id: `today-plan:${item.uid}`, data: item.plan ? { type: "block", id: item.id, key: item.key, edge: null, source: "plan" } : { type: "task", id: taskId, key, container: "today-plan", date: today } });
   if (!task) return null;
   const done = task.status !== "open";
   const minutes = Math.round((item.end!.getTime() - item.start!.getTime()) / 60_000);
@@ -98,6 +109,7 @@ function WorkBlock({ item, now, time }: { item: CalItem; now: boolean; time: str
       onContextMenu={(e) => openContextMenu(e, taskMenu(task.id, key))}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
+        if (e.altKey) return blockKeys(item, undefined)(e); // Alt+Arrows nudge the time, as on the calendar
         if (e.key === "Enter") openTask(task.id, key);
         if (e.key === " ") {
           e.preventDefault();

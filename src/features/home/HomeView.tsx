@@ -13,7 +13,7 @@ import { TodayCard } from "./TodayCard";
 export function HomeView() {
   const now = new Date();
   return (
-    <div className="h-full overflow-y-auto px-[var(--gutter)] pb-10 pt-[26px]">
+    <div className="h-full overflow-y-auto px-[var(--gutter)] pb-10 pt-2">
       <div className="mx-auto flex max-w-[960px] flex-col gap-5">
         <PageHead title={greeting(now.getHours())} sub={format(now, "EEEE d MMMM")}>
           <button type="button" className="btn btn-primary" onClick={() => openPlanning("plan")}>

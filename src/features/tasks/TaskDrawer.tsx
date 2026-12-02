@@ -7,7 +7,7 @@ import { TaskCheckbox } from "../../components/ui/TaskCheckbox";
 import { missedKeys, scheduleForKey, summarizeSchedule } from "../../domain/recurrence";
 import { PRIORITIES, PRIORITY_LABEL, PRIORITY_VAR, type Task } from "../../domain/types";
 import { duplicateTask, updateTask, useData } from "../../stores/data";
-import { startFocus } from "../../stores/focus";
+import { selectFocusTask } from "../../stores/focus";
 import { dueIn } from "../../domain/courseStats";
 import { useSettings } from "../../stores/settings";
 import { closeDrawer, go, openTask, useUi } from "../../stores/ui";
@@ -75,7 +75,7 @@ export function TaskDrawer() {
   );
 }
 
-type DrawerTab = "checklist" | "notes" | "activity";
+type DrawerTab = "checklist" | "notes" | "comments" | "activity";
 
 function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: string | null }) {
   const derived = useDerived();
@@ -115,6 +115,7 @@ function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: str
   const tabs: { id: DrawerTab; label: string }[] = [
     { id: "checklist", label: t.checklist.length ? `Checklist · ${checklistDone} of ${t.checklist.length}` : kids.length ? `Subtasks · ${kids.filter((k) => k.task.status !== "open").length} of ${kids.length}` : "Checklist" },
     { id: "notes", label: "Notes" },
+    { id: "comments", label: "Comments" },
     { id: "activity", label: "Activity" },
   ];
   return (
@@ -246,7 +247,7 @@ function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: str
           <summary className="flex h-7 cursor-pointer list-none items-center gap-1 rounded-control px-2 text-[length:var(--fs-sm)] text-muted hover:text-fg">
             <ChevronRight size={14} className="transition-transform group-open/more:rotate-90" aria-hidden /> More properties
           </summary>
-          <dl className="mt-1 grid grid-cols-[96px_minmax(0,1fr)] items-center gap-y-1">
+          <dl className="mt-1 grid grid-cols-[96px_minmax(0,1fr)] items-center gap-y-1 min-[560px]:grid-cols-[96px_minmax(0,1fr)_96px_minmax(0,1fr)]">
             <Prop
               label="Waiting for"
               text={t.waiting ? waitingText(t, tasksById) : "None"}
@@ -309,12 +310,8 @@ function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: str
             </>
           )}
           {tab === "notes" && <Description task={t} />}
-          {tab === "activity" && (
-            <>
-              <TaskComments task={t} />
-              <ActivityLog task={t} />
-            </>
-          )}
+          {tab === "comments" && <TaskComments task={t} />}
+          {tab === "activity" && <ActivityLog task={t} />}
         </div>
       </div>
 
@@ -323,7 +320,7 @@ function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: str
           type="button"
           className="btn btn-secondary"
           onClick={() => {
-            startFocus("pomodoro", t.id);
+            selectFocusTask(t.id);
             go("focus");
           }}
         >

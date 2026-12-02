@@ -48,7 +48,7 @@ export type DropData =
   | { type: "task"; id: string; container: string; date?: string | null }
   | { type: "section"; listId: string; sectionId: string | null }
   /** Calendar target: a time-grid column (`time`), the all-day row (`allDay`) or a month cell (`keepTime`). */
-  | { type: "slot"; date: string; mode: "time" | "allDay" | "keepTime" }
+  | { type: "slot"; date: string; mode: "time" | "allDay" | "keepTime"; /** Today timeline row: the exact start (ISO) to drop at. */ at?: string }
   | { type: "arrange" }
   | { type: "quadrant"; q: 1 | 2 | 3 | 4 }
   | { type: "kanban-column"; listId: string; sectionId: string | null }

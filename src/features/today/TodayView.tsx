@@ -113,7 +113,7 @@ export function TodayView({ spec }: { spec: TaskViewSpec }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="px-[var(--gutter)] pb-[18px] pt-[26px]">
+      <div className="px-[var(--gutter)] pb-[18px] pt-2">
         <PageHead title={spec.title} sub={sub}>
           <FilterBar view={spec.id} />
           {plannedAt && <span className="mr-1.5 text-[12.5px] text-muted tabular-nums max-[719px]:hidden">Planned at {formatTime(plannedAt, timeFormat)}</span>}

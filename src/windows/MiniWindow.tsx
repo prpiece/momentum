@@ -5,23 +5,12 @@ import { QUADRANT_INFO, QUADRANT_VAR, QUADRANTS } from "../domain/matrix";
 import { miniClockMs, parseMiniSnapshot, stepMinutes, type MiniAction, type MiniSnapshot, type MiniTask } from "../domain/mini";
 import { apply, readAppearance } from "../lib/applySettings";
 
-const TABS = ["task", "focus", "matrix"] as const;
+const TABS = ["focus", "task", "matrix"] as const;
 type Tab = (typeof TABS)[number];
-const LABEL: Record<Tab, string> = { task: "Task", focus: "Focus", matrix: "Matrix" };
-const TAB_KEY = "momentum:miniTab";
+const LABEL: Record<Tab, string> = { focus: "Timer", task: "Tasks", matrix: "Matrix" };
 const PHASE: Record<"focus" | "short" | "long", string> = { focus: "Focus", short: "Short break", long: "Long break" };
 
-function savedTab(): Tab {
-  try {
-    const v = localStorage.getItem(TAB_KEY);
-    return TABS.find((t) => t === v) ?? "task";
-  } catch {
-    return "task";
-  }
-}
-
 const send = async (action: MiniAction) => (await import("@tauri-apps/api/event")).emit("mini:action", action);
-const btn = "btn btn-secondary h-9";
 
 /**
  * The small always-on-top window (D80). No database access: it renders the snapshot the main
@@ -29,7 +18,7 @@ const btn = "btn btn-secondary h-9";
  */
 export function MiniWindow() {
   const [snap, setSnap] = useState<MiniSnapshot | null>(null);
-  const [tab, setTab] = useState(savedTab);
+  const [tab, setTab] = useState<Tab>("focus");
   const [now, setNow] = useState(Date.now);
 
   useEffect(() => {
@@ -75,20 +64,13 @@ export function MiniWindow() {
     return () => clearInterval(id);
   }, [running]);
 
-  const pick = (t: Tab) => {
-    setTab(t);
-    try {
-      localStorage.setItem(TAB_KEY, t);
-    } catch {
-      // Storage unavailable: the tab just isn't remembered.
-    }
-  };
+  const pick = setTab;
   const close = async () => (await import("@tauri-apps/api/window")).getCurrentWindow().hide();
 
   return (
-    <div className="layer layer-raised flex h-full flex-col overflow-hidden rounded-panel">
+    <div className="flex h-full flex-col overflow-hidden rounded-panel border border-border bg-surface font-sans">
       <div className="flex h-10 shrink-0 items-center border-b border-border">
-        <div data-tauri-drag-region className="h-full flex-1 select-none px-3 text-[length:var(--fs-sm)] font-medium leading-10">
+        <div data-tauri-drag-region className="h-full flex-1 select-none px-3 text-[length:var(--fs-sm)] font-semibold leading-10">
           Momentum
         </div>
         <button type="button" aria-label="Close mini window" title="Close" onClick={() => void close()} className="btn btn-ghost btn-sm icon-btn mr-1 text-muted">
@@ -98,7 +80,7 @@ export function MiniWindow() {
       <div
         role="tablist"
         aria-label="Mini window"
-        className="seg mx-2 my-2 flex"
+        className="seg mx-3 mb-1 mt-3 flex"
         onKeyDown={(e) => {
           const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
           if (!step) return;
@@ -122,7 +104,7 @@ export function MiniWindow() {
           </button>
         ))}
       </div>
-      <div role="tabpanel" className="min-h-0 flex-1 overflow-auto px-2 pb-2">
+      <div role="tabpanel" className="min-h-0 flex-1 overflow-auto px-3 pb-3">
         {!snap ? <p className="px-2 py-6 text-center text-[length:var(--fs-sm)] text-muted">Waiting for Momentum…</p> : tab === "task" ? <TaskTab snap={snap} /> : tab === "focus" ? <FocusTab snap={snap} now={now} /> : <MatrixTab snap={snap} />}
       </div>
     </div>
@@ -175,12 +157,12 @@ function FocusTab({ snap, now }: { snap: MiniSnapshot; now: number }) {
   const active = t.status === "running" || t.status === "paused";
   const startTask = snap.tasks[0] ?? null;
   return (
-    <div className="flex flex-col items-center gap-3 px-2 py-4">
-      <p className="t-label text-muted">{active ? (t.mode === "stopwatch" ? "Stopwatch" : PHASE[t.phase]) : t.status === "done" ? "Session done" : "Ready"}</p>
+    <div className="flex flex-col items-center gap-3 px-1 pb-1 pt-4">
+      <p className="t-label text-muted">{active ? (t.mode === "stopwatch" ? "Stopwatch" : PHASE[t.phase]) : t.status === "done" ? "Session done" : "Focus"}</p>
       <p className="t-timer text-[length:var(--fs-timer-sm)] leading-[var(--lh-timer-sm)]" aria-live="off">
         {formatClock(active ? miniClockMs(t, snap.at, now) : mode === "stopwatch" ? 0 : minutes * 60_000)}
       </p>
-      <p className="max-w-full truncate text-[length:var(--fs-sm)] text-fg-2">{snap.focusing ? (snap.tasks.length > 1 ? `${snap.tasks.length} subtasks` : snap.tasks[0].title) : !active && startTask ? `On: ${startTask.title}` : " "}</p>
+      <p className="max-w-full truncate text-[length:var(--fs-sm)] font-medium">{snap.focusing ? (snap.tasks.length > 1 ? `${snap.tasks.length} subtasks` : snap.tasks[0].title) : !active && startTask ? `On: ${startTask.title}` : " "}</p>
       {!active && (
         <div className="flex flex-col items-center gap-2">
           <div role="radiogroup" aria-label="Timer mode" className="seg">
@@ -213,17 +195,17 @@ function FocusTab({ snap, now }: { snap: MiniSnapshot; now: number }) {
       <div className="flex gap-2">
         {active ? (
           <>
-            <button type="button" className={btn} onClick={() => void send({ type: "focus", op: t.status === "running" ? "pause" : "resume" })}>
+            <button type="button" className="btn btn-primary px-6" onClick={() => void send({ type: "focus", op: t.status === "running" ? "pause" : "resume" })}>
               {t.status === "running" ? <Pause size={16} strokeWidth={1.75} /> : <Play size={16} strokeWidth={1.75} />}
               {t.status === "running" ? "Pause" : "Resume"}
             </button>
-            <button type="button" className={btn} disabled={t.mode === "stopwatch"} onClick={() => void send({ type: "focus", op: "skip" })}>
+            <button type="button" className="btn btn-ghost text-fg-2" disabled={t.mode === "stopwatch"} onClick={() => void send({ type: "focus", op: "skip" })}>
               <SkipForward size={16} strokeWidth={1.75} />
               Skip
             </button>
           </>
         ) : (
-          <button type="button" className="btn btn-primary h-9 px-6" onClick={() => {
+          <button type="button" className="btn btn-primary px-8" onClick={() => {
               void send({ type: "focus", op: "start", mode, taskId: startTask?.id ?? null, minutes });
               setChosen(null);
             }}>

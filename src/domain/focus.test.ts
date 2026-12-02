@@ -3,6 +3,10 @@ import { manualSession, advance, elapsedMs, formatClock, pause, dueAutoFocus, pi
 import type { TaskVM } from "./taskViews";
 
 describe("focus timer", () => {
+  it("first frame is the full length even when the render clock is stale", () => {
+    const t = start("pomodoro", null, 10_000);
+    expect(formatClock(remainingMs(t, 8_000, C) ?? 0)).toBe("25:00");
+  });
   const t0 = 1_000_000;
   const min = 60_000;
   it("counts down a pomodoro with pauses excluded", () => {

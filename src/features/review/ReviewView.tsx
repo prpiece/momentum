@@ -66,7 +66,7 @@ export function ReviewView() {
   const listName = (vm: TaskVM) => lists[vm.task.listId]?.name;
 
   return (
-    <div className="h-full overflow-y-auto px-[var(--gutter)] pb-10 pt-[26px]">
+    <div className="h-full overflow-y-auto px-[var(--gutter)] pb-10 pt-2">
       <div className="mx-auto flex max-w-[1040px] flex-col gap-5">
         <PageHead title="Last week, and the week ahead" sub={`Weekly review · ${format(fromLocalDate(today), "EEEE d MMMM")}`}>
           <button type="button" className="btn btn-primary" onClick={() => go("today")}>Done reviewing</button>

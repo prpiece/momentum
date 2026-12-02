@@ -43,7 +43,7 @@ export function ActivityView() {
   };
 
   return (
-    <div className="h-full overflow-y-auto px-[var(--gutter)] pb-10 pt-[26px]">
+    <div className="h-full overflow-y-auto px-[var(--gutter)] pb-10 pt-2">
       <div className="mb-5">
         <PageHead title="Activity" sub="Recent changes to your tasks, and who or what made them. Kept for 90 days.">
           {link && (

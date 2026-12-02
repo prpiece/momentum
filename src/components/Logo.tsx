@@ -1,8 +1,8 @@
 /** The app mark (D385): the M app icon, a rounded tile in `--mark` (icon blue in light, near-black in dark). `size` is its side in px. */
 export function Logo({ size = 28, className }: { size?: number; className?: string }) {
   return (
-    <svg viewBox="0 0 1024 1024" width={size} height={size} aria-hidden="true" className={`shrink-0 ${className ?? ""}`}>
-      <rect x="8" y="8" width="1008" height="1008" rx="232" fill="var(--mark)" stroke="var(--border-strong)" strokeWidth="16" />
+    <svg viewBox="40 40 944 944" width={size} height={size} aria-hidden="true" className={`shrink-0 ${className ?? ""}`}>
+      <rect x="40" y="40" width="944" height="944" rx="220" fill="var(--mark)" />
       <path d={M_PATH} fill="#FFFFFF" />
     </svg>
   );

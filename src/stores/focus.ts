@@ -11,8 +11,8 @@ import { keepEdited, serially } from "./keepEdited";
 import { trackDone, useSettings } from "./settings";
 import { toast } from "./toast";
 
-type State = { timer: TimerState; sessions: Record<string, FocusSession> };
-export const useFocus = create<State>(() => ({ timer: { status: "idle" }, sessions: {} }));
+type State = { timer: TimerState; sessions: Record<string, FocusSession>; /** The task chosen in Focus before the timer starts. */ pick: timer.FocusPick };
+export const useFocus = create<State>(() => ({ timer: { status: "idle" }, sessions: {}, pick: timer.NO_PICK }));
 const get = useFocus.getState;
 const set = useFocus.setState;
 
@@ -87,6 +87,8 @@ function record(s: FocusSession | null) {
 const cfg = () => useSettings.getState().settings.pomodoro;
 
 export const startFocus = (mode: FocusMode, taskId: string | null, subIds: string[] = []) => set({ timer: timer.start(mode, taskId, Date.now(), cfg().cycles, subIds) });
+/** Selects a task in Focus without starting the timer; a running timer switches task instead. */
+export const selectFocusTask = (taskId: string | null, subIds: string[] = []) => (isActive(get().timer) ? setFocusTask(taskId, subIds) : set({ pick: { taskId, subIds } }));
 export const pauseFocus = () => set({ timer: timer.pause(get().timer, Date.now()) });
 export const resumeFocus = () => set({ timer: timer.resume(get().timer, Date.now()) });
 export const setFocusTask = (taskId: string | null, subIds: string[] = []) => {

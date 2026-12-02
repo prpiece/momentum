@@ -33,7 +33,7 @@ function Thread({ taskId, canWrite }: { taskId: string; canWrite: boolean }) {
     p.then(() => { load(); return true; }, (e) => { toast(e instanceof SocialError ? e.message : "Couldn't do that. Try again."); return false; });
 
   return (
-    <details className="mt-3" open>
+    <details className="mt-1" open>
       <summary className="t-label cursor-pointer rounded-xs pl-0.5 text-muted hover:text-fg">Comments{items?.length ? ` · ${items.length}` : ""}</summary>
       <ul className="mt-2 space-y-3">
         {(items ?? []).map((c) => (

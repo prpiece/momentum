@@ -73,7 +73,7 @@ export function CalendarView() {
   return (
     <div className="flex h-full min-h-0">
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="px-[var(--gutter)] pb-4 pt-[26px]">
+        <div className="px-[var(--gutter)] pb-4 pt-2">
           <PageHead title={head.title} sub={head.sub}>
             {settings.autoPlan.on && (
               <button type="button" onClick={() => void replanNow()} className="btn btn-ghost" title="Plan the unplanned work now">

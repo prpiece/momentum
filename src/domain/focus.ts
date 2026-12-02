@@ -29,7 +29,7 @@ export type FocusSession = {
 
 export const phaseMs = (p: Phase, c: PomodoroConfig) => (p === "focus" ? c.focusMin : p === "short" ? c.shortMin : c.longMin) * 60_000;
 
-export const elapsedMs = (s: TimerState, now: number) => (s.status === "idle" || s.status === "done" ? 0 : s.accumulatedMs + (s.status === "running" ? now - s.runStart : 0));
+export const elapsedMs = (s: TimerState, now: number) => (s.status === "idle" || s.status === "done" ? 0 : s.accumulatedMs + (s.status === "running" ? Math.max(0, now - s.runStart) : 0));
 
 /** Pomodoro: time left in the phase (never negative). Stopwatch: null. */
 export function remainingMs(s: TimerState, now: number, c: PomodoroConfig): number | null {

@@ -38,7 +38,7 @@ export function BarChart(props: {
         {ticks.map((t) => (
           <g key={t}>
             <line x1={padL} x2={W} y1={y(t)} y2={y(t)} stroke="var(--border)" strokeDasharray={t === 0 ? undefined : "2 4"} />
-            <text x={padL - 6} y={y(t) + 3} textAnchor="end" className="fill-[var(--muted)] tabular-nums text-[10px]">
+            <text x={padL - 6} y={y(t) + 3} textAnchor="end" className="fill-[var(--muted)] tabular-nums text-[length:var(--fs-xs)]">
               {format(t)}
             </text>
           </g>
@@ -60,7 +60,7 @@ export function BarChart(props: {
                   style={{ animationDelay: `${i * 25}ms` }}
                 />
               )}
-              <text x={padL + i * slot + slot / 2} y={H - 6} textAnchor="middle" className="fill-[var(--muted)] text-[10px]">
+              <text x={padL + i * slot + slot / 2} y={H - 6} textAnchor="middle" className="fill-[var(--muted)] text-[length:var(--fs-xs)]">
                 {props.tick(d, i)}
               </text>
             </g>

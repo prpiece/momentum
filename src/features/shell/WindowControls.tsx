@@ -34,7 +34,7 @@ export function WindowControls() {
   }, []);
 
   if (!win) return null;
-  const btn = "grid h-8 w-10 place-items-center rounded-control text-muted transition-colors duration-[var(--dur)] hover:bg-surface-2 hover:text-fg";
+  const btn = "grid h-7 w-10 place-items-center rounded-control text-muted transition-colors duration-[var(--dur)] hover:bg-surface-2 hover:text-fg";
   return (
     <div className="ml-auto flex shrink-0 items-center gap-0.5">
       <Tip label="Mini window">

@@ -4,7 +4,7 @@
  * who wrote it, so an agent can tell the user's words from someone else's. Pure.
  */
 import shared from "./agentTools.json";
-import { OP_SCOPE, TOOL_OP, missingScope, type AgentScope } from "./agentPermissions";
+import { TOOL_OP, mayUse, type AgentScope } from "./agentPermissions";
 
 export type ToolDef = { name: string; description: string; inputSchema: Record<string, unknown>; annotations?: Record<string, unknown> };
 
@@ -17,7 +17,7 @@ export const AGENT_TOOLS: readonly ToolDef[] = shared.tools;
 export const toolsFor = (scopes: readonly AgentScope[]): ToolDef[] =>
   AGENT_TOOLS.filter((t) => {
     const op = TOOL_OP[t.name];
-    return op !== undefined && !missingScope(scopes, OP_SCOPE[op]);
+    return op !== undefined && mayUse(scopes, op);
   });
 
 export type Origin = "you" | "outside";

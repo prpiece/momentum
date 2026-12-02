@@ -4,7 +4,8 @@ import { fillPreviewLine, fillSwitchNote, followsFill, planningHours, planningHo
 describe("vocab", () => {
   it("calls lists Courses only for people who study", () => {
     expect(vocab("studying").lists).toBe("Courses");
-    expect(vocab("both").plan).toBe("Plan studying");
+    expect(vocab("both").plan).toBe("Plan time");
+    expect(vocab("studying").plan).toBe("Plan studying");
     expect(vocab("working").lists).toBe("Lists");
     expect(vocab("life").deadlines).toBe("Due soon");
     expect(vocab(null).lists).toBe("Lists");

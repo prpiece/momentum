@@ -1,14 +1,10 @@
 import { keyLabel } from "../../lib/platform";
 import {
-  ChevronRight,
-  LayoutGrid,
   ListFilter,
   Pencil,
   PanelLeftClose,
-  PanelLeftOpen,
   PanelRightClose,
-  PanelRightOpen,
-  Plus,
+  Check,
   Search,
   SlidersHorizontal,
   Trash2,
@@ -29,12 +25,12 @@ import { openSettingsPage, useSettings } from "../../stores/settings";
 import { go, setPalette, useUi } from "../../stores/ui";
 import { FocusBadge } from "../focus/FocusView";
 import { editTask } from "../tasks/actions";
-import { focusQuickAdd } from "../tasks/QuickAdd";
 import { useCounts } from "../tasks/selectors";
 import { RequestBadge } from "../friends/RequestBadge";
-import { MAIN_NAV, MORE_NAV } from "./nav";
+import { splitNav } from "./nav";
+import { NavEditRow } from "./SidebarCustomise";
 import { ListsSection } from "./SidebarLists";
-import { dragged, icon, iconBtn, InlineName, NavItem, SmartNavRow, type Side } from "./SidebarParts";
+import { dragged, icon, iconBtn, InlineName, NavItem, SectionHeader, SmartNavRow, type Side } from "./SidebarParts";
 
 onDrop("smart", (drag, drop) => {
   if (drag.type !== "task") return;
@@ -67,24 +63,38 @@ onDrop("smart", (drag, drop) => {
 const narrowQuery = window.matchMedia("(max-width: 959px)");
 
 export function Sidebar() {
-  const { sidebarCollapsed, sidebarSide: side } = useSettings((s) => s.settings);
+  const { sidebarCollapsed, sidebarSide: side, navMain } = useSettings((s) => s.settings);
   // Narrow windows get the icon rail, so the page and its toolbar keep their room (D203).
   const narrow = useSyncExternalStore(
     (cb) => (narrowQuery.addEventListener("change", cb), () => narrowQuery.removeEventListener("change", cb)),
     () => narrowQuery.matches,
   );
-  const collapsed = sidebarCollapsed || narrow;
+  // `sidebarCollapsed` hides the sidebar; a narrow window shows the icon rail instead of the full one.
+  const collapsed = narrow;
   const savedFilters = useSettings((s) => s.settings.savedFilters);
   const update = useSettings((s) => s.update);
   const counts = useCounts();
   const [moreOpenSec, setMoreOpenSec] = useState(false);
+  const [customising, setCustomising] = useState(false);
   const [editingFilter, setEditingFilter] = useState<{ id: string; field: "name" | "query" } | null>(null);
 
   const view = useUi((s) => s.view);
-  const moreItems = MORE_NAV;
-  const moreOpen = moreOpenSec || moreItems.some((n) => n.id === view) || view.startsWith("filter:");
+  const { main: mainItems, more: moreItems } = splitNav(navMain);
+  const moreOpen = customising || moreOpenSec || moreItems.some((n) => n.id === view) || view.startsWith("filter:");
 
-  const Toggle = side === "left" ? (collapsed ? PanelLeftOpen : PanelLeftClose) : collapsed ? PanelRightOpen : PanelRightClose;
+  const Toggle = side === "left" ? PanelLeftClose : PanelRightClose;
+  const pin = (id: string) => update({ navMain: navMain.includes(id as never) ? navMain.filter((x) => x !== id) : [...navMain, id as (typeof navMain)[number]] });
+  const step = (id: string, dir: -1 | 1) => {
+    const i = navMain.indexOf(id as never);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= navMain.length) return;
+    const next = [...navMain];
+    [next[i], next[j]] = [next[j], next[i]];
+    update({ navMain: next });
+  };
+  const editRow = (n: (typeof mainItems)[number], pinned: boolean, i = 0) => (
+    <NavEditRow key={n.id} n={n} pinned={pinned} first={i === 0} last={i === mainItems.length - 1} onMove={(d) => step(n.id, d)} onToggle={() => pin(n.id)} />
+  );
   const smartDrop: Partial<Record<string, DropData>> = {
     inbox: { type: "smart", id: "inbox" },
     today: { type: "smart", id: "today" },
@@ -120,29 +130,21 @@ export function Sidebar() {
       />
     );
 
+  if (sidebarCollapsed) return null;
 
   return (
     <aside aria-label="Sidebar" className={`shell-bg flex shrink-0 flex-col pb-3 pt-4 transition-[width] duration-[var(--dur)] ease-[var(--ease-out)] ${collapsed ? "w-14 px-2" : "w-[var(--sidebar)] px-3"}`}>
-      {/* The mark, the wordmark and New task; the collapse toggle shows on hover ([ also toggles it). */}
-      <div data-tauri-drag-region className={`group/head flex select-none items-center ${collapsed ? "flex-col gap-2 pb-3" : "justify-between pb-3.5 pl-1.5 pr-0.5"}`}>
+      {/* The mark and wordmark; the toggle hides the sidebar ([ also toggles it, and the title bar brings it back). */}
+      <div data-tauri-drag-region className={`flex select-none items-center ${collapsed ? "flex-col gap-2 pb-3" : "justify-between pb-3.5 pl-1.5 pr-0.5"}`}>
         <div className="pointer-events-none flex items-center gap-2.5">
           <Logo size={24} />
           {!collapsed && <span className="text-[0.9375rem] font-[650] tracking-[-0.01em] text-fg">Momentum</span>}
         </div>
-        <div className={`flex items-center ${collapsed ? "flex-col" : ""}`}>
-          {!narrow && (
-            <Tip label={`${collapsed ? "Expand" : "Collapse"} sidebar (${keyLabel("[")})`} side={side === "left" ? "right" : "left"}>
-              <button type="button" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => update({ sidebarCollapsed: !collapsed })} className={`${iconBtn} size-7 ${collapsed ? "" : "opacity-0 focus:opacity-100 group-hover/head:opacity-100"}`}>
-                <Toggle size={15} strokeWidth={1.75} />
-              </button>
-            </Tip>
-          )}
-          <Tip label={`New task (${keyLabel("N")})`} side={side === "left" ? "right" : "left"}>
-            <button type="button" aria-label="New task" onClick={focusQuickAdd} className={`${iconBtn} size-7`}>
-              <Plus size={16} strokeWidth={1.75} />
-            </button>
-          </Tip>
-        </div>
+        <Tip label={`Hide sidebar (${keyLabel("[")})`} side={side === "left" ? "right" : "left"}>
+          <button type="button" aria-label="Hide sidebar" onClick={() => update({ sidebarCollapsed: true })} className={`${iconBtn} size-7`}>
+            <Toggle size={15} strokeWidth={1.75} />
+          </button>
+        </Tip>
       </div>
       <div data-tour="search" className="mb-3.5">
         {collapsed ? (
@@ -158,39 +160,38 @@ export function Sidebar() {
         )}
       </div>
 
-      <nav aria-label="Views and lists" className="-mx-3 flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-3">
+      <nav aria-label="Views and lists" className={`flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden ${collapsed ? "-mx-2 px-2" : "-mx-3 px-3"}`}>
         <ul data-tour="nav" className="space-y-0.5">
-          {MAIN_NAV.map((n) => (
-            <SmartNavRow key={n.id} n={n} counts={counts} collapsed={collapsed} side={side} drop={smartDrop[n.id]} />
-          ))}
+          {mainItems.map((n, i) => (customising ? editRow(n, true, i) : <SmartNavRow key={n.id} n={n} counts={counts} collapsed={collapsed} side={side} drop={smartDrop[n.id]} badge={n.id === "friends" ? <RequestBadge /> : n.id === "focus" ? <FocusBadge /> : undefined} />))}
         </ul>
 
         <ListsSection collapsed={collapsed} side={side} counts={counts} />
 
         <div className="min-h-4 flex-1" />
 
-        {/* More (D385): habits and the social views first, then everything else that is one level back. The view you're in keeps it open. */}
-        <ul className="space-y-0.5">
-          {collapsed ? (
-            moreItems.map((n) => <SmartNavRow key={n.id} n={n} counts={counts} collapsed side={side} />)
-          ) : (
-            <li>
-              <button type="button" onClick={() => setMoreOpenSec(!moreOpenSec)} aria-expanded={moreOpen} className="nav-item w-full">
-                <span className="ni-icon">{icon(LayoutGrid)}</span>
-                <span className="ni-label">More</span>
-                <ChevronRight size={14} className={`text-muted transition-transform duration-[var(--dur)] ${moreOpen ? "rotate-90" : ""}`} />
-              </button>
-              <Collapse open={moreOpen}>
-                <ul className="space-y-0.5 pt-0.5">
-                  {moreItems.map((n) => (
-                    <SmartNavRow key={n.id} n={n} counts={counts} collapsed={false} side={side} badge={n.id === "focus" ? <FocusBadge /> : n.id === "friends" ? <RequestBadge /> : undefined} />
-                  ))}
-                  {savedFilters.map(filterItem)}
-                </ul>
-              </Collapse>
-            </li>
-          )}
-        </ul>
+        {/* More (D385): a section heading like Lists. Habits and the social views first, then the rest; the view you're in keeps it open. */}
+        {collapsed ? (
+          <ul className="space-y-0.5">{moreItems.map((n) => <SmartNavRow key={n.id} n={n} counts={counts} collapsed side={side} />)}</ul>
+        ) : (
+          <>
+            <SectionHeader
+              label="More"
+              open={moreOpen}
+              onToggle={() => setMoreOpenSec(!moreOpenSec)}
+              actions={
+                <button type="button" aria-label={customising ? "Done customising" : "Customise sidebar"} title={customising ? "Done" : "Customise sidebar"} onClick={() => setCustomising(!customising)} className={iconBtn}>
+                  {customising ? <Check size={14} /> : <Pencil size={13} />}
+                </button>
+              }
+            />
+            <Collapse open={moreOpen}>
+              <ul className="space-y-0.5">
+                {moreItems.map((n) => (customising ? editRow(n, false) : <SmartNavRow key={n.id} n={n} counts={counts} collapsed={false} side={side} badge={n.id === "focus" ? <FocusBadge /> : n.id === "friends" ? <RequestBadge /> : undefined} />))}
+                {savedFilters.map(filterItem)}
+              </ul>
+            </Collapse>
+          </>
+        )}
       </nav>
 
       <AccountRow collapsed={collapsed} side={side} />

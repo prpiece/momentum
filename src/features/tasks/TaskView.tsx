@@ -99,6 +99,7 @@ export function TaskView({ spec }: { spec: TaskViewSpec }) {
     [source, spec, today, adhoc, lists, tags, showDone, hideAfter, deadlinesOnly],
   );
   const isCourse = !!list && list.id !== "inbox";
+  const hasSections = useData((s) => !!list && Object.values(s.sections).some((x) => x.listId === list.id));
   const words = vocab(settings.weekFill);
   // Inbox cards (v2): open top-level tasks in the view's own order, with where each came from.
   const inboxOpen = useMemo(() => (spec.id === "inbox" ? sortVMs(topLevelIn(vms.filter((v) => v.task.status === "open")), options.sortBy, settings.manualOrder.inbox) : []), [spec.id, vms, options.sortBy, settings.manualOrder]);
@@ -114,7 +115,7 @@ export function TaskView({ spec }: { spec: TaskViewSpec }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className={`${page} px-[var(--gutter)] pb-5 pt-[26px]`}>
+      <div className={`${page} px-[var(--gutter)] pb-5 pt-2`}>
         {isCourse && list && <CourseCrumb list={list} />}
         <PageHead
           title={layout === "matrix" && !list ? "This week, by urgent and important" : spec.title}
@@ -235,7 +236,7 @@ export function TaskView({ spec }: { spec: TaskViewSpec }) {
 
       {oneThing ? (
         <OneThing vms={vms} />
-      ) : vms.length === 0 ? (
+      ) : vms.length === 0 && !(hasSections && !query && spec.id !== "inbox" && (layout === "list" || layout === "kanban")) ? (
         <EmptyState icon={spec.icon} title={query ? "No matches" : (EMPTY[spec.id]?.[0] ?? "Nothing here yet")}>
           {query ? "No task in this view matches the filter." : (EMPTY[spec.id]?.[1] ?? "Add a task above. Try “Plan trip next friday #travel”.")}
         </EmptyState>

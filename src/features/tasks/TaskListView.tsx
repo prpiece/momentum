@@ -1,7 +1,7 @@
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, MoreHorizontal, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
 import { planInputs } from "../../domain/autoPlan";
@@ -14,11 +14,13 @@ import { idsMoveBy, idsMoveNear } from "../../domain/order";
 import { dayOf, flattenTree, groupBySection, groupVMs, sortVMs, topLevelIn, type TaskVM, type TreeRow } from "../../domain/taskViews";
 import type { ViewId, ViewOptions } from "../../domain/types";
 import { onDrop } from "../../lib/dnd";
-import { addSection, canEdit, mayEdit, reorderTask, useData } from "../../stores/data";
+import { addSection, canEdit, mayEdit, removeSection, reorderTask, updateSection, useData } from "../../stores/data";
+import { MenuItem, Popover, useMenu } from "../../components/ui/Popover";
+import { withStructureUndo } from "../../stores/undo";
 import { usePlan } from "../../stores/plan";
 import { applySchedule, currentSchedule } from "../../stores/schedule";
 import { useSettings } from "../../stores/settings";
-import { openTask, setSelection, toggleCollapsed, useUi } from "../../stores/ui";
+import { confirm, openTask, setSelection, toggleCollapsed, useUi } from "../../stores/ui";
 import type { Derived } from "../../domain/taskViews";
 import { addField, InlineAdd } from "./InlineAdd";
 import { TaskRow, type RowClick } from "./TaskRow";
@@ -30,7 +32,7 @@ type DayLoadLine = { text: string; over: string | null };
 type TableCtx = NonNullable<Parameters<typeof TaskRow>[0]["table"]>;
 
 type Row =
-  | { kind: "header"; key: string; label: string; count: number; collapsible?: string; expanded?: boolean; date?: string; tableHead?: boolean; load?: DayLoadLine }
+  | { kind: "header"; key: string; label: string; count: number; collapsible?: string; expanded?: boolean; sectionId?: string; date?: string; tableHead?: boolean; load?: DayLoadLine }
   | { kind: "fix"; key: string; text: string; button: string; run: () => void }
   | { kind: "task"; key: string; row: TreeRow; parent?: string; table?: TableCtx }
   | { kind: "add"; key: string; sectionId: string; label: string }
@@ -147,7 +149,7 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
       const section = g.key.startsWith("section:");
       const shown = !section || !collapsed[g.key];
       const loadLine = load && date ? dayLoadLine(date, load, g.items) : undefined;
-      if (section) out.push({ kind: "header", key: `h:${g.key}`, label: g.label, count: g.items.length, collapsible: g.key, expanded: shown, tableHead: table && shown });
+      if (section) out.push({ kind: "header", key: `h:${g.key}`, label: g.label, count: g.items.length, collapsible: g.key, expanded: shown, tableHead: table && shown, sectionId: editable ? g.key.slice("section:".length) : undefined });
       else if (g.label) out.push({ kind: "header", key: `h:${g.key}`, label: g.label, count: g.items.length, date, load: loadLine?.line });
       else if (table && !sections.length) out.push({ kind: "header", key: "h:table", label: "", count: 0, tableHead: true });
       const ids: string[] = [];
@@ -235,7 +237,7 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
             return (
               <div key={vi.key} data-index={vi.index} ref={virtual.measureElement} className="absolute inset-x-0" style={{ top: vi.start }}>
                 {r.kind === "header" ? (
-                  <GroupHeader id={r.key} label={r.label} count={r.count} toggleKey={r.collapsible} expanded={r.expanded ?? true} date={byDate ? r.date : undefined} tableHead={r.tableHead} load={r.load} />
+                  <GroupHeader id={r.key} label={r.label} count={r.count} toggleKey={r.collapsible} expanded={r.expanded ?? true} date={byDate ? r.date : undefined} tableHead={r.tableHead} load={r.load} sectionId={r.sectionId} />
                 ) : r.kind === "fix" ? (
                   <div className="my-1.5 flex items-center gap-3 rounded-control bg-surface-2 px-3 py-2 text-[length:var(--fs-sm)] text-fg-2">
                     <span className="min-w-0 flex-1">{r.text}</span>
@@ -244,13 +246,15 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
                     </button>
                   </div>
                 ) : r.kind === "add" ? (
-                  <InlineAdd
-                    defaults={{ ...spec.defaults(today), listId: sectionList?.id, sectionId: r.sectionId }}
-                    position="bottom"
-                    placeholder="+ Add task"
-                    label={`Add task to ${r.label}`}
-                    className={addField}
-                  />
+                  <div className="pb-1 pt-0.5">
+                    <InlineAdd
+                      defaults={{ ...spec.defaults(today), listId: sectionList?.id, sectionId: r.sectionId }}
+                      position="bottom"
+                      placeholder="+ Add task"
+                      label={`Add task to ${r.label}`}
+                      className={`${addField} !mt-0 !pl-9`}
+                    />
+                  </div>
                 ) : r.kind === "newSection" ? (
                   <NewSection listId={r.listId} />
                 ) : (
@@ -295,7 +299,10 @@ function NewSection({ listId }: { listId: string }) {
   );
 }
 
-function GroupHeader(props: { id: string; label: string; count: number; toggleKey?: string; expanded: boolean; date?: string; tableHead?: boolean; load?: DayLoadLine }) {
+function GroupHeader(props: { id: string; label: string; count: number; toggleKey?: string; expanded: boolean; date?: string; tableHead?: boolean; load?: DayLoadLine; sectionId?: string }) {
+  const menu = useMenu();
+  const [renaming, setRenaming] = useState(false);
+  const section = useData((s) => (props.sectionId ? s.sections[props.sectionId] : undefined));
   // A day's header is a drop target for that day (the calendar's keep-time slot).
   const { setNodeRef, isOver } = useDroppable({ id: `group:${props.date ?? props.id}`, data: { type: "slot", date: props.date, mode: "keepTime" }, disabled: !props.date });
   const content = (
@@ -309,13 +316,49 @@ function GroupHeader(props: { id: string; label: string; count: number; toggleKe
   const cls = "flex h-7 items-center gap-1.5 rounded-xs text-muted";
   return (
     <div className="pt-4 pb-1">
-      <div ref={setNodeRef} className={`flex items-center rounded-xs px-1 transition-colors ${props.tableHead ? "pb-2" : "border-b"} ${isOver ? "border-accent-text bg-accent-soft text-fg" : "border-border"}`}>
-        {props.toggleKey ? (
+      <div ref={setNodeRef} className={`flex items-center rounded-xs px-2 transition-colors ${props.tableHead ? "pb-2" : "border-b"} ${isOver ? "border-accent-text bg-accent-soft text-fg" : "border-border"}`}>
+        {renaming && section ? (
+          <input
+            autoFocus
+            defaultValue={section.name}
+            aria-label="Section name"
+            className="input my-0.5 h-7 min-w-0 flex-1"
+            onBlur={(e) => {
+              if (e.target.value.trim()) updateSection(section.id, { name: e.target.value.trim() });
+              setRenaming(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Escape") setRenaming(false);
+            }}
+          />
+        ) : props.toggleKey ? (
           <button type="button" aria-expanded={props.expanded} onClick={() => toggleCollapsed(props.toggleKey ?? "")} className={`${cls} hover:text-fg`}>
             {content}
           </button>
         ) : (
           <div className={cls}>{content}</div>
+        )}
+        {section && !renaming && (
+          <>
+            <button ref={menu.anchor} type="button" aria-label="Section options" onClick={menu.toggle} className="btn btn-ghost btn-sm icon-btn ml-auto text-muted">
+              <MoreHorizontal size={16} strokeWidth={1.75} />
+            </button>
+            {menu.open && (
+              <Popover anchor={menu.anchor} onClose={menu.close} align="end">
+                <MenuItem onSelect={() => (menu.close(), setRenaming(true))}>Rename section</MenuItem>
+                <MenuItem
+                  danger
+                  onSelect={async () => {
+                    menu.close();
+                    if (await confirm(`Delete section “${section.name}”?`, "Its tasks move out of the section.")) withStructureUndo(`Deleted section “${section.name}”`, () => removeSection(section.id));
+                  }}
+                >
+                  Delete section
+                </MenuItem>
+              </Popover>
+            )}
+          </>
         )}
         {props.load && (
           <span className="ml-auto flex items-center gap-2 text-[length:var(--fs-sm)] tabular-nums text-muted">
@@ -325,7 +368,7 @@ function GroupHeader(props: { id: string; label: string; count: number; toggleKe
         )}
       </div>
       {props.tableHead && (
-        <div className="flex items-center gap-3 rounded-t-card border border-border bg-surface-2 py-2 pl-[52px] pr-2 text-[length:var(--fs-xs)] font-medium text-muted max-[719px]:hidden">
+        <div className="flex items-center gap-3 rounded-t-card border border-border bg-surface-2 py-2 pl-[44px] pr-2 text-[length:var(--fs-xs)] font-medium text-muted max-[719px]:hidden">
           <span className="flex-1">Task</span>
           <span className="w-[140px] shrink-0">Due</span>
           <span className="w-16 shrink-0">Length</span>

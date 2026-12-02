@@ -81,7 +81,7 @@ function useBlockDrag(item: CalItem, scope: string) {
  * left/right by a day), Alt+Shift+Up/Down resizes it; Space still picks it up with dnd-kit's keyboard sensor.
  */
 const ARROWS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" } as const;
-function blockKeys(item: CalItem, dragKeys: Function | undefined) {
+export function blockKeys(item: CalItem, dragKeys: Function | undefined) {
   return (e: React.KeyboardEvent) => {
     if (e.target !== e.currentTarget) return;
     if (e.key === "Enter") return openItem(item);
@@ -111,7 +111,7 @@ function DoneCheck({ item }: { item: CalItem }) {
         if (e.detail > 1) return; // the second click of a double click would undo the first
         toggleDone(item.id, item.key);
       }}
-      className={`check mt-px size-3 [&>svg]:size-2 ${item.done ? "" : (["", "p-low", "p-med", "p-high"][item.priority] ?? "")}`}
+      className={`check size-3.5 shrink-0 [&>svg]:size-2.5${item.done ? "" : (["", "p-low", "p-med", "p-high"][item.priority] ?? "")}`}
     >
       <Check strokeWidth={3} />
     </button>
@@ -169,6 +169,9 @@ export const TimeBlock = memo(function TimeBlock({ placed, day }: { placed: Plac
     el.addEventListener("pointercancel", cancel);
   };
 
+  // Title first: it wraps to the block's height; the time line shows once there is room for both.
+  const meta = height >= 44;
+  const lines = Math.max(1, Math.floor((height - 10 - (meta ? 18 : 0)) / 16));
   const label = item.start && item.end ? `${formatTime(item.start, timeFormat)} – ${formatTime(item.end, timeFormat)}` : "";
   return (
     <div
@@ -179,7 +182,7 @@ export const TimeBlock = memo(function TimeBlock({ placed, day }: { placed: Plac
       onContextMenu={onItemMenu(item)}
       onKeyDown={blockKeys(item, listeners?.onKeyDown)}
       aria-label={`${item.source === "plan" ? "Plan block, " : ""}${item.title}, ${label}${item.provider ? `, ${PROVIDER_NAME[item.provider]}` : ""}`}
-      className={`group absolute overflow-hidden rounded-control border px-[7px] py-[5px] text-[length:var(--fs-xs)] leading-[1.3] transition-opacity duration-[var(--dur)] hover:z-10 ${l.box} ${l.text} ${
+      className={`group @container absolute overflow-hidden rounded-control border px-[7px] py-[5px] text-[length:var(--fs-xs)] leading-[1.3] transition-opacity duration-[var(--dur)] hover:z-10 ${l.box} ${l.text} ${
         item.readOnly ? "cursor-default" : "cursor-grab"
       } ${isDragging ? "opacity-30" : ""} ${item.done ? "opacity-60" : ""} ${preview ? "z-20 ring-2 ring-accent-text" : ""}`}
       style={{
@@ -193,14 +196,25 @@ export const TimeBlock = memo(function TimeBlock({ placed, day }: { placed: Plac
       {!item.readOnly && item.source !== "plan" && (
         <div onPointerDown={startResize("start")} className="absolute inset-x-0 top-0 h-1.5 cursor-ns-resize" aria-hidden="true" />
       )}
-      <div className="flex items-start gap-[5px]">
-        <DoneCheck item={item} />
-        <span className="mt-[3px]"><Dot color={l.dot} /></span>
-        <span className={`min-w-0 flex-1 overflow-hidden font-semibold ${height > 44 ? "" : "truncate"} ${item.done ? "line-through" : ""}`}>{item.title}</span>
+      <div className="flex items-start gap-1.5">
+        <span
+          className={`min-w-0 flex-1 break-words font-semibold ${item.done ? "line-through" : ""}`}
+          style={{ display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: lines, overflow: "hidden" }}
+        >
+          {item.title}
+        </span>
         {item.recurring && <Repeat size={12} strokeWidth={1.75} className="mt-0.5 shrink-0 text-fg-2" />}
         <ProviderMark provider={item.provider} />
+        <span className="hidden @min-[5rem]:block">
+          <DoneCheck item={item} />
+        </span>
       </div>
-      {height > 30 && <div className="truncate tabular-nums text-muted">{preview ? "…" : label}</div>}
+      {meta && (
+        <div className="mt-0.5 flex items-center gap-[5px] tabular-nums text-muted">
+          <Dot color={l.dot} />
+          <span className="truncate">{preview ? "…" : label}</span>
+        </div>
+      )}
       {!item.readOnly && item.source !== "plan" && (
         <div onPointerDown={startResize("end")} className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize" aria-hidden="true" />
       )}
@@ -230,13 +244,13 @@ export const Chip = memo(function Chip({ item, scope, showTime }: { item: CalIte
       style={l.style}
     >
       <Dot color={l.dot} />
+      {showTime && item.start && <span className="shrink-0 tabular-nums text-muted">{formatTime(item.start, timeFormat)}</span>}
+      <span className={`min-w-0 flex-1 truncate font-medium ${item.done ? "line-through" : ""}`}>{item.title}</span>
+      <ProviderMark provider={item.provider} />
       {/* A narrow chip gives its room to the title (D206). */}
       <span className="hidden @min-[6rem]:contents">
         <DoneCheck item={item} />
       </span>
-      {showTime && item.start && <span className="shrink-0 tabular-nums text-muted">{formatTime(item.start, timeFormat)}</span>}
-      <span className={`min-w-0 truncate font-medium ${item.done ? "line-through" : ""}`}>{item.title}</span>
-      <ProviderMark provider={item.provider} />
     </div>
   );
 });

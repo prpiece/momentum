@@ -133,7 +133,7 @@ export function QuickAdd(props: {
             type="button"
             aria-label="Add by voice"
             title="Add by voice"
-            onClick={() => void import("@tauri-apps/api/event").then(({ emit }) => emit("voice:toggle"))}
+            onClick={() => void import("@tauri-apps/api/event").then(({ emit }) => emit("voice:toggle", { inline: true }))}
             className="grid size-[30px] shrink-0 place-items-center rounded-control bg-surface-2 text-fg-2 hover:text-fg"
           >
             <Mic size={15} strokeWidth={1.75} />

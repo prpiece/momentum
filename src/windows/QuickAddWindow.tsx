@@ -186,7 +186,7 @@ export function QuickAddWindow() {
     />
   );
   return (
-    <div className="flex h-full flex-col border border-border-strong bg-raised">
+    <div className="layer flex h-full flex-col overflow-hidden rounded-panel">
       <div className="flex h-16 shrink-0 items-center gap-3 pl-4 pr-2.5">
         {voice.kind === "listening" ? (
           <span className="grid size-5 place-items-center" aria-hidden>

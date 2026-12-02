@@ -45,3 +45,13 @@ it("SYNC-14: a check-in tapped while hydrateHabits was reading isn't reverted", 
   expect(useHabits.getState().checkins.h?.["2026-10-21"]?.value).toBe(1);
   vi.doUnmock("../db/client");
 });
+
+it("tapCheckin writes a past day, toggles it off", async () => {
+  const { useHabits, tapCheckin, checkinOf } = await import("./habits");
+  const habit = h({ kind: "once" });
+  useHabits.setState({ habits: { h: habit }, checkins: {} });
+  tapCheckin(habit, "2026-10-01");
+  expect(checkinOf("h", "2026-10-01")?.value).toBe(1);
+  tapCheckin(habit, "2026-10-01");
+  expect(checkinOf("h", "2026-10-01")).toBeUndefined();
+});

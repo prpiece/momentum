@@ -94,7 +94,7 @@ export const TaskRow = memo(function TaskRow(props: {
           toggleDone(t.id, vm.key);
         }
       }}
-      className={`group relative flex ${props.table ? `min-h-[52px] items-center border-x border-b border-border bg-surface py-1.5 pl-3 ${props.table.last ? "rounded-b-card" : ""} max-[719px]:rounded-none` : "h-[var(--row)] rounded-control"} cursor-default items-center gap-3 pr-2 text-[length:var(--fs-base)] max-[719px]:h-auto max-[719px]:min-h-[var(--row-touch)] max-[719px]:items-start max-[719px]:rounded-none max-[719px]:border-b max-[719px]:border-border max-[719px]:py-3 max-[719px]:[&>.check]:mt-0.5 outline-none transition-opacity duration-[var(--dur)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent-text)] focus-visible:outline-none ${
+      className={`group relative flex ${props.table ? `min-h-[52px] items-center border-x border-b border-border bg-surface py-1.5 pl-3 ${props.table.last ? "rounded-b-card" : ""} max-[719px]:rounded-none` : "h-[var(--row)] rounded-control pl-2"} cursor-default items-center gap-3 pr-2 text-[length:var(--fs-base)] max-[719px]:h-auto max-[719px]:min-h-[var(--row-touch)] max-[719px]:items-start max-[719px]:rounded-none max-[719px]:border-b max-[719px]:border-border max-[719px]:py-3 max-[719px]:[&>.check]:mt-0.5 outline-none transition-opacity duration-[var(--dur)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent-text)] focus-visible:outline-none ${
         isDragging ? "bg-accent-soft opacity-40" : ""
       } ${selected || open ? "bg-accent-soft" : "hover:bg-surface-2"} ${fresh ? "anim-rise" : ""} ${leaving ? "opacity-50" : ""}`}
     >
@@ -105,23 +105,23 @@ export const TaskRow = memo(function TaskRow(props: {
             : null
         }
       />
-      {/* A fixed toggle gutter keeps every checkbox in a column, with or without subtasks. */}
-      <div style={{ width: 20 + depth * 20 }} className="-mr-1.5 flex shrink-0 items-center justify-end self-stretch max-[719px]:mt-0.5 max-[719px]:h-[var(--checkbox)] max-[719px]:self-start">
-        {shownKids > 0 && (
-          <button
-            type="button"
-            aria-label={collapsed ? "Expand subtasks" : "Collapse subtasks"}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              toggleCollapsed(t.id);
-            }}
-            className="grid size-4 place-items-center rounded-xs text-muted hover:bg-surface-2 hover:text-fg focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <ChevronRight size={14} className={`transition-transform duration-[var(--dur)] ${collapsed ? "" : "rotate-90"}`} />
-          </button>
-        )}
-      </div>
+      {/* Top-level rows start at the page gutter; their toggle hangs in the margin. Subtasks indent by a 20px step. */}
+      {depth > 0 && <div style={{ width: depth * 20 }} className="-mr-1.5 flex shrink-0 items-center justify-end self-stretch max-[719px]:mt-0.5 max-[719px]:h-[var(--checkbox)] max-[719px]:self-start" />}
+      {shownKids > 0 && (
+        <button
+          type="button"
+          aria-label={collapsed ? "Expand subtasks" : "Collapse subtasks"}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleCollapsed(t.id);
+          }}
+          style={depth > 0 ? { left: depth * 20 + (props.table ? 12 : 8) - 14 } : undefined}
+          className={`absolute top-1/2 z-10 grid size-4 -translate-y-1/2 place-items-center rounded-xs text-muted hover:bg-surface-2 hover:text-fg focus-visible:ring-2 focus-visible:ring-accent ${depth > 0 ? "" : "-left-4 max-[719px]:-left-2"}`}
+        >
+          <ChevronRight size={14} className={`transition-transform duration-[var(--dur)] ${collapsed ? "" : "rotate-90"}`} />
+        </button>
+      )}
       <TaskCheckbox status={leaving ? "done" : t.status} priority={t.priority} onToggle={complete} label={`Complete ${t.title}`} />
       {props.table && <TableCells row={props.row} table={props.table} today={today} time={time} overdue={overdue} done={done || leaving} />}
       {/* One line on desktop; below 720px the title, then a second line with the due date first (D200). */}

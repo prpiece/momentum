@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { AgentError, agentTask, applyPlanned, parseRequest, reasonOf } from "./agentOps";
+import { AgentError, agentTask, applyPlanned, eventPatch, parseRequest, reasonOf, resolveOne } from "./agentOps";
 import { timed } from "./dates";
-import type { Task } from "./types";
+import type { CalendarEvent, Task } from "./types";
 
 const base: Task = {
   id: "t1", title: "Call mom", description: "about Sunday", listId: "inbox", parentId: null, sectionId: null, status: "open", priority: 3,
@@ -120,3 +120,46 @@ describe("reason (D371)", () => {
     expect(reasonOf("add", { text: "x", reason: "y".repeat(500) })).toHaveLength(200);
   });
 });
+
+describe("managing lists, tags, habits and events", () => {
+  it("parses each request, mapping colour names to the presets and refusing unknown fields", () => {
+    expect(parseRequest("createList", { name: " Work ", color: "Ocean", folder: "School" })).toEqual({ op: "createList", name: "Work", color: "#2f6fed", folder: "School" });
+    expect(parseRequest("updateList", { list: "Work", folder: "none", archived: true })).toEqual({ op: "updateList", list: "Work", folder: null, archived: true });
+    expect(() => parseRequest("updateList", { list: "Work" })).toThrow(/Nothing to update/);
+    expect(() => parseRequest("createList", { name: "x", color: "#fff" })).toThrow(/color must be one of/);
+    expect(() => parseRequest("deleteList", { list: "x", extra: 1 })).toThrow(/Unknown field/);
+    expect(parseRequest("updateTag", { tag: "#home", name: "house" })).toEqual({ op: "updateTag", tag: "home", name: "house" });
+    expect(() => parseRequest("updateTag", { tag: "home", name: "two words" })).toThrow(/single word/);
+  });
+  it("habit goals and frequencies are the domain unions, and perWeek needs a goal to reach", () => {
+    expect(parseRequest("createHabit", { name: "Read", goal: { kind: "count", target: 3, unit: "chapters", period: "week" }, frequency: { kind: "perWeek", count: 3 } })).toMatchObject({
+      fields: { goal: { kind: "count", target: 3, unit: "chapters", period: "week" }, frequency: { kind: "perWeek", count: 3 } },
+    });
+    expect(parseRequest("createHabit", { name: "Walk", frequency: { kind: "weekdays", days: [3, 1, 3] } })).toMatchObject({ fields: { frequency: { kind: "weekdays", days: [1, 3] } } });
+    expect(() => parseRequest("createHabit", { name: "Smoke", goal: { kind: "quit" }, frequency: { kind: "perWeek", count: 2 } })).toThrow(/can't be perWeek/);
+    expect(() => parseRequest("createHabit", { name: "x", goal: { kind: "count" } })).toThrow(/goal must be/);
+    expect(() => parseRequest("createHabit", { name: "x", frequency: { kind: "weekdays", days: [7] } })).toThrow(/frequency must be/);
+    expect(parseRequest("updateHabit", { habit: "Read", archived: true })).toMatchObject({ op: "updateHabit", archived: true, fields: {} });
+  });
+  it("events: all-day by default, a time block with a time; the patch keeps what isn't named", () => {
+    expect(eventPatch(null, parseEventArgs({ title: "Trip", date: "2026-12-10", days: 3 }))).toMatchObject({ schedule: { kind: "day", date: "2026-12-10" }, spanDays: 3 });
+    const block = eventPatch(null, parseEventArgs({ title: "Dentist", date: "2026-12-10", time: "09:30", durationMin: 45 }));
+    expect(block.schedule).toEqual(timed(new Date(2026, 11, 10, 9, 30), 45));
+    const e = { schedule: block.schedule, spanDays: 1 } as CalendarEvent;
+    expect(eventPatch(e, { date: "2026-12-11" }).schedule).toEqual(timed(new Date(2026, 11, 11, 9, 30), 45));
+    expect(eventPatch(e, { time: null }).schedule).toEqual({ kind: "day", date: "2026-12-10" });
+    expect(() => parseRequest("createEvent", { title: "x", date: "2026-12-10", durationMin: 30 })).toThrow(/needs a time/);
+    expect(() => parseRequest("createEvent", { title: "x", date: "2026-12-10", time: "09:00", days: 2 })).toThrow(/all-day/);
+    expect(() => parseRequest("createEvent", { title: "x" })).toThrow(/title and date/);
+    expect(() => parseRequest("updateEvent", { id: "abc" })).toThrow(/Nothing to update/);
+  });
+  it("resolves an id, a prefix or a name, and says when it is ambiguous", () => {
+    const items = [{ id: "aaaa1111", name: "Work" }, { id: "bbbb2222", name: "Work Home" }, { id: "aaaa3333", name: "Gym" }];
+    const pick = (ref: string) => resolveOne(items, ref, "list", (i) => i.name).id;
+    expect(pick("work")).toBe("aaaa1111");
+    expect(pick("bbbb")).toBe("bbbb2222");
+    expect(() => pick("aaaa")).toThrow(/Several lists/);
+    expect(() => pick("Nope")).toThrow(/No list “Nope”. Lists: Work, Work Home, Gym/);
+  });
+});
+const parseEventArgs = (a: Record<string, unknown>) => (parseRequest("createEvent", a) as Extract<ReturnType<typeof parseRequest>, { op: "createEvent" }>).fields;

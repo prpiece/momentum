@@ -345,7 +345,8 @@ export async function initOs() {
     const vm = typeof id === "string" ? derive(useData.getState().tasks, useData.getState().lists).byId.get(id) : undefined;
     if (vm?.task.status === "open") toggleDone(vm.task.id, vm.key);
   });
-  await listen("voice:toggle", () => void (voiceNow().kind === "idle" ? startVoice(true) : stopVoice()));
+  // The inline add-bar mic has no popup open yet, so it asks for one (`inline`); the popup's own mic does not.
+  await listen<unknown>("voice:toggle", (e) => void (voiceNow().kind === "idle" ? startVoice(!(isRecord(e.payload) && e.payload.inline === true)) : stopVoice()));
   await listen("voice:cancel", cancelVoice);
   const bindVoice = binder((state) => void (state === "Pressed" ? startVoice(false) : stopVoice()));
   await rebind([["voiceShortcut", bindVoice]]);

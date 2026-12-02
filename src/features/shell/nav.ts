@@ -46,11 +46,15 @@ export const MODULE_NAV: NavDef<Exclude<ModuleView, "settings" | "home">>[] = [
 
 const byId = (id: ViewId) => [HOME_NAV, ...SMART_LIST_NAV, ...MODULE_NAV].find((n) => n.id === id)!;
 
-/** The sidebar's first group (D385): the loop, always visible. */
-export const MAIN_NAV = (["today", "inbox", "upcoming", "calendar"] as const).map(byId);
+/** Every view the sidebar can show outside lists: the order More lists the ones not pinned to the main group (D385, D394). */
+const NAV_ORDER = ["home", "today", "inbox", "upcoming", "calendar", "habits", "focus", "progress", "friends", "someday", "waiting", "review", "logbook", "activity", "trash"] as const;
 
-/** The sidebar's More section (D385): habits and the social views first, then the rest one level back. Settings is the account row. */
-export const MORE_NAV = (["habits", "focus", "progress", "friends", "home", "someday", "waiting", "review", "logbook", "activity", "trash"] as const).map(byId);
+/** The main group is the user's pinned views in their order (`navMain`); More holds the rest in the default order. Unknown ids are dropped. */
+export function splitNav(navMain: readonly ViewId[]) {
+  const main = navMain.map((id) => NAV_ORDER.find((x) => x === id)).filter((id) => id !== undefined).map(byId);
+  const more = NAV_ORDER.filter((id) => !navMain.includes(id)).map(byId);
+  return { main, more };
+}
 
 export const SETTINGS_NAV: NavDef<"settings"> = { id: "settings", label: "Settings", icon: Settings };
 

@@ -6,7 +6,7 @@ import { accentForeground } from "../../domain/color";
 import { addDaysLocal, fromLocalDate, toLocalDate, todayLocal } from "../../domain/dates";
 import { bestStreak, completionRate, currentStreak, daysSinceSlip, frequencyLabel, goalLabel, isBuild, isDone, isPausedOn, isScheduled, targetOf, unitOf, type CheckinMap, type Habit } from "../../domain/habits";
 import type { WeekStart } from "../../domain/types";
-import { useHabits, valuesOf } from "../../stores/habits";
+import { tapCheckin, useHabits, valuesOf } from "../../stores/habits";
 import { useSettings } from "../../stores/settings";
 import { CheckinButton, fmt } from "./CheckinButton";
 import { MoodFace } from "./NoteButton";
@@ -40,6 +40,13 @@ export function HabitDetail({ habit, day, onEdit }: { habit: Habit; day?: string
   const rate30 = completionRate(habit, values, addDaysLocal(today, -29), today, today, ws);
   const since = daysSinceSlip(habit, values, today);
   const [editDay, setEditDay] = useState<string | null>(day ?? null);
+  // Tapping a past day flips it: once-habits done/not done, quit habits slip/no slip (both with an Undo toast). Counted and typed habits open the editor below.
+  const pickDay = (d: string) => {
+    const v = values.get(d) ?? 0;
+    if (habit.goal.kind === "once") tapCheckin(habit, d);
+    else if (habit.goal.kind === "quit") tapCheckin(habit, d, v > 0 ? -v : 1);
+    else setEditDay(d);
+  };
   const total = [...values.values()].filter((v) => v > 0).length;
   const notes = useMemo(
     () =>
@@ -79,8 +86,8 @@ export function HabitDetail({ habit, day, onEdit }: { habit: Habit; day?: string
         <Stat label={habit.goal.kind === "quit" ? "Slips" : habit.goal.kind === "limit" ? "Days logged" : "Check-ins"} value={total} unit="total" />
       </div>
 
-      <MonthGrid habit={habit} values={values} ws={ws} onPick={setEditDay} picked={editDay} />
-      <YearHeatmap habit={habit} values={values} ws={ws} onPick={setEditDay} picked={editDay} />
+      <MonthGrid habit={habit} values={values} ws={ws} onPick={pickDay} picked={editDay} />
+      <YearHeatmap habit={habit} values={values} ws={ws} onPick={pickDay} picked={editDay} />
       {editDay && (
         <div className="card flex items-center gap-3 p-3">
           <span className="min-w-0 flex-1 truncate text-sm">{cellTitle(habit, editDay, values.get(editDay))}</span>

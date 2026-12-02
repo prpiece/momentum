@@ -49,6 +49,7 @@ export const SETUP_VERSION = 2;
 
 export const DEFAULT_SETTINGS: Settings = {
   weekFill: null,
+  listsLabel: "",
   setupVersion: 0,
   theme: "system",
   accent: "blue",
@@ -63,6 +64,7 @@ export const DEFAULT_SETTINGS: Settings = {
   taskOpen: "side",
   sidebarCollapsed: false,
   defaultView: "home",
+  navMain: ["home", "today", "inbox", "upcoming", "calendar"],
   weekStart: 1,
   timeFormat: "24h",
   dateFormat: "system",
@@ -414,6 +416,7 @@ export function parseSettings(raw: unknown): Settings {
   return {
     // Settings saved before v2 have no weekFill key: those people set up already, so they start on Both (D387).
     weekFill: oneOf(WEEK_FILLS, r.weekFill) ? r.weekFill : !("weekFill" in r) && r.onboarded === true ? "both" : null,
+    listsLabel: typeof r.listsLabel === "string" ? r.listsLabel.trim().slice(0, 40) : "",
     setupVersion: typeof r.setupVersion === "number" && Number.isInteger(r.setupVersion) && r.setupVersion >= 0 ? r.setupVersion : 0,
     theme: oneOf(THEMES, r.theme) ? r.theme : d.theme,
     // Only the presets: each has a matching app icon (D55). Custom colors from before fall back.
@@ -427,6 +430,7 @@ export function parseSettings(raw: unknown): Settings {
     taskOpen: oneOf(TASK_OPENS, r.taskOpen) ? r.taskOpen : d.taskOpen,
     sidebarCollapsed: typeof r.sidebarCollapsed === "boolean" ? r.sidebarCollapsed : d.sidebarCollapsed,
     defaultView: ((v) => (isViewId(v) ? v : d.defaultView))(renamed(r.defaultView)),
+    navMain: Array.isArray(r.navMain) ? [...new Set(r.navMain.filter((v): v is ViewId => isViewId(v) && !/^(list|tag|filter):/.test(v) && v !== "settings"))] : d.navMain,
     weekStart: oneOf(WEEK_STARTS, r.weekStart) ? r.weekStart : d.weekStart,
     timeFormat: oneOf(TIME_FORMATS, r.timeFormat) ? r.timeFormat : d.timeFormat,
     dateFormat: oneOf(DATE_FORMATS, r.dateFormat) ? r.dateFormat : d.dateFormat,
@@ -472,9 +476,9 @@ export function parseSettings(raw: unknown): Settings {
 
 /** Settings that follow the account to every device (v1.1 spec, "What syncs"). */
 export const USER_SETTING_KEYS = [
-  "theme", "accent", "taskOpen", "defaultView", "weekStart", "timeFormat", "dateFormat", "contrast", "smartParse", "showCompleted", "viewOptions",
+  "theme", "accent", "taskOpen", "defaultView", "navMain", "weekStart", "timeFormat", "dateFormat", "contrast", "smartParse", "showCompleted", "viewOptions",
   "savedFilters", "calendar", "matrix", "matrixColors", "pomodoro", "streakReminder", "sounds", "onboarded", "gettingStarted",
-  "dayEndHour", "manualOrder", "templates", "taskDefaults", "autoPlan", "learn", "study", "weekFill", "setupVersion",
+  "dayEndHour", "manualOrder", "templates", "taskDefaults", "autoPlan", "learn", "study", "weekFill", "listsLabel", "setupVersion",
 ] as const satisfies readonly (keyof Settings)[];
 
 /** Settings that stay on this device: hardware, window and OS integration, and the local background image. */

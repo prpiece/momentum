@@ -3,10 +3,14 @@
  * `lib/agentApi.ts` runs the parsed ops through the same store actions as the UI.
  * The localhost API is a system boundary, so every argument is validated here and unknown fields are refused.
  */
-import { durationMinutes, hhmm, isLocalDate, moveToDate, scheduleDate } from "./dates";
+import { atLocalTime, durationMinutes, hhmm, isLocalDate, moveToDate, scheduleDate, timed } from "./dates";
 import { describeRule, isValidRule } from "./recurrence";
 import { cleanReason } from "./changeHistory";
-import { PRIORITY_LABEL, type LocalDate, type Priority, type Reminder, type Schedule, type Tag, type Task, type TaskList } from "./types";
+import { ACCENT_PRESETS } from "./color";
+import { nameKey } from "./fuzzy";
+import { isBuild, type HabitFrequency, type HabitGoal } from "./habits";
+import type { FocusMode } from "./focus";
+import { PRIORITY_LABEL, type CalendarEvent, type LocalDate, type Priority, type Reminder, type Schedule, type Tag, type Task, type TaskList } from "./types";
 
 export class AgentError extends Error {}
 
@@ -106,7 +110,28 @@ export type AgentRequest =
   | { op: "habits" | "focus" | "doesntFit" }
   /** The ops the calling agent may use (D370), so the MCP server can list only those tools. */
   | { op: "tools" }
-  | { op: "lists" | "tags" };
+  | { op: "lists" | "tags" }
+  | ManageRequest;
+
+/** Lists, folders, tags, habits, events, focus and the plan: the app's other things an agent may manage. Names or ids name them. */
+export type HabitFields = { color?: string; goal?: HabitGoal; frequency?: HabitFrequency };
+export type EventFields = { title?: string; notes?: string; date?: LocalDate; time?: string | null; durationMin?: number; days?: number; color?: string | null; repeat?: string | null };
+export type ManageRequest =
+  | { op: "createList"; name: string; color: string | null; folder: string | null }
+  | { op: "updateList"; list: string; name?: string; color?: string | null; folder?: string | null; archived?: boolean }
+  | { op: "deleteList"; list: string }
+  | { op: "createFolder"; name: string; parent: string | null }
+  | { op: "renameFolder"; folder: string; name: string }
+  | { op: "deleteFolder"; folder: string }
+  | { op: "updateTag"; tag: string; name?: string; color?: string | null }
+  | { op: "deleteTag"; tag: string }
+  | { op: "createHabit"; name: string; fields: HabitFields }
+  | { op: "updateHabit"; habit: string; name?: string; archived?: boolean; fields: HabitFields }
+  | { op: "createEvent"; fields: EventFields & { title: string; date: LocalDate } }
+  | { op: "updateEvent"; id: string; fields: EventFields }
+  | { op: "deleteEvent"; id: string }
+  | { op: "startFocus"; task: string | null; mode: FocusMode }
+  | { op: "stopFocus" | "autoPlan" };
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
@@ -275,7 +300,7 @@ function patchFields(args: Args): TaskPatch {
 }
 
 /** Ops that change tasks: they take an optional `reason` for the change log (D371), shown as the agent's own words. */
-const REASON_OPS: ReadonlySet<unknown> = new Set(["add", "update", "delete", "restore", "complete", "reopen"]);
+const REASON_OPS: ReadonlySet<unknown> = new Set(["add", "update", "delete", "restore", "complete", "reopen", "deleteList", "deleteTag"]);
 
 /** The agent's short reason for a write, or null. */
 export function reasonOf(op: unknown, raw: unknown): string | null {
@@ -361,6 +386,243 @@ export function parseRequest(op: unknown, raw: unknown): AgentRequest {
     case "tags":
       only(args, []);
       return { op };
+    default:
+      return parseManage(op, args);
+  }
+}
+
+// ---------- managing lists, folders, tags, habits, events, focus and the plan ----------
+
+const PRESETS: Record<string, string> = Object.fromEntries(ACCENT_PRESETS.map((p) => [p.name.toLowerCase(), p.hex]));
+const MAX_NAME = 100;
+const isObj = (v: unknown): v is Args => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** `color` as a preset name (indigo, ocean, ...): its hex, null for "none", undefined when absent. */
+function colorOf(args: Args): string | null | undefined {
+  if (!("color" in args)) return undefined;
+  const v = args.color;
+  if (v === null || v === "" || v === "none") return null;
+  const hex = typeof v === "string" ? PRESETS[v.trim().toLowerCase()] : undefined;
+  if (!hex) throw new AgentError(`color must be one of ${Object.keys(PRESETS).join(", ")}, or none.`);
+  return hex;
+}
+
+function nameOf(args: Args, k: string): string {
+  const v = capped(oneLine(str(args, k, true)).trim(), MAX_NAME, k);
+  if (!v) throw new AgentError(`${k} can't be empty.`);
+  return v;
+}
+const refOf = (args: Args, k: string) => str(args, k, true).trim();
+/** A reference that may be absent, or "none" for no value (a list's folder). */
+const optRef = (args: Args, k: string): string | null | undefined => (!(k in args) ? undefined : args[k] === null || args[k] === "" || args[k] === "none" ? null : refOf(args, k));
+const keyed = (items: Args, allowed: string[], what: string) => {
+  const extra = Object.keys(items).filter((k) => !allowed.includes(k));
+  if (extra.length) throw new AgentError(`${what} has unknown field${extra.length > 1 ? "s" : ""}: ${extra.join(", ")}.`);
+};
+
+/** The one item `ref` names: an id, an id prefix (4+ characters) or a name (case, accents and spaces ignored). */
+export function resolveOne<T extends { id: string }>(items: readonly T[], ref: string, what: string, name: (t: T) => string): T {
+  const want = ref.trim();
+  const exact = items.filter((i) => i.id === want.toLowerCase() || nameKey(name(i)) === nameKey(want));
+  const hits = exact.length ? exact : want.length >= 4 ? items.filter((i) => i.id.startsWith(want.toLowerCase())) : [];
+  if (hits.length === 1) return hits[0];
+  throw new AgentError(hits.length ? `Several ${what}s match “${ref}”; use the id.` : `No ${what} “${ref}”. ${what[0].toUpperCase()}${what.slice(1)}s: ${items.map(name).join(", ") || "none"}.`);
+}
+
+export function goalOf(v: unknown): HabitGoal {
+  const bad = () => new AgentError('goal must be {kind:"once"}, {kind:"quit"}, {kind:"count"|"amount", target, unit?, period?:"day"|"week"} or {kind:"limit", cap, unit?}.');
+  if (!isObj(v)) throw bad();
+  const unit = v.unit === undefined ? "" : typeof v.unit === "string" ? oneLine(v.unit).trim().slice(0, 20) : null;
+  const num = (x: unknown, min: number) => (typeof x === "number" && Number.isFinite(x) && x >= min && x <= 1e6 ? x : null);
+  switch (v.kind) {
+    case "once": case "quit": keyed(v, ["kind"], "goal"); return { kind: v.kind };
+    case "count": case "amount": {
+      keyed(v, ["kind", "target", "unit", "period"], "goal");
+      const target = num(v.target, 0.000001);
+      const period = v.period ?? "day";
+      if (target === null || unit === null || (period !== "day" && period !== "week")) throw bad();
+      return { kind: v.kind, target, unit, period };
+    }
+    case "limit": {
+      keyed(v, ["kind", "cap", "unit"], "goal");
+      const cap = num(v.cap, 0);
+      if (cap === null || unit === null) throw bad();
+      return { kind: "limit", cap, unit };
+    }
+    default: throw bad();
+  }
+}
+
+export function frequencyOf(v: unknown): HabitFrequency {
+  const bad = () => new AgentError('frequency must be {kind:"daily"}, {kind:"weekdays", days:[0-6, 0 is Sunday]} or {kind:"perWeek", count:1-7}.');
+  if (!isObj(v)) throw bad();
+  if (v.kind === "daily") return keyed(v, ["kind"], "frequency"), { kind: "daily" };
+  if (v.kind === "weekdays") {
+    keyed(v, ["kind", "days"], "frequency");
+    if (!Array.isArray(v.days) || !v.days.length || v.days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) throw bad();
+    return { kind: "weekdays", days: [...new Set(v.days as number[])].sort() };
+  }
+  if (v.kind === "perWeek") {
+    keyed(v, ["kind", "count"], "frequency");
+    if (typeof v.count !== "number" || !Number.isInteger(v.count) || v.count < 1 || v.count > 7) throw bad();
+    return { kind: "perWeek", count: v.count };
+  }
+  throw bad();
+}
+
+/** "x per week" needs a target to reach, so quit and limit habits are daily or on set days (the row parser would turn it into daily). */
+export function checkHabit(goal: HabitGoal, frequency: HabitFrequency) {
+  if (frequency.kind === "perWeek" && !isBuild({ goal })) throw new AgentError("A quit or limit habit can't be perWeek: use daily or weekdays.");
+}
+
+function habitFields(args: Args): HabitFields {
+  const f: HabitFields = {};
+  const c = colorOf(args);
+  if (c === null) throw new AgentError("A habit needs a color: pick one of the presets.");
+  if (c !== undefined) f.color = c;
+  if ("goal" in args) f.goal = goalOf(args.goal);
+  if ("frequency" in args) f.frequency = frequencyOf(args.frequency);
+  return f;
+}
+
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+function eventFields(args: Args): EventFields {
+  const f: EventFields = {};
+  if ("title" in args) f.title = capped(oneLine(str(args, "title", true)).trim(), MAX_TITLE, "title");
+  if ("notes" in args) f.notes = capped(str(args, "notes") ?? "", MAX_NOTES, "notes");
+  if ("date" in args) {
+    if (!isLocalDate(args.date)) throw new AgentError("date must be YYYY-MM-DD.");
+    f.date = args.date;
+  }
+  if ("time" in args) {
+    const v = args.time;
+    if (v === null || v === "" || v === "none") f.time = null;
+    else if (typeof v === "string" && HHMM.test(v)) f.time = v;
+    else throw new AgentError('time must be HH:mm (24-hour), or "none" for an all-day event.');
+  }
+  for (const [k, max] of [["durationMin", 1440], ["days", 366]] as const) {
+    if (!(k in args)) continue;
+    const v = args[k];
+    if (typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > max) throw new AgentError(`${k} must be a whole number between 1 and ${max}.`);
+    f[k] = v;
+  }
+  const c = colorOf(args);
+  if (c !== undefined) f.color = c;
+  if ("repeat" in args) {
+    const v = args.repeat;
+    if (v === null || v === "" || v === "none") f.repeat = null;
+    else if (typeof v === "string" && isValidRule(v.trim().replace(/^RRULE:/i, ""))) f.repeat = v.trim().replace(/^RRULE:/i, "");
+    else throw new AgentError('repeat must be an RRULE such as "FREQ=WEEKLY;BYDAY=MO", or "none".');
+  }
+  return f;
+}
+
+/** The event's fields after `f` (a new event when `cur` is null). A time block keeps its time and length unless told otherwise. */
+export function eventPatch(cur: CalendarEvent | null, f: EventFields): Partial<CalendarEvent> {
+  const patch: Partial<CalendarEvent> = {};
+  if (f.title !== undefined) patch.title = f.title;
+  if (f.notes !== undefined) patch.notes = f.notes;
+  if (f.color !== undefined) patch.color = f.color;
+  if (f.repeat !== undefined) patch.recurrence = f.repeat === null ? null : { rule: f.repeat, exdates: [], tz: null };
+  if (["date", "time", "durationMin", "days"].some((k) => k in f)) {
+    const s = cur?.schedule;
+    const date = f.date ?? (s ? scheduleDate(s) : null);
+    if (!date) throw new AgentError("date is required.");
+    const time = f.time !== undefined ? f.time : s?.kind === "timed" ? hhmm(new Date(s.start)) : null;
+    if (time) {
+      if (f.days !== undefined && f.days > 1) throw new AgentError("days is for all-day events; a time block has a start time and durationMin.");
+      patch.schedule = timed(atLocalTime(date, time), f.durationMin ?? (s?.kind === "timed" ? durationMinutes(s) : null) ?? 60);
+      patch.spanDays = 1;
+      patch.countdown = null;
+    } else {
+      if (f.durationMin !== undefined) throw new AgentError("durationMin needs a time; give time too.");
+      patch.schedule = { kind: "day", date };
+      patch.spanDays = f.days ?? cur?.spanDays ?? 1;
+    }
+  }
+  return patch;
+}
+
+/** An event as an agent sees it. */
+export function agentEvent(e: CalendarEvent) {
+  const s = e.schedule;
+  return {
+    id: e.id, title: e.title, notes: e.notes, date: scheduleDate(s), days: e.spanDays, allDay: s.kind !== "timed",
+    start: s.kind === "timed" ? hhmm(new Date(s.start)) : null, end: s.kind === "timed" ? hhmm(new Date(s.end)) : null,
+    repeats: e.recurrence ? describeRule(e.recurrence.rule) : null, color: e.color,
+  };
+}
+
+function parseManage(op: unknown, args: Args): AgentRequest {
+  const one = (allowed: string[]) => only(args, allowed);
+  switch (op) {
+    case "createList": {
+      one(["name", "color", "folder"]);
+      return { op, name: nameOf(args, "name"), color: colorOf(args) ?? null, folder: optRef(args, "folder") ?? null };
+    }
+    case "updateList": {
+      one(["list", "name", "color", "folder", "archived"]);
+      const r: Extract<ManageRequest, { op: "updateList" }> = { op, list: refOf(args, "list") };
+      if ("name" in args) r.name = nameOf(args, "name");
+      if ("color" in args) r.color = colorOf(args);
+      if ("folder" in args) r.folder = optRef(args, "folder");
+      if ("archived" in args) r.archived = flag(args, "archived");
+      if (Object.keys(r).length === 2) throw new AgentError("Nothing to update: give name, color, folder or archived.");
+      return r;
+    }
+    case "deleteList": one(["list"]); return { op, list: refOf(args, "list") };
+    case "createFolder": one(["name", "parent"]); return { op, name: nameOf(args, "name"), parent: optRef(args, "parent") ?? null };
+    case "renameFolder": one(["folder", "name"]); return { op, folder: refOf(args, "folder"), name: nameOf(args, "name") };
+    case "deleteFolder": one(["folder"]); return { op, folder: refOf(args, "folder") };
+    case "updateTag": {
+      one(["tag", "name", "color"]);
+      const r: Extract<ManageRequest, { op: "updateTag" }> = { op, tag: refOf(args, "tag").replace(/^#/, "") };
+      if ("name" in args) {
+        const n = refOf(args, "name").replace(/^#/, "");
+        if (!n || /[#\s\u0000-\u001f\u200b-\u200f\u2060\ufeff]/.test(n) || n.length > 50) throw new AgentError("name must be a single word.");
+        r.name = n;
+      }
+      if ("color" in args) r.color = colorOf(args);
+      if (Object.keys(r).length === 2) throw new AgentError("Nothing to update: give name or color.");
+      return r;
+    }
+    case "deleteTag": one(["tag"]); return { op, tag: refOf(args, "tag").replace(/^#/, "") };
+    case "createHabit": {
+      one(["name", "color", "goal", "frequency"]);
+      const fields = habitFields(args);
+      checkHabit(fields.goal ?? { kind: "once" }, fields.frequency ?? { kind: "daily" });
+      return { op, name: nameOf(args, "name"), fields };
+    }
+    case "updateHabit": {
+      one(["habit", "name", "color", "goal", "frequency", "archived"]);
+      const r: Extract<ManageRequest, { op: "updateHabit" }> = { op, habit: refOf(args, "habit"), fields: habitFields(args) };
+      if ("name" in args) r.name = nameOf(args, "name");
+      if ("archived" in args) r.archived = flag(args, "archived");
+      if (Object.keys(r).length === 3 && !Object.keys(r.fields).length) throw new AgentError("Nothing to update: give name, color, goal, frequency or archived.");
+      return r;
+    }
+    case "createEvent": {
+      one(["title", "notes", "date", "time", "durationMin", "days", "color", "repeat"]);
+      const fields = eventFields(args);
+      if (!fields.title || !fields.date) throw new AgentError("title and date are required.");
+      eventPatch(null, fields); // refuses a bad combination now
+      return { op, fields: { ...fields, title: fields.title, date: fields.date } };
+    }
+    case "updateEvent": {
+      one(["id", "title", "notes", "date", "time", "durationMin", "days", "color", "repeat"]);
+      const { id: _id, ...rest } = args;
+      const fields = eventFields(rest);
+      if (!Object.keys(fields).length) throw new AgentError("Nothing to update: give at least one field.");
+      return { op, id: idOf(args), fields };
+    }
+    case "deleteEvent": one(["id"]); return { op, id: idOf(args) };
+    case "startFocus": {
+      one(["task", "mode"]);
+      const mode = args.mode ?? "pomodoro";
+      if (mode !== "pomodoro" && mode !== "stopwatch") throw new AgentError('mode must be "pomodoro" or "stopwatch".');
+      return { op, task: str(args, "task")?.trim().toLowerCase() || null, mode };
+    }
+    case "stopFocus": case "autoPlan": one([]); return { op };
     default:
       throw new AgentError(`Unknown operation: ${String(op)}.`);
   }

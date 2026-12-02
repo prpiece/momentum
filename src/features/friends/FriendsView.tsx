@@ -159,14 +159,14 @@ function Signed() {
 
   if (behind)
     return (
-      <div className="flex w-full flex-col gap-6 px-[var(--gutter)] pb-10 pt-[26px]">
+      <div className="flex w-full flex-col gap-6 px-[var(--gutter)] pb-10 pt-2">
         <PageHead title="Friends" />
         <ServerUpdateNotice />
       </div>
     );
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col gap-[22px] overflow-y-auto px-[var(--gutter)] pb-8 pt-[26px]">
+    <div className="flex h-full min-h-0 w-full flex-col gap-[22px] overflow-y-auto px-[var(--gutter)] pb-8 pt-2">
       <PageHead title="Friends" sub="Each friend sees only what you share with them.">
         <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
           <UserPlus size={16} strokeWidth={1.75} /> Add a friend

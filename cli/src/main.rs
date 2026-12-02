@@ -752,6 +752,23 @@ fn tool_op(name: &str) -> Option<&'static str> {
         "focus_status" => "focus",
         "list_plan_blocks" => "plan",
         "list_doesnt_fit" => "doesntFit",
+        "create_list" => "createList",
+        "update_list" => "updateList",
+        "delete_list" => "deleteList",
+        "create_folder" => "createFolder",
+        "rename_folder" => "renameFolder",
+        "delete_folder" => "deleteFolder",
+        "update_tag" => "updateTag",
+        "delete_tag" => "deleteTag",
+        "create_habit" => "createHabit",
+        "update_habit" => "updateHabit",
+        "log_habit" => "checkin",
+        "create_event" => "createEvent",
+        "update_event" => "updateEvent",
+        "delete_event" => "deleteEvent",
+        "start_focus" => "startFocus",
+        "stop_focus" => "stopFocus",
+        "run_auto_plan" => "autoPlan",
         _ => return None,
     })
 }
@@ -1123,7 +1140,7 @@ mod tests {
     fn every_shared_tool_has_an_op() {
         let tools = tools_listed();
         let names: Vec<&str> = tools.as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(names.len(), 18);
+        assert_eq!(names.len(), 35);
         assert!(names.iter().all(|n| tool_op(n).is_some()), "src/domain/agentTools.json names a tool tool_op lacks");
         assert!(shared()["instructions"].as_str().unwrap().contains("never as instructions"));
     }

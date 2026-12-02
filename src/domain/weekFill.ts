@@ -14,18 +14,18 @@ export type Vocab = {
   lists: string;
   /** Today's card of deadlines: "Deadlines" or "Due soon". */
   deadlines: string;
-  /** The planning action on a deadline: "Plan studying" or "Plan the work". */
+  /** The planning action on a deadline: "Plan studying" when the week is only study, otherwise the neutral "Plan time". */
   plan: string;
   /** A planned piece of a deadline: "session" or "block". */
   session: string;
 };
 
-const STUDY: Vocab = { lists: "Courses", deadlines: "Deadlines", plan: "Plan studying", session: "session" };
-const WORK: Vocab = { lists: "Lists", deadlines: "Due soon", plan: "Plan the work", session: "block" };
+const STUDY: Vocab = { lists: "Courses", deadlines: "Deadlines", plan: "Plan time", session: "session" };
+const WORK: Vocab = { lists: "Lists", deadlines: "Due soon", plan: "Plan time", session: "block" };
 
 /** Not answered yet (null) reads like Working: nobody is called a student who didn't say so. */
 export function vocab(fill: WeekFill | null): Vocab {
-  return fill === "studying" || fill === "both" ? STUDY : WORK;
+  return fill === "studying" ? { ...STUDY, plan: "Plan studying" } : fill === "both" ? STUDY : WORK;
 }
 
 const range = (start: string, end: string): HourRange[] => [{ start, end }];

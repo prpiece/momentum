@@ -42,6 +42,9 @@ export function ListsSection({ collapsed, side, counts }: { collapsed: boolean; 
   const lists = useData((s) => s.lists);
   const folders = useData((s) => s.folders);
   const words = vocab(useSettings((s) => s.settings.weekFill));
+  const custom = useSettings((s) => s.settings.listsLabel);
+  const heading = custom || words.lists;
+  const [renamingHeading, setRenamingHeading] = useState(false);
   const [openSec, setOpenSec] = useState<Open>({ lists: true, archived: false });
   const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
   /** Where the inline new-folder input shows: "" is the top level, an id is under that folder. */
@@ -145,7 +148,7 @@ export function ListsSection({ collapsed, side, counts }: { collapsed: boolean; 
     <>
       {/* The rail shows each list as its dot (tooltip, click, and drop target), folders flattened (UI-14). */}
       {collapsed && activeLists.length > 0 && (
-        <ul className="mt-3 space-y-0.5 border-t border-border pt-3" aria-label={words.lists}>
+        <ul className="mt-3 space-y-0.5 border-t border-border pt-3" aria-label={heading}>
           {activeLists.map((l) => listItem(l))}
         </ul>
       )}
@@ -154,11 +157,15 @@ export function ListsSection({ collapsed, side, counts }: { collapsed: boolean; 
         <>
           <SectionHeader
             tour="lists"
-            label={words.lists}
+            label={heading}
+            count={activeLists.length}
             open={openSec.lists}
             onToggle={() => setOpenSec({ ...openSec, lists: !openSec.lists })}
             actions={
               <>
+                <button type="button" aria-label={`Rename “${heading}”`} title="Rename this heading" onClick={() => setRenamingHeading(true)} className={iconBtn}>
+                  <Pencil size={14} />
+                </button>
                 <button type="button" aria-label="New folder" title="New folder" onClick={() => setNewFolder("")} className={iconBtn}>
                   <FolderPlus size={14} />
                 </button>
@@ -170,6 +177,11 @@ export function ListsSection({ collapsed, side, counts }: { collapsed: boolean; 
           />
           <Collapse open={openSec.lists}>
             <ul className="space-y-0.5">
+              {renamingHeading && (
+                <li>
+                  <InlineName initial={heading} onDone={(v) => (v !== null && useSettings.getState().update({ listsLabel: v === words.lists ? "" : v }), setRenamingHeading(false))} />
+                </li>
+              )}
               {newFolderInput(null)}
               {topFolders.map(folderBlock)}
               <TopLevelDrop />
@@ -256,17 +268,17 @@ function FolderRow({ folder, count, onRename, onAddSub }: { folder: Folder; coun
         onClick={() => !justDragged() && updateFolder(folder.id, { collapsed: !folder.collapsed })}
         onContextMenu={(e) => openContextMenu(e, items())}
         aria-expanded={!folder.collapsed}
-        className="nav-item w-full font-medium text-fg-2 group-hover/nav:pr-14 group-focus-within/nav:pr-14"
+        className="nav-item w-full font-medium text-fg-2 group-hover/nav:pr-14 group-focus-within/nav:pr-14 [@media(hover:none)]:pr-14"
       >
         <span className="ni-icon">
           <ChevronRight size={14} className={`size-3.5 text-muted transition-transform duration-[var(--dur)] ${folder.collapsed ? "" : "rotate-90"}`} />
         </span>
         <span className="ni-label">{folder.name}</span>
         {/* Shared mark and count give way to the hover actions, so nothing overlaps (UI folder row). */}
-        <span className="flex items-center gap-1.5 group-focus-within/nav:opacity-0 group-hover/nav:opacity-0"><SharedMark kind="folder" id={folder.id} /></span>
-        {count > 0 && <span key={count} className="ni-n anim-count group-focus-within/nav:opacity-0 group-hover/nav:opacity-0">{count}</span>}
+        <span className="flex items-center gap-1.5 group-focus-within/nav:opacity-0 group-hover/nav:opacity-0 [@media(hover:none)]:hidden"><SharedMark kind="folder" id={folder.id} /></span>
+        {count > 0 && <span key={count} className="ni-n anim-count group-focus-within/nav:opacity-0 group-hover/nav:opacity-0 [@media(hover:none)]:hidden">{count}</span>}
       </button>
-      <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center opacity-0 focus-within:opacity-100 group-hover/nav:opacity-100">
+      <div className="pointer-events-none absolute right-1 top-1/2 flex -translate-y-1/2 items-center opacity-0 focus-within:pointer-events-auto focus-within:opacity-100 group-hover/nav:pointer-events-auto group-hover/nav:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
         <button type="button" aria-label={`New list in ${folder.name}`} title="New list" onClick={() => setNewList(true)} className={iconBtn}>
           <ListPlus size={14} />
         </button>

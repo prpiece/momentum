@@ -30,7 +30,7 @@ export function ContextMenu() {
     rovingFocus(items, e.key);
   };
   return (
-    <Popover anchor={menu} onClose={closeContextMenu} className="min-w-52">
+    <Popover anchor={menu} onClose={closeContextMenu} className="min-w-52 max-h-[calc(100vh-16px)] overflow-y-auto overscroll-contain">
       <div ref={box} role="menu" onKeyDown={move}>
         {menu.items.map((it, i) =>
           it === "sep" ? (

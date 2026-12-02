@@ -19,7 +19,7 @@ export function TrashView() {
       </EmptyState>
     );
   return (
-    <div className="h-full overflow-y-auto px-[var(--gutter)] pb-10 pt-[26px]">
+    <div className="h-full overflow-y-auto px-[var(--gutter)] pb-10 pt-2">
       <div className="mb-5">
         <PageHead title="Trash" sub={`Deleted tasks are removed after ${TRASH_DAYS} days.`}>
           <Button

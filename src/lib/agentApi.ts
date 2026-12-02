@@ -3,7 +3,7 @@
  * authenticated request as an `agent:request` event; this runs it through the same store actions as the
  * UI (never SQL) and answers with `agent_reply`. Main window only: it is the one writer (D33).
  */
-import { AgentError, agentTask, applyPlanned, parseRequest, reasonOf, type AgentRequest, type AgentTask, type TaskPatch } from "../domain/agentOps";
+import { AgentError, agentEvent, agentTask, applyPlanned, checkHabit, eventPatch, parseRequest, reasonOf, resolveOne, type AgentRequest, type AgentTask, type ManageRequest, type TaskPatch } from "../domain/agentOps";
 import { originLabel, type ChangeSource } from "../domain/changeHistory";
 import { taskIdsIn, withOrigins } from "../domain/agentTools";
 import { createdEntries } from "../db/repo";
@@ -21,11 +21,11 @@ import { currentStreak, goalLabel, isBuild, isDone, isDueToday, isWeeklyTotal, p
 import { effective, nextOccurrence } from "../domain/recurrence";
 import { derive, inSmartList, matchScore, sortVMs, type TaskVM } from "../domain/taskViews";
 import { INBOX_ID, MAX_SUBTASK_DEPTH, SMART_LISTS, type LocalDate, type SmartListId, type Task, type WeekStart } from "../domain/types";
-import { deleteOccurrence, deleteTasks, depthOf, editOccurrence, ensureTags, mayEdit, restoreTasks, setParent, setStatus, uid, updateTask, useData } from "../stores/data";
+import { addEvent, addFolder, addList, deleteEvents, deleteTasks, deleteOccurrence, depthOf, editOccurrence, ensureTags, mayEdit, removeFolder, removeList, removeTag, restoreTasks, setParent, setStatus, uid, updateEvent, updateFolder, updateList, updateTag, updateTask, useData } from "../stores/data";
 import type { Habit } from "../domain/habits";
-import { useFocus } from "../stores/focus";
-import { usePlan } from "../stores/plan";
-import { setCheckin, useHabits, valuesOf } from "../stores/habits";
+import { startFocus, stopFocus, useFocus } from "../stores/focus";
+import { replanNow, usePlan } from "../stores/plan";
+import { addHabit, setCheckin, updateHabit, useHabits, valuesOf } from "../stores/habits";
 import { createFromText, listByName } from "../stores/quickAddSubmit";
 import { useSettings } from "../stores/settings";
 import { loadMembers, peopleOf } from "../stores/members";
@@ -258,12 +258,16 @@ function remove(r: Extract<AgentRequest, { op: "delete" }>) {
 
 function lists() {
   const all = Object.values(useData.getState().lists).sort((a, b) => a.sortOrder - b.sortOrder);
-  const rows = all.map((l) => ({ name: l.name, archived: l.archived }));
-  return { lists: all.some((l) => l.id === INBOX_ID) ? rows : [{ name: "Inbox", archived: false }, ...rows] };
+  const { folders } = useData.getState();
+  const rows = all.map((l) => ({ id: l.id, name: l.name, archived: l.archived, color: l.color, folder: (l.folderId && folders[l.folderId]?.name) || null }));
+  return {
+    lists: all.some((l) => l.id === INBOX_ID) ? rows : [{ id: INBOX_ID, name: "Inbox", archived: false, color: null, folder: null }, ...rows],
+    folders: Object.values(folders).map((f) => ({ id: f.id, name: f.name, parent: (f.parentId && folders[f.parentId]?.name) || null })),
+  };
 }
 
 function tags() {
-  return { tags: Object.values(useData.getState().tags).map((t) => ({ name: t.name })).sort((a, b) => a.name.localeCompare(b.name)) };
+  return { tags: Object.values(useData.getState().tags).map((t) => ({ id: t.id, name: t.name, color: t.color })).sort((a, b) => a.name.localeCompare(b.name)) };
 }
 
 function liveDescendants(id: string): Task[] {
@@ -385,6 +389,125 @@ function focus() {
   return { status: t.status, mode: t.mode, phase: t.phase, round: t.round, task: task ? { id: task.id, title: task.title } : null, elapsedMin: Math.floor(elapsedMs(t, Date.now()) / 60000) };
 }
 
+// ---------- lists, folders, tags, habits, events, focus and the plan ----------
+
+const listFor = (ref: string) => {
+  if (nameKey(ref) === "inbox" || ref.toLowerCase() === INBOX_ID) throw new AgentError("The Inbox can't be changed.");
+  return resolveOne(Object.values(useData.getState().lists), ref, "list", (l) => l.name);
+};
+const folderFor = (ref: string) => resolveOne(Object.values(useData.getState().folders), ref, "folder", (f) => f.name);
+const tagFor = (ref: string) => resolveOne(Object.values(useData.getState().tags), ref, "tag", (t) => t.name);
+const habitFor = (ref: string) => resolveOne(Object.values(useHabits.getState().habits), ref, "habit", (h) => h.name);
+const eventFor = (id: string) => {
+  const all = Object.values(useData.getState().events).filter((e) => !e.deletedAt);
+  const e = resolveOne(all, id, "event", (x) => x.title);
+  if (e.source === "ics") throw new AgentError("This event comes from a calendar subscription and is read-only.");
+  return e;
+};
+/** The folder a list or folder goes in: null for top level. */
+const parentFor = (ref: string | null) => (ref === null ? null : folderFor(ref).id);
+const listRow = (id: string) => lists().lists.find((l) => l.id === id);
+const mustEdit = (listId: string) => {
+  if (!mayEdit(listId)) throw new AgentError("This list is shared with you as view-only.");
+};
+
+function manage(r: ManageRequest) {
+  switch (r.op) {
+    case "createList": {
+      const l = addList(r.name, parentFor(r.folder));
+      if (r.color) updateList(l.id, { color: r.color });
+      return { list: listRow(l.id) };
+    }
+    case "updateList": {
+      const l = listFor(r.list);
+      mustEdit(l.id);
+      updateList(l.id, {
+        ...(r.name !== undefined ? { name: r.name } : {}), ...(r.color !== undefined ? { color: r.color } : {}),
+        ...(r.folder !== undefined ? { folderId: parentFor(r.folder) } : {}), ...(r.archived !== undefined ? { archived: r.archived } : {}),
+      });
+      return { list: listRow(l.id) };
+    }
+    case "deleteList": {
+      const l = listFor(r.list);
+      mustEdit(l.id);
+      const tasks = Object.values(useData.getState().tasks).filter((t) => t.listId === l.id && !t.deletedAt).length;
+      removeList(l.id);
+      return { removed: { id: l.id, name: l.name }, tasksRemoved: tasks, note: "The list and its tasks are gone, as when the user deletes a list in the app (they can undo it there)." };
+    }
+    case "createFolder": {
+      const f = addFolder(r.name, parentFor(r.parent));
+      if (!f) throw new AgentError("Folders can only nest 3 levels deep.");
+      return { folder: { id: f.id, name: f.name } };
+    }
+    case "renameFolder": {
+      const f = folderFor(r.folder);
+      updateFolder(f.id, { name: r.name });
+      return { folder: { id: f.id, name: r.name } };
+    }
+    case "deleteFolder": {
+      const f = folderFor(r.folder);
+      removeFolder(f.id);
+      return { removed: { id: f.id, name: f.name }, note: "Its lists and subfolders moved up one level." };
+    }
+    case "updateTag": {
+      const t = tagFor(r.tag);
+      const same = r.name !== undefined && Object.values(useData.getState().tags).some((o) => o.id !== t.id && o.name.toLowerCase() === r.name?.toLowerCase());
+      if (same) throw new AgentError(`A tag named “${r.name}” already exists.`);
+      updateTag(t.id, { ...(r.name !== undefined ? { name: r.name } : {}), ...(r.color !== undefined ? { color: r.color } : {}) });
+      const now = useData.getState().tags[t.id];
+      return { tag: { id: t.id, name: now.name, color: now.color } };
+    }
+    case "deleteTag": {
+      const t = tagFor(r.tag);
+      const on = Object.values(useData.getState().tasks).filter((x) => x.tags.includes(t.id)).length;
+      removeTag(t.id);
+      return { removed: { id: t.id, name: t.name }, tasksChanged: on };
+    }
+    case "createHabit": {
+      const h = addHabit({ name: r.name, ...r.fields });
+      return { habit: habitRow(h, today(), useSettings.getState().settings.weekStart) };
+    }
+    case "updateHabit": {
+      const h = habitFor(r.habit);
+      checkHabit(r.fields.goal ?? h.goal, r.fields.frequency ?? h.frequency);
+      updateHabit(h.id, { ...r.fields, ...(r.name !== undefined ? { name: r.name } : {}), ...(r.archived !== undefined ? { archived: r.archived } : {}) });
+      return { habit: habitRow(useHabits.getState().habits[h.id], today(), useSettings.getState().settings.weekStart), archived: useHabits.getState().habits[h.id].archived };
+    }
+    case "createEvent": {
+      const e = addEvent({ title: r.fields.title, schedule: { kind: "day", date: r.fields.date }, ...eventPatch(null, r.fields) });
+      return { event: agentEvent(e) };
+    }
+    case "updateEvent": {
+      const e = eventFor(r.id);
+      if (e.link) throw new AgentError("This event syncs with Google or Outlook; change it in the app.");
+      updateEvent(e.id, eventPatch(e, r.fields));
+      return { event: agentEvent(useData.getState().events[e.id]) };
+    }
+    case "deleteEvent": {
+      const e = eventFor(r.id);
+      if (e.link) throw new AgentError("This event syncs with Google or Outlook; delete it in the app.");
+      deleteEvents([e.id]);
+      return { removed: agentEvent(e), note: e.recurrence ? "The whole series was removed." : "Removed." };
+    }
+    case "startFocus": {
+      const t = useFocus.getState().timer;
+      if (t.status === "running" || t.status === "paused") throw new AgentError("A focus timer is already running; stop_focus first.");
+      const task = r.task ? find(r.task).task : null;
+      startFocus(r.mode, task?.id ?? null);
+      return focus();
+    }
+    case "stopFocus": {
+      const before = focus();
+      if (before.status === "idle" || before.status === "done") throw new AgentError("No focus timer is running.");
+      stopFocus();
+      return { stopped: before };
+    }
+    case "autoPlan":
+      if (!useSettings.getState().settings.autoPlan.on) throw new AgentError("Auto-plan is off. The user can turn it on in Settings, then ask again.");
+      return replanNow().then((plan) => ({ blocks: plan?.blocks.length ?? 0, ...notFitting() }));
+  }
+}
+
 /** Counts every change to the data an agent can see, so a client can tell the app changed between two of its calls (AGENT-21). */
 let revision = 0;
 useData.subscribe(() => void revision++);
@@ -406,6 +529,25 @@ function targetLists(r: AgentRequest): string[] {
 
 /** What a change would touch, for the approval rules (D370). Only called once the grant has the scope. */
 function impactOf(r: AgentRequest): Impact | undefined {
+  const n = (k: number, one: string) => `${k} ${one}${k === 1 ? "" : "s"}`;
+  if (r.op === "deleteList") {
+    const l = listFor(r.list);
+    const tasks = Object.values(useData.getState().tasks).filter((t) => t.listId === l.id && !t.deletedAt).length;
+    return { touches: tasks, title: l.name, what: `Delete the list “${l.name}” and its ${n(tasks, "task")}` };
+  }
+  if (r.op === "deleteFolder") {
+    const f = folderFor(r.folder);
+    return { touches: 1, title: f.name, what: `Delete the folder “${f.name}” (its lists move up)` };
+  }
+  if (r.op === "deleteTag") {
+    const t = tagFor(r.tag);
+    const tasks = Object.values(useData.getState().tasks).filter((x) => x.tags.includes(t.id) && !x.deletedAt).length;
+    return { touches: tasks, title: t.name, what: `Delete the tag #${t.name} (on ${n(tasks, "task")})` };
+  }
+  if (r.op === "deleteEvent") {
+    const e = eventFor(r.id);
+    return { touches: 1, title: e.title, what: `Delete the event “${e.title}”${e.recurrence ? " and all its repeats" : ""}` };
+  }
   if (r.op !== "delete" && r.op !== "update" && r.op !== "complete") return undefined;
   const t = find(r.id).task;
   return { touches: 1 + (r.op === "delete" && r.withSubtasks ? liveDescendants(t.id).length : 0), title: t.title, series: !!t.recurrence };
@@ -460,6 +602,7 @@ function dispatch(r: AgentRequest, grant: AgentGrant): unknown {
     case "plan": return planBlocks(r);
     case "doesntFit": return notFitting();
     case "tools": return { ops: toolOps(grant.scopes) };
+    default: return manage(r);
   }
 }
 

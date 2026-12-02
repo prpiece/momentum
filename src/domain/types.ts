@@ -318,6 +318,8 @@ export type QuadrantColors = [QuadrantColor | null, QuadrantColor | null, Quadra
 export type Settings = {
   /** "What fills your week?" (D385): names, default planning hours and sample data only. null until answered. */
   weekFill: WeekFill | null;
+  /** The sidebar group heading the user typed; "" keeps the vocab default (Courses / Lists). */
+  listsLabel: string;
   /** The setup flow last finished or skipped (D387): below SETUP_VERSION, onboarding opens once, also for people who set up before v2. */
   setupVersion: number;
   theme: (typeof THEMES)[number];
@@ -335,6 +337,8 @@ export type Settings = {
   taskOpen: (typeof TASK_OPENS)[number];
   sidebarCollapsed: boolean;
   defaultView: ViewId;
+  /** Views pinned to the sidebar's main group, in order; every other view sits under More (D394). */
+  navMain: ViewId[];
   weekStart: WeekStart;
   timeFormat: (typeof TIME_FORMATS)[number];
   dateFormat: (typeof DATE_FORMATS)[number];

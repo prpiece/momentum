@@ -339,6 +339,61 @@ describe("tools", () => {
     expect(String(await rpc(stranger.db, "answer_approval", { p_id: (await asks())[0].id, p_approve: true }).catch((e) => e))).toContain("no_such_approval");
   });
 
+  it("manages lists, folders, tags, habits and events like a device: synced, owner-only, device-only tools refuse", async () => {
+    const u = await user();
+    const t = await connect(u, "delete calendar");
+    const out = async (name: string, args: Record<string, unknown>) => {
+      const r = await tool(t.access_token, name, args);
+      expect(r.isError, r.content[1].text).toBe(false);
+      return data(r);
+    };
+    const folder = (await out("create_folder", { name: "School" })).folder;
+    const l = (await out("create_list", { name: "Chem", color: "teal", folder: "school" })).list;
+    expect(l).toMatchObject({ name: "Chem", color: "#0e8a85", folder: "School" });
+    await out("update_list", { list: "chem", name: "Chemistry", archived: true });
+    expect((await replica(u.db)).get(`lists/${l.id}`)).toMatchObject({ name: "Chemistry", archived: 1, folder_id: folder.id });
+    expect((await tool(t.access_token, "update_list", { list: "Inbox", name: "x" })).content[1].text).toMatch(/Inbox/);
+    const task = (await out("add_task", { text: "Lab report", list: "Chemistry" })).task;
+    // Deleting a list asks (confirm deletes is on), naming its tasks; once approved it runs.
+    const asks = () => rpc<{ id: string; summary: string }[]>(u.db, "my_approvals");
+    expect((await tool(t.access_token, "delete_list", { list: "Chemistry" })).content[1].text).toMatch(/Waiting for approval in Momentum: Delete the list “Chemistry” and its 1 task/);
+    await rpc(u.db, "answer_approval", { p_id: (await asks())[0].id, p_approve: true });
+    expect(await out("delete_list", { list: "Chemistry" })).toMatchObject({ tasksRemoved: 1 });
+    const after = await replica(u.db);
+    expect(after.has(`lists/${l.id}`)).toBe(false);
+    expect(after.has(`tasks/${task.id}`)).toBe(false);
+    // Tags, habits and events.
+    await out("add_task", { text: "a #home" });
+    expect((await out("update_tag", { tag: "home", name: "house", color: "rose" })).tag).toMatchObject({ name: "house", color: "#d6457a" });
+    const habit = (await out("create_habit", { name: "Smoking", goal: { kind: "quit" } })).habit;
+    expect(habit).toMatchObject({ name: "Smoking", kind: "quit" });
+    expect((await tool(t.access_token, "update_habit", { habit: "Smoking", frequency: { kind: "perWeek", count: 2 } })).content[1].text).toMatch(/perWeek/);
+    expect(await out("log_habit", { habit: "smoking", date: "2026-01-02" })).toMatchObject({ checkin: 1, date: "2026-01-02" });
+    await out("update_habit", { habit: "Smoking", archived: true });
+    expect((await replica(u.db)).get(`habits/${habit.id}`)).toMatchObject({ archived: 1 });
+    const ev = (await out("create_event", { title: "Dentist", date: "2030-03-04", time: "09:30", durationMin: 45 })).event;
+    expect(ev).toMatchObject({ start: "09:30", end: "10:15" });
+    expect((await out("update_event", { id: ev.id, date: "2030-03-05" })).event).toMatchObject({ date: "2030-03-05", start: "09:30" });
+    expect((await out("list_events", { from: "2030-03-01", to: "2030-03-31" })).events).toHaveLength(1);
+    // Every delete asks first (confirm deletes is on); approve it on a device and the retry runs.
+    const approved = async (name: string, args: Record<string, unknown>) => {
+      expect((await tool(t.access_token, name, args)).content[1].text).toMatch(/^Waiting for approval/);
+      await rpc(u.db, "answer_approval", { p_id: (await asks()).at(-1)!.id, p_approve: true });
+      return out(name, args);
+    };
+    await approved("delete_event", { id: ev.id });
+    expect((await out("list_events", { from: "2030-03-01", to: "2030-03-31" })).events).toHaveLength(0);
+    expect((await approved("delete_tag", { tag: "house" })).tasksChanged).toBe(1);
+    await approved("delete_folder", { folder: "School" });
+    for (const name of ["start_focus", "stop_focus", "run_auto_plan"]) expect((await tool(t.access_token, name, {})).content[1].text).toMatch(/run in the Momentum app on a device/);
+    // A grant without delete doesn't see delete tools, and a read-only one sees no writes.
+    const names = async (token: string) => (((await (await rpcPost(token, "tools/list")).json()) as { result: { tools: { name: string }[] } }).result.tools).map((x) => x.name);
+    const rw = await names((await connect(await user(), "write calendar")).access_token);
+    expect(rw).toContain("create_event");
+    expect(rw).not.toContain("delete_event");
+    expect(rw).not.toContain("delete_list");
+  });
+
   it("deletes every grant and token with the account", async () => {
     const u = await user();
     const t = await connect(u);

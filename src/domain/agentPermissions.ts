@@ -59,16 +59,26 @@ export const OP_SCOPE: Record<Op, AgentScope | null> = {
   plan: "read", doesntFit: "read",
   add: "add",
   update: "write", complete: "write", reopen: "write", restore: "write", checkin: "write",
-  delete: "delete",
-  events: "calendar",
+  createList: "write", updateList: "write", createFolder: "write", renameFolder: "write", updateTag: "write", createHabit: "write", updateHabit: "write",
+  startFocus: "write", stopFocus: "write", autoPlan: "write",
+  delete: "delete", deleteList: "delete", deleteFolder: "delete", deleteTag: "delete",
+  events: "calendar", createEvent: "calendar", updateEvent: "calendar", deleteEvent: "calendar",
   tools: null,
 };
+/** A second scope an op needs: removing an event takes the calendar and the right to delete. */
+const OP_ALSO: Partial<Record<Op, AgentScope>> = { deleteEvent: "delete" };
+const needed = (op: Op): AgentScope[] => [OP_SCOPE[op], OP_ALSO[op]].flatMap((s) => s ?? []);
+const opMissing = (scopes: readonly AgentScope[], op: Op) => needed(op).find((s) => !scopes.includes(s)) ?? null;
 
 /** The MCP tools (cli/src/main.rs `tool_op`) and the op each runs. */
 export const TOOL_OP: Record<string, Exclude<Op, "tools">> = {
   list_tasks: "list", search_tasks: "search", get_task: "get", add_task: "add", update_task: "update", complete_task: "complete",
   reopen_task: "reopen", delete_task: "delete", restore_task: "restore", list_trash: "trash", list_habits: "habits", list_lists: "lists",
   list_tags: "tags", check_in_habit: "checkin", list_events: "events", focus_status: "focus", list_plan_blocks: "plan", list_doesnt_fit: "doesntFit",
+  create_list: "createList", update_list: "updateList", delete_list: "deleteList", create_folder: "createFolder", rename_folder: "renameFolder",
+  delete_folder: "deleteFolder", update_tag: "updateTag", delete_tag: "deleteTag", create_habit: "createHabit", update_habit: "updateHabit",
+  log_habit: "checkin", create_event: "createEvent", update_event: "updateEvent", delete_event: "deleteEvent", start_focus: "startFocus",
+  stop_focus: "stopFocus", run_auto_plan: "autoPlan",
 };
 
 /** The scope each chat and webhook command needs (supabase/functions/inbound/bot.ts). */
@@ -88,21 +98,26 @@ export const CHAT_COMMAND_SCOPE = {
 export const missingScope = (scopes: readonly AgentScope[], need: AgentScope | null): AgentScope | null => (need && !scopes.includes(need) ? need : null);
 
 /** The ops a grant may use, for the tool list. The list only helps the agent: every call is still decided. */
-export const toolOps = (scopes: readonly AgentScope[]): Op[] => Object.values(TOOL_OP).filter((op) => !missingScope(scopes, OP_SCOPE[op]));
+export const toolOps = (scopes: readonly AgentScope[]): Op[] => [...new Set(Object.values(TOOL_OP))].filter((op) => !opMissing(scopes, op));
+/** Whether a grant may run `tool`'s op, for the tool list. */
+export const mayUse = (scopes: readonly AgentScope[], op: Op) => !opMissing(scopes, op);
 
 /** More tasks than this in one request asks first (spec default). */
 export const BULK_LIMIT = 5;
 /** What a request would touch, for the bulk rule and the approval text. */
-export type Impact = { touches: number; title: string; series?: boolean };
+export type Impact = { touches: number; title: string; series?: boolean; /** What approving it means, when it takes more than the one thing named (a list and its tasks). */ what?: string };
 export type Action = { op: Op; scope?: "this" | "following" | "all"; withSubtasks?: boolean };
 
 const VERB: Partial<Record<Op, string>> = { delete: "Delete", complete: "Complete" };
+/** Ops that remove a whole list, folder, tag or event: they ask when deletes ask, and always when they take more than BULK_LIMIT tasks with them. */
+const REMOVES: ReadonlySet<Op> = new Set(["deleteList", "deleteFolder", "deleteTag", "deleteEvent"]);
 
 /** Allow, deny (naming the missing scope) or ask (with what the user would approve). */
 export function decide(grant: Pick<AgentGrant, "scopes" | "confirmDelete">, action: Action, impact: Impact = { touches: 1, title: "this task" }): Decision {
   const need = OP_SCOPE[action.op];
-  const missing = missingScope(grant.scopes, need);
+  const missing = opMissing(grant.scopes, action.op);
   if (missing) return { kind: "deny", missing };
+  if (REMOVES.has(action.op)) return grant.confirmDelete || impact.touches > BULK_LIMIT ? { kind: "ask", summary: impact.what ?? `Delete “${impact.title}”` } : { kind: "allow" };
   if (need === null || need === "read" || need === "calendar") return { kind: "allow" };
   const verb = VERB[action.op] ?? "Change";
   const wide = impact.series && (action.scope === "all" || action.scope === "following");

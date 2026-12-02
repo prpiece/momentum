@@ -13,6 +13,7 @@ import { NavBar } from "./features/shell/NavBar";
 import { PhoneBar } from "./features/shell/PhoneBar";
 import { Sidebar } from "./features/shell/Sidebar";
 import { BackgroundLayer } from "./features/shell/BackgroundLayer";
+import { SidebarReveal } from "./features/shell/SidebarReveal";
 import { WindowControls } from "./features/shell/WindowControls";
 import { TaskView } from "./features/tasks/TaskView";
 import { TodayView } from "./features/today/TodayView";
@@ -78,13 +79,15 @@ function View({ view, spec }: { view: ViewId; spec: TaskViewSpec | null }) {
 }
 
 /**
- * The title bar (D385): no visible toolbar. A thin strip over the top of the content panel moves the window
+ * The title bar (D385, D394): no visible toolbar. A strip at the top of the content panel, in flow so no view renders under the controls, moves the window
  * (double-click maximizes), with the window controls at its right. A view's controls sit in its PageHead; this
  * strip's slot only catches them for a view that has none.
  */
-function Header({ controls }: { controls: "always" | "phone" }) {
+function Header({ controls, layout }: { controls: "always" | "phone"; layout: string }) {
+  const hiddenSidebar = useSettings((s) => s.settings.sidebarCollapsed);
   return (
-    <header data-tauri-drag-region className="absolute inset-x-0 top-0 z-20 flex h-6 select-none items-start justify-end gap-1.5 pr-1.5 pt-1">
+    <header data-tauri-drag-region className="relative z-20 flex h-9 shrink-0 select-none items-center justify-end gap-1.5 px-1.5">
+      {layout === "sidebar" && hiddenSidebar && <SidebarReveal />}
       <div data-toolbar-slot className="@container/tb flex min-w-0 items-center gap-1.5 empty:hidden" />
       {/* With the bar at the top, the controls are in the bar, except below 720px where the bar hides. */}
       {controls === "always" ? <WindowControls /> : <span className="contents min-[720px]:hidden"><WindowControls /></span>}
@@ -122,7 +125,7 @@ export default function App() {
         <div className="contents max-[719px]:hidden">{layout === "sidebar" ? <Sidebar /> : topBar && <NavBar position="top" style={barStyle} />}</div>
         {/* The content sits on a white panel inset 8px into the grey window, with a 16px radius (D385). */}
         <main className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-panel border border-border shell-surface max-[719px]:m-0 max-[719px]:rounded-none max-[719px]:border-0 ${panelInset}`}>
-          <Header controls={controlsInBar ? "phone" : "always"} />
+          <Header controls={controlsInBar ? "phone" : "always"} layout={layout} />
           <OfflineBar />
           <div className="relative flex min-h-0 flex-1 flex-col">
             {spec && !PAGE_VIEWS.includes(view) && <BackgroundLayer />}

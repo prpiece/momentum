@@ -1,6 +1,6 @@
 import type { DragEndEvent, DragMoveEvent } from "@dnd-kit/core";
 import { droppedSchedule } from "../../domain/calendar";
-import { durationMinutes } from "../../domain/dates";
+import { durationMinutes, timed } from "../../domain/dates";
 import { isDragData, onDrop, type DragData } from "../../lib/dnd";
 import { useSettings } from "../../stores/settings";
 import { applySchedule, currentSchedule, type Ref } from "../../stores/schedule";
@@ -47,6 +47,8 @@ onDrop("slot", (drag, drop, e) => {
   const ref = dragRef(drag);
   if (!ref) return;
   const current = currentSchedule(ref);
+  // A timeline row names its start; a time column is measured from the pointer.
+  if (drop.at) return void applySchedule(ref, timed(new Date(drop.at), durationMinutes(current) ?? 60));
   const minute = drop.mode === "time" ? dropMinute(e, drop.date) : 0;
   if (minute === null) return;
   const next = droppedSchedule(current, drop.date, drop.mode, minute);
@@ -57,6 +59,7 @@ onDrop("slot", (drag, drop, e) => {
 onDrop("arrange", (drag) => {
   const ref = dragRef(drag);
   if (!ref) return;
+  if (currentSchedule(ref).kind === "none") return; // released back over the panel: cancel silently
   if (ref.source === "plan") return; // a plan block is already unscheduled: the plan places it
   if (ref.source === "event") return toast("Events can't be unscheduled");
   void applySchedule(ref, { kind: "none" });

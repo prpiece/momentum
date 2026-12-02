@@ -1,7 +1,7 @@
 import { AppIcon } from "../../components/ui/AppIcon";
 import { rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { format, startOfWeek } from "date-fns";
-import { ArchiveRestore, ChevronLeft, MoreHorizontal, Plus, Target, Trash2 } from "lucide-react";
+import { ArchiveRestore, ChevronLeft, ChevronRight, MoreHorizontal, Plus, Target, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { PageHead } from "../../components/ui/PageHead";
@@ -90,7 +90,7 @@ export function HabitsView() {
     );
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-6 overflow-y-auto px-[var(--gutter)] pb-8 pt-[26px]">
+    <div className="flex h-full min-h-0 flex-col gap-6 overflow-y-auto px-[var(--gutter)] pb-8 pt-2">
       {current ? (
         <>
           <button type="button" onClick={() => setSelected(null)} className="btn btn-ghost btn-sm -mb-3 self-start text-fg-2">
@@ -128,19 +128,6 @@ export function HabitsView() {
                           {g.items.map((h) => (
                             <HabitCard key={h.id} habit={h} today={today} onOpen={(day) => setSelected({ id: h.id, day })} onEdit={() => setDialog({ habit: h })} />
                           ))}
-                          {i === 0 && (
-                            <li className="flex">
-                              <button type="button" onClick={() => setDialog({})} className="flex min-h-[200px] w-full flex-col items-center justify-center gap-2.5 rounded-card border border-dashed border-border-strong text-fg-2 hover:bg-surface-2">
-                                <span className="grid size-9 place-items-center rounded-control border border-border">
-                                  <Plus size={16} strokeWidth={1.75} />
-                                </span>
-                                <span className="flex flex-col items-center gap-0.5">
-                                  <span className="font-semibold text-fg">Add a habit</span>
-                                  <span className="text-[length:var(--fs-sm)]">Build, limit or quit something</span>
-                                </span>
-                              </button>
-                            </li>
-                          )}
                         </ul>
                       </section>
                     ),
@@ -250,11 +237,16 @@ function HabitCard({ habit: h, today, onOpen, onEdit }: { habit: Habit; today: s
         else listeners?.onKeyDown?.(e);
       }}
       onContextMenu={(e) => openContextMenu(e, habitMenu(h, today, onEdit))}
-      className={`group relative flex min-h-[200px] flex-col rounded-card border border-border bg-surface p-5 ${isOver && !isDragging ? "ring-2 ring-accent-text" : ""} ${isDragging ? "opacity-40" : ""} ${scheduled ? "" : "opacity-60"}`}
+      onClick={(e) => {
+        // Portaled popovers bubble here through React; only clicks inside the card, off its controls, open the detail.
+        if (e.currentTarget.contains(e.target as Node) && !(e.target as HTMLElement).closest("button,a,input,select")) onOpen();
+      }}
+      className={`group relative flex min-h-[200px] cursor-pointer flex-col rounded-card border border-border bg-surface p-5 hover:border-border-strong ${isOver && !isDragging ? "ring-2 ring-accent-text" : ""} ${isDragging ? "opacity-40" : ""} ${scheduled ? "" : "opacity-60"}`}
     >
       <div className="flex items-center justify-between gap-2.5">
-        <button type="button" onClick={() => onOpen()} onPointerDown={(e) => e.stopPropagation()} className="min-w-0 truncate text-left text-[length:var(--fs-lg)] font-semibold tracking-[-0.01em] hover:underline">
-          {h.name}
+        <button type="button" onClick={() => onOpen()} onPointerDown={(e) => e.stopPropagation()} className="flex min-w-0 items-center gap-1 text-left text-[length:var(--fs-lg)] font-semibold tracking-[-0.01em]">
+          <span className="truncate">{h.name}</span>
+          <ChevronRight size={15} strokeWidth={1.75} aria-hidden className="shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-fg" />
         </button>
         <span className="flex shrink-0 items-center gap-0.5" onPointerDown={(e) => e.stopPropagation()}>
           <NoteButton habit={h} date={today} />
