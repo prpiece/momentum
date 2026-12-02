@@ -16,7 +16,7 @@ export const useSubscriptions = create<State>(() => ({ subs: {}, status: {} }));
 const get = useSubscriptions.getState;
 const set = useSubscriptions.setState;
 
-export const REFRESH_EVERY_MS = 30 * 60_000;
+const REFRESH_EVERY_MS = 30 * 60_000;
 
 export async function hydrateSubscriptions(purge = true) {
   const subs = (await repo.loadSubscriptions(purge)).filter((s) => !s.deletedAt);

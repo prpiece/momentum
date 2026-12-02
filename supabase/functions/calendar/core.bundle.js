@@ -2936,7 +2936,7 @@ function when(start, end) {
 				kind: "day",
 				date: start.date
 			},
-			spanDays: Math.max(1, dayDiff(start.date, last))
+			spanDays: Math.min(366, Math.max(1, dayDiff(start.date, last)))
 		};
 	}
 	if (!end || "date" in end) return null;

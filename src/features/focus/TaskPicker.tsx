@@ -122,7 +122,7 @@ function Panel({ value, onPick }: { value: FocusPick; onPick: (p: FocusPick) => 
       setActive(n);
       if (n > 0) document.getElementById(`pk-${rows[n - 1].t.id}`)?.scrollIntoView({ block: "nearest" });
       closeFly();
-    } else if (e.key === "ArrowRight" && rows[active - 1]?.kids.length && (e.target as HTMLInputElement).selectionStart === q.length) {
+    } else if (e.key === "ArrowRight" && rows[active - 1]?.kids.length && e.target instanceof HTMLInputElement && e.target.selectionStart === q.length) {
       openFly(rows[active - 1].t.id, document.getElementById(`pk-${rows[active - 1].t.id}`));
       setZone("sub");
     } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {

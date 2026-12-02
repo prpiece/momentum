@@ -106,3 +106,19 @@ describe("what a purge keeps", () => {
 
 const runPurgeSafe = async () => expect((await runPurge()).status).toBe(200);
 
+
+describe("unauthenticated callers", () => {
+  it("storage-purge rejects a missing or wrong secret", async () => {
+    const env = { SUPABASE_URL: URL, SUPABASE_SERVICE_ROLE_KEY: SECRET, STORAGE_PURGE_SECRET: "purge-secret" };
+    for (const headers of [{}, { "x-cron-secret": "nope" }]) {
+      const r = await handle(new Request("http://local/functions/v1/storage-purge", { method: "POST", headers }), env);
+      expect(r.status).toBe(401);
+    }
+  });
+  it("calendar rejects an unauthenticated list and a bad cron secret", async () => {
+    const { handle: cal } = await import("../functions/calendar/app");
+    const env = { SUPABASE_URL: URL, SUPABASE_SERVICE_ROLE_KEY: SECRET, CALENDAR_CRON_SECRET: "c" };
+    expect((await cal(new Request("http://local/functions/v1/calendar/list"), env)).status).toBe(401);
+    expect((await cal(new Request("http://local/functions/v1/calendar/cron", { method: "POST" }), env)).status).toBe(401);
+  });
+});

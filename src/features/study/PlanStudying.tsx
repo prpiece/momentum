@@ -249,7 +249,7 @@ function FormStep({ task }: { task: Task }) {
             <label className="flex h-[30px] items-center gap-1.5 rounded-[9px] border border-border px-2.5">
               <CalendarDays size={14} strokeWidth={1.75} className="text-muted" />
               <span className="sr-only">Finish by</span>
-              <input type="date" value={finishBy} min={today} max={examDay} onChange={(e) => e.target.value && setFinishBy(e.target.value)} className="bg-transparent tabular-nums outline-none" />
+              <input type="date" value={finishBy} min={today} max={examDay} onChange={(e) => e.target.value && setFinishBy(e.target.value)} className="bg-transparent tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-accent-text" />
             </label>
           </Row>
         </div>

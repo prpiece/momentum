@@ -29,11 +29,11 @@ const FILL_TEXT: Record<WeekFill, { title: string; line: string; phone: string }
 function TodayPreview({ fill }: { fill: WeekFill }) {
   const words = vocab(fill);
   const study = words.lists === "Courses";
-  const dots = ["#9970C4", "#C16E2D", "#349D62"];
+  const dots = ["var(--l-violet)", "var(--l-amber)", "var(--l-green)"];
   const names = study ? ["CHEM 201", "HIST 110", "MATH 221"] : ["Q1 launch", "Hiring", "Admin"];
   return (
     <>
-      <div aria-hidden className="flex h-[420px] w-[620px] max-w-full rounded-2xl bg-border p-1.5 text-[12px] shadow-float">
+      <div aria-hidden className="flex max-[719px]:hidden h-[420px] w-[620px] max-w-full rounded-2xl bg-border p-1.5 text-[12px] shadow-float">
         <div className="flex w-[150px] flex-col gap-1 p-3 text-fg-2">
           <span className="pb-2 font-[650] text-fg">Momentum</span>
           <span className="rounded-[7px] bg-surface px-2 py-[5px] font-semibold text-fg">Today</span>

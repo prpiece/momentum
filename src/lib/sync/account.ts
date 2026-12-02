@@ -7,7 +7,7 @@ import { deviceId, enableSync, setLocalState, signInSituation, signOut, state, w
 import { clearPending, codeAgeMs, rememberSent } from "./signInMemory";
 import { supabase } from "./supabase";
 
-export const HANDLE = /^[a-z0-9_]{3,20}$/;
+const HANDLE = /^[a-z0-9_]{3,20}$/;
 export type Profile = { handle: string | null; display_name: string | null };
 export type Device = { id: string; platform: string | null; last_seen: string };
 /** `deletesAt`: set while a deletion is pending (D231), so the app can offer to keep the account. */

@@ -16,20 +16,18 @@ export default function Search() {
   const [q, setQ] = useState("");
   const tasks = useData((s) => s.tasks);
   const lists = useData((s) => s.lists);
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const matches = (text: string) => words.every((w) => text.toLowerCase().includes(w));
+  const words = useMemo(() => q.toLowerCase().split(/\s+/).filter(Boolean), [q]);
   const hits = useMemo(
     () =>
       words.length
         ? derive(tasks, lists)
-            .active.filter((vm) => matches(`${vm.task.title}\n${vm.task.description}`))
+            .active.filter((vm) => matchesAll(words, `${vm.task.title}\n${vm.task.description}`))
             .sort((a, b) => Number(a.task.status !== "open") - Number(b.task.status !== "open"))
             .slice(0, 100)
         : [],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [q, tasks, lists],
+    [words, tasks, lists],
   );
-  const listHits = words.length ? Object.values(lists).filter((l) => !l.archived && matches(l.name)) : [];
+  const listHits = words.length ? Object.values(lists).filter((l) => !l.archived && matchesAll(words, l.name)) : [];
   return (
     <View style={{ flex: 1, paddingTop: insets.top + 4 }}>
       <View style={s.bar}>
@@ -50,6 +48,8 @@ export default function Search() {
     </View>
   );
 }
+
+const matchesAll = (words: string[], text: string) => words.every((w) => text.toLowerCase().includes(w));
 
 const s = StyleSheet.create({
   bar: { flexDirection: "row", alignItems: "center", paddingLeft: 4, paddingRight: INSET, paddingBottom: 8 },

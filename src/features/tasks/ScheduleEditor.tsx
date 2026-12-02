@@ -8,6 +8,7 @@ import { useSettings } from "../../stores/settings";
 
 const DURATIONS = [15, 30, 45, 60, 90, 120, 180, 240];
 const WEEKDAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
+const END_KINDS: readonly RuleEnd["kind"][] = ["never", "count", "until"];
 
 const sameReminder = (a: Reminder, b: Reminder) => JSON.stringify(a) === JSON.stringify(b);
 const field = "input";
@@ -226,7 +227,7 @@ function RuleBuilder({ date, onDone }: { date: string; onDone: (rule: string) =>
       )}
       <div className="flex flex-wrap items-center gap-1.5 text-sm">
         Ends
-        <select value={endKind} onChange={(e) => setEndKind(e.target.value as RuleEnd["kind"])} className={field} aria-label="Ends">
+        <select value={endKind} onChange={(e) => { const k = END_KINDS.find((x) => x === e.target.value); if (k) setEndKind(k); }} className={field} aria-label="Ends">
           <option value="never">Never</option>
           <option value="until">On a date</option>
           <option value="count">After a number of times</option>

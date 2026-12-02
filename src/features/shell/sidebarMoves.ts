@@ -8,7 +8,7 @@ import { confirmShareMove } from "../friends/moveGuard";
 const homeOf = (l: TaskList, folders: Record<string, unknown>) => (l.folderId && folders[l.folderId] ? l.folderId : null);
 
 /** The lists that share a sidebar row group with `of`: same folder, same pinned state (pinned sort first). */
-export const siblingsIn = (lists: Record<string, TaskList>, folders: Record<string, unknown>, of: TaskList): TaskList[] => {
+const siblingsIn = (lists: Record<string, TaskList>, folders: Record<string, unknown>, of: TaskList): TaskList[] => {
   const home = homeOf(of, folders);
   return Object.values(lists).filter((l) => l.id !== "inbox" && !l.archived && !!l.pinned === !!of.pinned && homeOf(l, folders) === home);
 };

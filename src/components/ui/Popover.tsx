@@ -1,6 +1,7 @@
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { exitGhost } from "../../lib/motion";
+import { keyLabel } from "../../lib/platform";
 
 const FOCUSABLE = "[role=menuitem]:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex='0']";
 
@@ -133,7 +134,7 @@ export function MenuItem(props: {
     >
       {props.icon && <span className="mi-icon">{props.icon}</span>}
       <span className="min-w-0 flex-1 truncate">{props.children}</span>
-      {props.hint && <span className="text-xs text-muted">{props.hint}</span>}
+      {props.hint && <span className="text-xs text-muted">{keyLabel(props.hint)}</span>}
     </button>
   );
 }

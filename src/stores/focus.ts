@@ -28,7 +28,7 @@ const AWAY_MS = 2 * 60_000;
 let lastTick = 0;
 
 /** Adds `gapMs` back to the paused timer that started at `sessionStart` and resumes it; a no-op if that timer is gone. */
-export function keepAwayTime(sessionStart: number, gapMs: number) {
+function keepAwayTime(sessionStart: number, gapMs: number) {
   const t = get().timer;
   if (!isActive(t) || t.sessionStart !== sessionStart) return;
   set({ timer: timer.resume({ ...t, accumulatedMs: t.accumulatedMs + gapMs }, Date.now()) });

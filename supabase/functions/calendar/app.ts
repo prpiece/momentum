@@ -32,8 +32,10 @@ const toHex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(1
 const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const b64url = (b: Uint8Array) => b64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, apikey, x-client-info", "access-control-allow-methods": "GET, POST, OPTIONS" };
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...CORS } });
+/** The desktop webview origins (and the dev server). The phone sends no Origin; /connect and /confirm are plain navigations and need no CORS. */
+const APP_ORIGINS = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost", "http://localhost:1420"];
+const CORS = { "access-control-allow-headers": "authorization, content-type, apikey, x-client-info", "access-control-allow-methods": "GET, POST, OPTIONS" };
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const page = (text: string, status = 200) => new Response(text, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
 const html = (body: string, status = 200, extra: Record<string, string> = {}) => new Response(
   `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect calendar</title><body style="font:16px system-ui;max-width:28rem;margin:3rem auto;padding:0 1rem">${body}`,
@@ -658,12 +660,21 @@ async function disconnect(c: Ctx, user: string, p: CalProvider, body: unknown): 
 const CRON_BATCH = 25;
 
 export async function handle(req: Request, env: Env, opts: Opts = {}): Promise<Response> {
+  const res = await route(req, env, opts);
+  const origin = req.headers.get("origin");
+  if (!origin || !APP_ORIGINS.includes(origin)) return res;
+  const out = new Response(res.body, res);
+  for (const [k, v] of Object.entries({ ...CORS, "access-control-allow-origin": origin, vary: "origin" })) out.headers.set(k, v);
+  return out;
+}
+
+async function route(req: Request, env: Env, opts: Opts): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname.replace(/^.*?\/calendar(?=\/|$)/, "");
   const db = createClient(env.SUPABASE_URL ?? "", env.SUPABASE_SERVICE_ROLE_KEY ?? "", { auth: { persistSession: false, autoRefreshToken: false } });
   const c: Ctx = { db, env, f: opts.fetch ?? fetch, now: opts.now?.() ?? Date.now() };
   try {
-    if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
+    if (req.method === "OPTIONS") return new Response(null);
     const [, verb, arg] = path.split("/");
     if (req.method === "GET" && verb === "connect" && isProvider(arg)) return await connect(c, url, arg);
     if (req.method === "POST" && verb === "confirm" && isProvider(arg)) return await confirm(c, req, arg);

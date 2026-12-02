@@ -20,7 +20,8 @@ export async function openDatabase(): Promise<Driver> {
     try {
       await db.execAsync(`BEGIN;\n${m.sql}\n;\nPRAGMA user_version = ${m.version};\nCOMMIT;`);
     } catch (err) {
-      await db.execAsync("ROLLBACK;").catch(() => undefined);
+      // Keep the original error for the caller; a failed rollback is logged, not dropped.
+      await db.execAsync("ROLLBACK;").catch((rollbackErr: unknown) => console.error(`ROLLBACK after migration ${m.version} failed:`, rollbackErr, "original:", err));
       throw new Error(`Migration ${m.version} failed: ${err instanceof Error ? err.message : String(err)}`);
     }
   }

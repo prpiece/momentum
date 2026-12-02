@@ -202,7 +202,7 @@ export const audience = async (kind: ShareKind, id: string): Promise<Profile[]> 
 // ---------- comments on shared tasks (FEAT-14) ----------
 
 /** A row from `task_comments`; the author's profile rides along. Exported for the boundary test. */
-export const commentRow = (r: Raw): TaskComment | null => {
+const commentRow = (r: Raw): TaskComment | null => {
   const p = profile(r, "author_id");
   return p && typeof r.id === "string" && typeof r.body === "string" && typeof r.created_at === "string"
     ? { ...p, commentId: r.id, body: r.body, createdAt: r.created_at, editedAt: str(r.edited_at), mine: r.mine === true }
@@ -218,7 +218,12 @@ export const deleteTaskComment = (id: string) => call("delete_task_comment", { p
 /** Sends through the inbound function (ADR 0008), which checks the friendship. */
 export async function sendTask(to: string, task: SentPayload): Promise<void> {
   const { error } = await supabase.functions.invoke("inbound/send", { body: { to, task } });
-  if (error) fail(String((await (error as { context?: Response }).context?.json?.().catch(() => null))?.error ?? error.message), "send the task");
+  if (error) {
+    const res = typeof error === "object" && "context" in error && error.context instanceof Response ? error.context : null;
+    const body: unknown = res ? await res.json().catch(() => null) : null;
+    const reason = typeof body === "object" && body !== null && "error" in body && typeof body.error === "string" ? body.error : error.message;
+    fail(reason, "send the task");
+  }
 }
 export const incomingTasks = async (): Promise<IncomingTask[]> =>
   all(await call("incoming_tasks"), (r) => {

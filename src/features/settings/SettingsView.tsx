@@ -27,7 +27,7 @@ import { fillSwitchNote, followsFill, planningHours, planningHoursLabel, sampleW
 import { hasSampleData, loadSampleData, removeSampleData } from "../../lib/sampleData";
 import { useSettings } from "../../stores/settings";
 import { reopenSetup } from "../onboarding/Onboarding";
-import { DATE_FORMATS, PRIORITIES, PRIORITY_LABEL, SCALE_MAX, SCALE_MIN, SCALE_STEP, type Priority, type Settings, type ViewId } from "../../domain/types";
+import { DATE_FORMATS, PRIORITIES, PRIORITY_LABEL, SCALE_MAX, SCALE_MIN, SCALE_STEP, type Settings, type ViewId } from "../../domain/types";
 import { saveWorkspace } from "../../db/repo";
 import { hydrate, useData } from "../../stores/data";
 import { hydrateFocus, saveSessions } from "../../stores/focus";
@@ -367,7 +367,7 @@ export function SettingsView() {
           </select>
         </Row>
         <Row label="New task priority">
-          <select aria-label="Default priority for new tasks" value={s.taskDefaults.priority} onChange={(e) => update({ taskDefaults: { ...s.taskDefaults, priority: Number(e.target.value) as Priority } })} className="input w-auto">
+          <select aria-label="Default priority for new tasks" value={s.taskDefaults.priority} onChange={(e) => { const p = PRIORITIES.find((x) => x === Number(e.target.value)); if (p !== undefined) update({ taskDefaults: { ...s.taskDefaults, priority: p } }); }} className="input w-auto">
             {[...PRIORITIES].reverse().map((p) => (
               <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>
             ))}

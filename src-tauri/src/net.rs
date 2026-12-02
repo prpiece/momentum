@@ -20,16 +20,17 @@ fn feed_url(url: &str) -> Result<String, String> {
     }
 }
 
-/// Link-local (cloud metadata is 169.254.169.254, fe80::/10), unspecified, CGNAT (100.64.0.0/10, Alibaba metadata),
-/// AWS IPv6 metadata (fd00:ec2::/32) and NAT64 (64:ff9b::/96, checked as the IPv4 it embeds) addresses are refused (RUST-10).
-/// Loopback and private LAN stay allowed: local calendar servers are legitimate.
+/// Loopback (so a feed can't probe local services such as the agent port), link-local (cloud metadata is 169.254.169.254,
+/// fe80::/10), unspecified, CGNAT (100.64.0.0/10, Alibaba metadata), AWS IPv6 metadata (fd00:ec2::/32) and NAT64
+/// (64:ff9b::/96, checked as the IPv4 it embeds) addresses are refused (RUST-10). Private LAN stays allowed.
 fn blocked(ip: IpAddr) -> bool {
     match ip {
-        IpAddr::V4(v4) => v4.is_link_local() || v4.is_unspecified() || (v4.octets()[0] == 100 && v4.octets()[1] & 0xc0 == 64),
+        IpAddr::V4(v4) => v4.is_loopback() || v4.is_link_local() || v4.is_unspecified() || (v4.octets()[0] == 100 && v4.octets()[1] & 0xc0 == 64),
         IpAddr::V6(v6) => {
             let s = v6.segments();
             let nat64 = s[..2] == [0x64, 0xff9b] && s[2..6] == [0; 4];
-            v6.is_unspecified()
+            v6.is_loopback()
+                || v6.is_unspecified()
                 || (s[0] & 0xffc0) == 0xfe80
                 || s[..2] == [0xfd00, 0x0ec2]
                 || v6.to_ipv4_mapped().is_some_and(|v4: Ipv4Addr| blocked(IpAddr::V4(v4)))
@@ -105,12 +106,13 @@ mod tests {
     use std::net::IpAddr;
 
     #[test]
-    fn blocks_link_local_and_unspecified_only() {
+    fn blocks_loopback_link_local_and_unspecified() {
         let b = |s: &str| blocked(s.parse::<IpAddr>().unwrap());
         assert!(b("169.254.169.254") && b("fe80::1") && b("0.0.0.0") && b("::") && b("::ffff:169.254.1.1"));
+        assert!(b("127.0.0.1") && b("127.1.2.3") && b("::1") && b("::ffff:127.0.0.1"));
         assert!(b("100.100.100.200") && b("100.64.0.1") && b("100.127.255.255") && b("fd00:ec2::254") && b("64:ff9b::a9fe:a9fe") && b("64:ff9b::6464:64c8"));
         assert!(!b("100.63.255.255") && !b("100.128.0.1") && !b("64:ff9b::808:808") && !b("fd00:ec3::1"));
-        assert!(!b("127.0.0.1") && !b("::1") && !b("192.168.1.5") && !b("10.0.0.2") && !b("8.8.8.8"));
+        assert!(!b("192.168.1.5") && !b("10.0.0.2") && !b("8.8.8.8"));
     }
 
     #[test]

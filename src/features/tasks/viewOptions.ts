@@ -3,7 +3,7 @@ import { SMART_LISTS, type ViewId, type ViewOptions } from "../../domain/types";
 import { trackDone, useSettings } from "../../stores/settings";
 import { go, useUi } from "../../stores/ui";
 
-export const isTaskView = (v: ViewId) => (SMART_LISTS as readonly string[]).includes(v) || /^(list|tag|filter):/.test(v);
+const isTaskView = (v: ViewId) => (SMART_LISTS as readonly string[]).includes(v) || /^(list|tag|filter):/.test(v);
 
 export const viewOptionsOf = (view: ViewId, all: Record<string, ViewOptions>): ViewOptions => all[view] ?? defaultViewOptions(view);
 

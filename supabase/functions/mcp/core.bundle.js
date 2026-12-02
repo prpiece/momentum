@@ -5447,15 +5447,12 @@ function nextOccurrence(t, from) {
 	const x = expansion(t);
 	if (!x || !t.recurrence) return null;
 	const ex = new Set(t.recurrence.exdates);
-	const min = from ? x.toF(from) : null;
-	let found = null;
-	x.rrule.all((f, i) => {
-		if (i > MAX_SCAN) return false;
-		if (min && f < min) return true;
-		if (ex.has(x.key(f))) return true;
-		found = f;
-		return false;
-	});
+	let cursor = from ? x.toF(from) : /* @__PURE__ */ new Date(x.rrule.options.dtstart.getTime() - 1);
+	let found = x.rrule.after(cursor, true);
+	while (found && ex.has(x.key(found))) {
+		cursor = found;
+		found = x.rrule.after(cursor, false);
+	}
 	return found ? x.occ(found) : null;
 }
 /**
@@ -5681,13 +5678,17 @@ function parseStudy(raw) {
 	const mode = STUDY_MODES.find((m) => m === v.mode);
 	const weight = STUDY_WEIGHTS.find((w) => w === v.weight) ?? 2;
 	if (!mode) return NO_STUDY;
+	const days = Array.isArray(v.days) ? [...new Set(v.days.filter((d) => whole(d, 0, 6) !== null))].sort() : null;
+	const sessionMin = whole(v.sessionMin, 5, 240);
 	return {
 		kind: "plan",
 		mode,
 		targetMin: whole(v.targetMin, 1, 6e4),
 		weight,
 		leadDays: whole(v.leadDays, 0, 60),
-		paused: v.paused === true
+		paused: v.paused === true,
+		...days?.length ? { days } : {},
+		...sessionMin !== null ? { sessionMin } : {}
 	};
 }
 // src/domain/autoPlan.ts
@@ -5720,6 +5721,13 @@ function currentBlocks(records) {
 	const top = Math.max(-1, ...records.map((r) => r.revision));
 	return records.filter((r) => r.revision === top).sort((a, b) => cmp(a.start, b.start) || cmp(a.id, b.id));
 }
+// src/domain/weekFill.ts
+const WEEK_FILLS = [
+	"studying",
+	"working",
+	"both",
+	"life"
+];
 // src/domain/color.ts
 const ACCENT_PRESETS = [
 	{
@@ -5762,9 +5770,15 @@ const ACCENT_PRESETS = [
 /**
 * The theme accent (D198): a preset id that tokens.css styles per theme through html[data-accent].
 * light/dark repeat each preset's --accent there (tokens.test.ts keeps them equal) for swatches,
-* the app icon and quadrant colours. Marigold, the Night editorial yellow, is the default (D382).
+* the app icon and quadrant colours. Icon blue is the default (D385); Marigold, the old default, still resolves.
 */
 const ACCENTS = [
+	{
+		id: "blue",
+		name: "Blue",
+		light: "#0157fe",
+		dark: "#0157fe"
+	},
 	{
 		id: "marigold",
 		name: "Marigold",
@@ -6423,6 +6437,26 @@ const FEATURES = [
 		commands: []
 	},
 	{
+		id: "week-fill",
+		title: "Say what fills your week",
+		howTo: "Settings → General → What fills your week: Studying, Working, Both or Mostly life. It changes the words (Courses or Lists, Deadlines or Due soon), the starting planning hours and the sample data, never your tasks. Undo is right there after a switch.",
+		icon: "calendar",
+		group: "Views",
+		since: "1.5.0",
+		core: false,
+		commands: []
+	},
+	{
+		id: "setup",
+		title: "Set up in four steps",
+		howTo: "The first run asks what fills your week, which calendars to plan around, your next deadline (or this week's tasks) and shows the plan. Run it again any time from Settings → General → Set up again. Take the tour in the palette opens the short tour.",
+		icon: "list",
+		group: "Views",
+		since: "1.5.0",
+		core: false,
+		commands: []
+	},
+	{
 		id: "replan",
 		title: "Re-plan now",
 		howTo: "Re-plan now rebuilds the plan from the calendar's toolbar or the palette whenever you like. On its own the plan rebuilds when you open the app or change a task's Duration, Deadline, status or Planned date, at most 6 times a day, and it never moves a block starting within 2 hours. A note says what moved, with Undo.",
@@ -6430,7 +6464,7 @@ const FEATURES = [
 		group: "Views",
 		since: "1.4.0",
 		core: false,
-		commands: [palette("replan", "Re-plan now")]
+		commands: [palette("replan", "Re-plan now"), keys("Ctrl R", "Re-plan now")]
 	},
 	{
 		id: "mini-window",
@@ -6522,6 +6556,7 @@ const FEATURES = [
 		core: false,
 		commands: [
 			palette("plan-day", "Plan my day"),
+			keys("Ctrl Shift P", "Plan my day"),
 			palette("shut-down", "Shut down for the day"),
 			keys("K / T / S / D", "In the flow: keep, tomorrow, someday, drop")
 		]
@@ -6999,8 +7034,10 @@ function parseTemplates(raw) {
 }
 // src/domain/settings.ts
 const DEFAULT_SETTINGS = {
+	weekFill: null,
+	setupVersion: 0,
 	theme: "system",
-	accent: "marigold",
+	accent: "blue",
 	density: "comfortable",
 	motion: "system",
 	scale: 1,
@@ -7432,6 +7469,8 @@ function parseSettings(raw) {
 	const r = isRecord(raw) ? raw : {};
 	const d = DEFAULT_SETTINGS;
 	return {
+		weekFill: oneOf(WEEK_FILLS, r.weekFill) ? r.weekFill : !("weekFill" in r) && r.onboarded === true ? "both" : null,
+		setupVersion: typeof r.setupVersion === "number" && Number.isInteger(r.setupVersion) && r.setupVersion >= 0 ? r.setupVersion : 0,
 		theme: oneOf(THEMES, r.theme) ? r.theme : d.theme,
 		accent: parseAccent(r.accent) ?? d.accent,
 		density: oneOf(DENSITIES, r.density) ? r.density : d.density,
@@ -11352,7 +11391,23 @@ const DATE_INTRO = /\b(?:on|next|this|last|by|every|until|till|from|before|after
 function parseDates(text, now, strict = true) {
 	const chrono = dateOrder() === "dmy" ? chronoDmy : chronoMdy;
 	const midnight = new Map(chrono.parse(text, startOfDay(now), CHRONO_OPTS).map((r) => [r.index, r]));
-	return chrono.parse(text, now, CHRONO_OPTS).map((r) => r.start.isCertain("hour") ? r : midnight.get(r.index) ?? r).filter((r) => {
+	return chrono.parse(text, now, CHRONO_OPTS).map((r) => r.start.isCertain("hour") ? r : midnight.get(r.index) ?? r).map((r) => {
+		const mo = /^(?:in|within)\s+(\d{1,3}|an?|one)\s+months?$/i.exec(r.text.trim());
+		if (mo) {
+			const t = addMonths(now, /^\d/.test(mo[1]) ? Number(mo[1]) : 1);
+			r.start.assign("year", t.getFullYear());
+			r.start.assign("month", t.getMonth() + 1);
+			r.start.assign("day", t.getDate());
+		}
+		if (/\bnight\b|\btonight\b/i.test(r.text) && r.start.isCertain("hour") && r.start.get("hour") === 12) {
+			const t = addDays(r.start.date(), 1);
+			r.start.assign("year", t.getFullYear());
+			r.start.assign("month", t.getMonth() + 1);
+			r.start.assign("day", t.getDate());
+			r.start.assign("hour", 0);
+		}
+		return r;
+	}).filter((r) => {
 		if (!strict) return true;
 		if (/^(?:['’]s\b|-\p{L})/u.test(text.slice(r.index + r.text.length))) return false;
 		return !(AMBIGUOUS_DAY.test(r.text.trim()) && !DATE_INTRO.test(text.slice(0, r.index)));

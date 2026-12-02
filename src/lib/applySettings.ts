@@ -27,7 +27,7 @@ export function apply(s: Appearance) {
   root.dataset.accent = s.accent;
 }
 
-export const APPEARANCE_KEY = "momentum:appearance";
+const APPEARANCE_KEY = "momentum:appearance";
 
 /** Popup windows can't read the database; they follow the main window's appearance via this snapshot. */
 export function readAppearance(): Appearance | null {

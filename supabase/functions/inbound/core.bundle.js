@@ -5118,13 +5118,17 @@ function parseStudy(raw) {
 	const mode = STUDY_MODES.find((m) => m === v.mode);
 	const weight = STUDY_WEIGHTS.find((w) => w === v.weight) ?? 2;
 	if (!mode) return NO_STUDY;
+	const days = Array.isArray(v.days) ? [...new Set(v.days.filter((d) => whole(d, 0, 6) !== null))].sort() : null;
+	const sessionMin = whole(v.sessionMin, 5, 240);
 	return {
 		kind: "plan",
 		mode,
 		targetMin: whole(v.targetMin, 1, 6e4),
 		weight,
 		leadDays: whole(v.leadDays, 0, 60),
-		paused: v.paused === true
+		paused: v.paused === true,
+		...days?.length ? { days } : {},
+		...sessionMin !== null ? { sessionMin } : {}
 	};
 }
 const PRIORITY_WORDS = {
@@ -5193,7 +5197,23 @@ const DATE_INTRO = /\b(?:on|next|this|last|by|every|until|till|from|before|after
 function parseDates(text, now, strict = true) {
 	const chrono = dateOrder() === "dmy" ? chronoDmy : chronoMdy;
 	const midnight = new Map(chrono.parse(text, startOfDay(now), CHRONO_OPTS).map((r) => [r.index, r]));
-	return chrono.parse(text, now, CHRONO_OPTS).map((r) => r.start.isCertain("hour") ? r : midnight.get(r.index) ?? r).filter((r) => {
+	return chrono.parse(text, now, CHRONO_OPTS).map((r) => r.start.isCertain("hour") ? r : midnight.get(r.index) ?? r).map((r) => {
+		const mo = /^(?:in|within)\s+(\d{1,3}|an?|one)\s+months?$/i.exec(r.text.trim());
+		if (mo) {
+			const t = addMonths(now, /^\d/.test(mo[1]) ? Number(mo[1]) : 1);
+			r.start.assign("year", t.getFullYear());
+			r.start.assign("month", t.getMonth() + 1);
+			r.start.assign("day", t.getDate());
+		}
+		if (/\bnight\b|\btonight\b/i.test(r.text) && r.start.isCertain("hour") && r.start.get("hour") === 12) {
+			const t = addDays(r.start.date(), 1);
+			r.start.assign("year", t.getFullYear());
+			r.start.assign("month", t.getMonth() + 1);
+			r.start.assign("day", t.getDate());
+			r.start.assign("hour", 0);
+		}
+		return r;
+	}).filter((r) => {
 		if (!strict) return true;
 		if (/^(?:['’]s\b|-\p{L})/u.test(text.slice(r.index + r.text.length))) return false;
 		return !(AMBIGUOUS_DAY.test(r.text.trim()) && !DATE_INTRO.test(text.slice(0, r.index)));
@@ -8346,7 +8366,6 @@ function rdatesToString(param, rdates, tzid) {
 }
 // src/domain/recurrence.ts
 const toFloating = (d) => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()));
-const MAX_SCAN = 2e4;
 /** A rule we can expand (TIME-12): it parses, yields a first occurrence without throwing, and is at most hourly. */
 function isValidRule(rule) {
 	try {
@@ -8466,15 +8485,12 @@ function nextOccurrence(t, from) {
 	const x = expansion(t);
 	if (!x || !t.recurrence) return null;
 	const ex = new Set(t.recurrence.exdates);
-	const min = from ? x.toF(from) : null;
-	let found = null;
-	x.rrule.all((f, i) => {
-		if (i > MAX_SCAN) return false;
-		if (min && f < min) return true;
-		if (ex.has(x.key(f))) return true;
-		found = f;
-		return false;
-	});
+	let cursor = from ? x.toF(from) : /* @__PURE__ */ new Date(x.rrule.options.dtstart.getTime() - 1);
+	let found = x.rrule.after(cursor, true);
+	while (found && ex.has(x.key(found))) {
+		cursor = found;
+		found = x.rrule.after(cursor, false);
+	}
 	return found ? x.occ(found) : null;
 }
 /**

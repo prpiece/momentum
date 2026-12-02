@@ -1,5 +1,5 @@
 import { type Chrono, GB, casual } from "chrono-node/en";
-import { add as addDur, addDays, addMinutes, endOfMonth, startOfDay } from "date-fns";
+import { add as addDur, addDays, addMinutes, addMonths, endOfMonth, startOfDay } from "date-fns";
 import { addDaysLocal, dateOrder, formatMinutes, relativeDayLabel, toLocalDate } from "./dates";
 import { bestName, nameKey } from "./fuzzy";
 import { STUDY_MODES, type Study, type StudyMode } from "./study";
@@ -89,10 +89,31 @@ const afternoon = (chrono: Chrono) => void chrono.refiners.unshift({
     return results;
   },
 });
+/** Chrono fixes: "in 1 month" adds a calendar month, not 30 days (Jan 31 → Feb 28); "tonight at 12" is the midnight ending the day. */
+const calendarFixes = (chrono: Chrono) => void chrono.refiners.push({
+  refine: (ctx, results) => {
+    const set = (c: (typeof results)[number]["start"], t: Date) => {
+      c.assign("year", t.getFullYear());
+      c.assign("month", t.getMonth() + 1);
+      c.assign("day", t.getDate());
+    };
+    for (const r of results) {
+      const mo = /^(?:in|within)\s+(\d{1,3}|an?|one)\s+months?$/i.exec(r.text.trim());
+      if (mo) set(r.start, addMonths(ctx.refDate, /^\d/.test(mo[1]) ? Number(mo[1]) : 1));
+      if (/\b(?:to)?night\b/i.test(r.text) && r.start.isCertain("hour") && r.start.get("hour") === 12) {
+        set(r.start, addDays(r.start.date(), 1));
+        r.start.assign("hour", 0);
+      }
+    }
+    return results;
+  },
+});
 const chronoMdy = casual.clone();
 const chronoDmy = GB.clone(); // "3/4" is 3 April (FEAT-12)
 afternoon(chronoMdy);
 afternoon(chronoDmy);
+calendarFixes(chronoMdy);
+calendarFixes(chronoDmy);
 const CHRONO_OPTS = { forwardDate: true };
 /** Words that are ordinary language as often as dates: only a date when introduced by one of these (QA-08). */
 const AMBIGUOUS_DAY = /^(?:sat|sun|mon|wed|mar|may|march|now)$/i;

@@ -32,9 +32,21 @@ pub fn authorize<'a>(app: &AppHandle, picked: &Picked, path: &'a str) -> Result<
     }
 }
 
-/// `p` is inside `<config>/backups` with no `..` component.
+/// `p` is inside `<config>/backups` with no `..` component, after symlinks are resolved on both sides.
 fn in_backups(config: &Path, p: &Path) -> bool {
-    !p.components().any(|c| matches!(c, std::path::Component::ParentDir)) && p.starts_with(config.join("backups"))
+    if p.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+        return false;
+    }
+    let Ok(backups) = fs::canonicalize(config.join("backups")) else { return false };
+    // A save target may not exist yet, so resolve its folder and re-attach the name.
+    let target = match fs::canonicalize(p) {
+        Ok(t) => t,
+        Err(_) => match (p.parent().and_then(|d| fs::canonicalize(d).ok()), p.file_name()) {
+            (Some(dir), Some(name)) => dir.join(name),
+            _ => return false,
+        },
+    };
+    target.starts_with(backups)
 }
 
 /// Native open/save dialog. The returned path is remembered so the file commands accept it. A save
@@ -349,11 +361,15 @@ mod tests {
 
     #[test]
     fn dialog_free_paths_are_only_the_backups_folder() {
-        let cfg = Path::new("/cfg/app");
-        assert!(in_backups(cfg, Path::new("/cfg/app/backups/x.json")));
-        assert!(!in_backups(cfg, Path::new("/cfg/app/agent.json")));
-        assert!(!in_backups(cfg, Path::new("/cfg/app/backups/../agent.json")));
-        assert!(!in_backups(cfg, Path::new("/cfg/app/backupsx/x.json")));
+        let base = std::env::temp_dir().join(format!("momentum-inbackups-test-{}", std::process::id()));
+        let cfg = base.join("app");
+        fs::create_dir_all(cfg.join("backups")).unwrap();
+        fs::create_dir_all(cfg.join("backupsx")).unwrap();
+        assert!(in_backups(&cfg, &cfg.join("backups").join("x.json")));
+        assert!(!in_backups(&cfg, &cfg.join("agent.json")));
+        assert!(!in_backups(&cfg, &cfg.join("backups").join("..").join("agent.json")));
+        assert!(!in_backups(&cfg, &cfg.join("backupsx").join("x.json")));
+        fs::remove_dir_all(base).unwrap();
     }
 
     #[test]

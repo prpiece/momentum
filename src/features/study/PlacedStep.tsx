@@ -16,7 +16,7 @@ import { dayLabel, inDays } from "./format";
 export type SessionTime = { task: Task; start: Date | null; end: Date | null; day: string | null };
 
 /** The exam's sessions with when they happen: a timed Planned date, else the first plan block, else just the day they're for. */
-export function useSessionTimes(examId: string): SessionTime[] {
+function useSessionTimes(examId: string): SessionTime[] {
   const tasks = useData((s) => s.tasks);
   const blocks = usePlan((s) => s.blocks);
   return useMemo(() => {

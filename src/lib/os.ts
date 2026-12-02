@@ -69,7 +69,7 @@ export type ReminderShow = { dto: ReminderDTO; corner: NotifySettings["corner"] 
 export type ReminderAction = { dto: ReminderDTO; action: "done" | "open" | "dismiss" } | { dto: ReminderDTO; action: "snooze"; minutes: number };
 
 /** Done / snooze / open, whichever window the click came from. */
-export function handleReminderAction(a: ReminderAction) {
+function handleReminderAction(a: ReminderAction) {
   const t = a.dto.target;
   if (a.action === "snooze") return snoozeReminder(a.dto, a.minutes);
   if (a.action === "done") {

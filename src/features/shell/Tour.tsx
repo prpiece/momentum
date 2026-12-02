@@ -306,6 +306,13 @@ export function Tour() {
     if (open && !step.interactive) card.current?.querySelector<HTMLElement>("[data-primary]")?.focus();
   }, [open, step]);
 
+  // Give focus back to whatever had it before the tour opened.
+  useEffect(() => {
+    if (!open) return;
+    const from = document.activeElement as HTMLElement | null;
+    return () => { if (from?.isConnected) from.focus(); };
+  }, [open]);
+
   // Keys drive the tour wherever focus is (step 1 leaves it in the app's quick-add) (UI-12).
   const keyRef = useRef<(e: KeyboardEvent) => void>(undefined);
   useEffect(() => {

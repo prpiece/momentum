@@ -216,7 +216,13 @@ export async function restoreBackup(d: Restored, path: string): Promise<string> 
 /** Import (or re-import: ids are stable) read-only events from an .ics file. */
 export async function importIcs(path: string, color: string) {
   const text = await invoke<string>("read_text_file", { path });
-  const { events, skipped } = parseIcs(text, color);
+  let parsed;
+  try {
+    parsed = parseIcs(text, color);
+  } catch {
+    throw new Error("That file isn't a calendar.");
+  }
+  const { events, skipped } = parsed;
   if (!isTauri) return { count: 0, skipped };
   // write() swallows errors: failedWrites makes a failed save throw, so the UI never says "imported" over a half-saved file.
   try {

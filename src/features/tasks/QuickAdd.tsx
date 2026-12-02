@@ -14,7 +14,7 @@ import { createFromText, listByName } from "../../stores/quickAddSubmit";
 import { deadlineHint } from "../../domain/planText";
 import { openPlanStudying } from "../../stores/study";
 
-export const QUICK_ADD_EVENT = "momentum:quick-add";
+const QUICK_ADD_EVENT = "momentum:quick-add";
 export const QUICK_ADD_POPUP_EVENT = "momentum:quick-add-popup";
 /**
  * Focus the quick-add bar of the current view (keyboard `N`, palette "New task"). A mounted bar

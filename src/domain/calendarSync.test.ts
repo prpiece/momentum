@@ -205,3 +205,10 @@ describe("the calendar function's bundle (D304)", () => {
     expect((inputs as string[]).filter((i) => !allowed.test(i))).toEqual([]);
   });
 });
+
+describe("fromGoogle span clamp", () => {
+  it("clamps an absurd all-day end to 366 days", () => {
+    const m = upsert(fromGoogle({ id: "z", start: { date: "2026-01-01" }, end: { date: "9999-12-31" } }, "cal", NY));
+    expect(m.spanDays).toBe(366);
+  });
+});

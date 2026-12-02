@@ -510,3 +510,14 @@ describe("study token (D374)", () => {
     expect(patch).toMatchObject({ title: "Chem", deadline: "2026-12-12", study: { kind: "plan", targetMin: 480 } });
   });
 });
+
+describe("quick add relative edge cases", () => {
+  it("'in 1 month' from Jan 31 lands on the last day of February", () => {
+    const p = parseQuickAdd("pay rent in 1 month", new Date(2026, 0, 31, 10, 0));
+    expect(p.schedule).toMatchObject({ kind: "day", date: "2026-02-28" });
+  });
+  it("'tonight at 12' at 23:50 is midnight of the next day", () => {
+    const p = parseQuickAdd("call tonight at 12", new Date(2026, 9, 25, 23, 50));
+    expect(startKey(p.schedule)).toBe(wallKey(new Date(2026, 9, 26, 0, 0)));
+  });
+});

@@ -144,3 +144,33 @@ describe("parseIcs time zones", () => {
     });
   });
 });
+
+describe("parseIcs hardening", () => {
+  const one = (...l: string[]) => parseIcs(cal(...vevent("UID:h", "SUMMARY:x", ...l)), "#000");
+  it("clamps an all-day span to 366 days", () => {
+    expect(one("DTSTART;VALUE=DATE:20260101", "DTEND;VALUE=DATE:99991231").events[0].spanDays).toBe(366);
+  });
+  it("skips impossible dates", () => {
+    const r = one("DTSTART:20260230T100000Z", "DTEND:20260230T110000Z");
+    expect(r.events).toHaveLength(0);
+    expect(r.skipped).toBe(1);
+  });
+  it("uses 60 minutes when DTEND precedes DTSTART", () => {
+    const e = one("DTSTART:20261101T100000Z", "DTEND:20261101T090000Z").events[0];
+    expect(durationMinutes(e.schedule)).toBe(60);
+  });
+  it("truncates title and notes, caps events per file", () => {
+    const e = one("DTSTART:20261101T100000Z", `DESCRIPTION:${"d".repeat(30000)}`).events[0];
+    expect(e.notes.length).toBe(20000);
+    const long = parseIcs(cal(...vevent("UID:t", `SUMMARY:${"t".repeat(900)}`, "DTSTART:20261101T100000Z")), "#000").events[0];
+    expect(long.title.length).toBe(500);
+    const many = cal(...Array.from({ length: 5002 }, (_, i) => vevent(`UID:u${i}`, "DTSTART:20261101T100000Z")).flat());
+    const r = parseIcs(many, "#000");
+    expect(r.events).toHaveLength(5000);
+    expect(r.skipped).toBe(2);
+  }, 60_000);
+  it("reads Windows zone names", () => {
+    const e = one("DTSTART;TZID=Pacific Standard Time:20260701T100000").events[0];
+    expect(e.schedule).toMatchObject({ kind: "timed", start: "2026-07-01T17:00:00.000Z" });
+  });
+});

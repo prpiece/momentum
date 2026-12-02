@@ -4,7 +4,7 @@ import { projectUrl, syncConfigured } from "../../lib/sync/supabase";
 import { toast } from "../../stores/ui";
 
 /** Steps per agent for the hosted server (PLAN D380). The address is the function's URL on this app's project. */
-export function hostedSteps(address: string) {
+function hostedSteps(address: string) {
   return [
     { name: "Claude", steps: ["Open Settings, Connectors, Add custom connector.", `Paste ${address} as the address.`, "Sign in to Momentum on the page that opens and choose what Claude can do."] },
     { name: "ChatGPT", steps: ["Open Settings, Connectors, and turn on developer mode.", `Create a connector and paste ${address} as the server address.`, "Sign in to Momentum on the page that opens and choose what ChatGPT can do."] },

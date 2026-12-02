@@ -100,7 +100,7 @@ function googleRecurrence(lines: unknown, start: GTime, tz: string): Recurrence 
 function when(start: GTime, end: GTime | null): { schedule: When; spanDays: number } | null {
   if ("date" in start) {
     const last = end && "date" in end ? end.date : plusDays(start.date, 1);
-    return { schedule: { kind: "day", date: start.date }, spanDays: Math.max(1, dayDiff(start.date, last)) };
+    return { schedule: { kind: "day", date: start.date }, spanDays: Math.min(366, Math.max(1, dayDiff(start.date, last))) };
   }
   if (!end || "date" in end) return null;
   return { schedule: { kind: "timed", start: iso(start.instant), end: iso(end.instant > start.instant ? end.instant : start.instant) }, spanDays: 1 };

@@ -18,8 +18,32 @@ const icsStamp = (f: Date) => f.toISOString().slice(0, 19).replace(/[-:]/g, "");
 function zoneOf(t: ICALTime, tzid: unknown): string | null {
   if (t.isDate) return null;
   if (t.zone?.tzid === "UTC") return "UTC";
-  return typeof tzid === "string" && isZone(tzid) ? tzid : null;
+  const name = typeof tzid === "string" ? (WINDOWS_ZONES[tzid] ?? tzid) : "";
+  return isZone(name) ? name : null;
 }
+
+const WINDOWS_ZONES: Record<string, string> = {
+  "Eastern Standard Time": "America/New_York",
+  "Central Standard Time": "America/Chicago",
+  "Mountain Standard Time": "America/Denver",
+  "Pacific Standard Time": "America/Los_Angeles",
+  "GMT Standard Time": "Europe/London",
+  "W. Europe Standard Time": "Europe/Berlin",
+  "India Standard Time": "Asia/Kolkata",
+  "Tokyo Standard Time": "Asia/Tokyo",
+  "AUS Eastern Standard Time": "Australia/Sydney",
+  "China Standard Time": "Asia/Shanghai",
+};
+
+const MAX_EVENTS = 5000;
+/** ical.js rolls Feb 30 forward on parse, so check the property's raw text. */
+const validDate = (comp: InstanceType<typeof ICAL.Component>, name: string) => {
+  const raw = comp.getFirstProperty(name)?.toJSON()[3];
+  const m = typeof raw === "string" ? /^(\d{4})-(\d\d)-(\d\d)/.exec(raw) : null;
+  if (!m) return true;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+};
 
 function instantOf(t: ICALTime, tzid: unknown): Date {
   const z = zoneOf(t, tzid);
@@ -68,9 +92,13 @@ export function parseIcs(text: string, color: string, now = new Date().toISOStri
 
   for (const comp of root.getAllSubcomponents("vevent")) {
     try {
+      if (byId.size >= MAX_EVENTS) {
+        skipped++;
+        continue;
+      }
       const e = new ICAL.Event(comp);
       const start = e.startDate;
-      if (!start || comp.hasProperty(BAD_RULE.toLowerCase())) {
+      if (!start || !validDate(comp, "dtstart") || !validDate(comp, "dtend") || comp.hasProperty(BAD_RULE.toLowerCase())) {
         skipped++;
         continue;
       }
@@ -85,12 +113,12 @@ export function parseIcs(text: string, color: string, now = new Date().toISOStri
       if (start.isDate) {
         const date = localDateOf(start);
         const end = e.endDate && e.endDate.isDate ? localDateOf(e.endDate) : date;
-        spanDays = Math.max(1, daysBetween(date, end));
+        spanDays = Math.min(366, Math.max(1, daysBetween(date, end)));
         schedule = { kind: "day", date };
       } else {
         const s = instantOf(start, tzidOf("dtstart"));
-        const end = e.endDate ? instantOf(e.endDate, tzidOf("dtend")) : new Date(s.getTime() + 3_600_000);
-        schedule = timed(s, Math.max(1, Math.round((end.getTime() - s.getTime()) / 60_000)));
+        const end = e.endDate ? instantOf(e.endDate, tzidOf("dtend")) : null;
+        schedule = timed(s, end && end > s ? Math.round((end.getTime() - s.getTime()) / 60_000) || 1 : 60);
       }
 
       let recurrence: CalendarEvent["recurrence"] = null;
@@ -116,10 +144,10 @@ export function parseIcs(text: string, color: string, now = new Date().toISOStri
 
       const ev: CalendarEvent = {
         id,
-        title: e.summary || "Untitled event",
+        title: (e.summary || "Untitled event").slice(0, 500),
         countdown: null,
         pinned: false,
-        notes: [e.location, e.description].filter(Boolean).join("\n\n"),
+        notes: [e.location, e.description].filter(Boolean).join("\n\n").slice(0, 20000),
         schedule,
         spanDays,
         color,

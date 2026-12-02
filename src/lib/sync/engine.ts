@@ -142,7 +142,7 @@ function parsePush(v: unknown): PushResult | null {
  * Merges consecutive patches to the same record (SYNC-19, domain/sync.ts coalesceOutbox). Rows a push
  * already sent (`sent_seq`) stay as they are: the server may have them, and a merged row would apply twice.
  */
-export async function compactOutbox() {
+async function compactOutbox() {
   await transact(async (d) => {
     const [s] = await d.select<{ value: string }[]>("SELECT value FROM sync_state WHERE key = 'sent_seq'");
     const sent = Number(s?.value ?? 0);

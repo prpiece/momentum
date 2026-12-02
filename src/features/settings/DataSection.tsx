@@ -243,7 +243,7 @@ export function DataSection() {
  * you make; Settings → Data → Export holds every task, list, event, subscription, habit and focus
  * session; nothing needs an account; there is no built-in AI, agents come in through `momentum mcp`.
  */
-export const PRIVACY_PROMISE = [
+const PRIVACY_PROMISE = [
   "No telemetry: no analytics, no tracking, no crash reports.",
   "Never reads your clipboard. Only a paste you make goes in.",
   "A full export of everything, any time, in Settings → Data.",
