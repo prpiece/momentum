@@ -71,7 +71,7 @@ export default function Today() {
               <Text style={{ flex: 1, fontSize: 13, fontWeight: "600", color: c.fg2 }}>{date}</Text>
               <IconButton icon="crosshair" label={oneThing.on ? "Show all of Today" : "One thing"} onPress={toggleOneThing} />
               <IconButton icon="search" label="Search" onPress={() => router.push("/browse/search")} />
-              <Pressable onPress={() => router.push("/account")} accessibilityRole="button" accessibilityLabel="Account" style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: c.fg, alignItems: "center", justifyContent: "center", marginLeft: 4 }}>
+              <Pressable onPress={() => router.push("/account")} accessibilityRole="button" accessibilityLabel="Account" hitSlop={6} style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: c.fg, alignItems: "center", justifyContent: "center", marginLeft: 4 }}>
                 <Icon name="user" size={16} color={c.bg} />
               </Pressable>
             </View>

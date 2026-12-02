@@ -4,7 +4,8 @@ import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { HABIT_HEX } from "@core/db/habitRows";
 import { addDaysLocal, fromLocalDate, todayLocal } from "@core/domain/dates";
 import { bestStreak, completionRate, currentStreak, frequencyLabel, goalLabel, isDone, isScheduled, type Habit, type HabitFrequency, type GoalPeriod, type HabitGoal } from "@core/domain/habits";
-import { addHabit, removeHabit, setCheckin, tapCheckin, updateHabit, useHabits, valuesOf } from "@core/stores/habits";
+import { addHabit, removeHabit, setCheckin, updateHabit, useHabits, valuesOf } from "@core/stores/habits";
+import { toast } from "@core/stores/toast";
 import { useSettings } from "@core/stores/settings";
 import { GUTTER, INSET, resolveColor, useColors } from "@/theme";
 import { KeyboardScroll } from "@/ui/KeyboardScroll";
@@ -131,9 +132,17 @@ export default function HabitScreen() {
   const weeks = Array.from({ length: 53 }, (_, w) => Array.from({ length: 7 }, (_, d) => addDaysLocal(today, -((52 - w) * 7 + (6 - d)))));
   const fixDay = async (d: string) => {
     if (!h) return;
-    if (h.goal.kind === "once") return tapCheckin(h, d);
-    const v = await askText(fromLocalDate(d).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }), { value: String(values.get(d) ?? 0), confirm: "Save" });
-    if (v !== null && !Number.isNaN(num(v))) setCheckin(h.id, d, { value: Math.max(0, num(v)) });
+    const prev = values.get(d) ?? 0;
+    let next: number;
+    if (h.goal.kind === "once") next = isDone(h, prev) ? 0 : 1;
+    else {
+      const v = await askText(fromLocalDate(d).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }), { value: String(prev), confirm: "Save" });
+      if (v === null || Number.isNaN(num(v))) return;
+      next = Math.max(0, num(v));
+    }
+    if (next === prev) return;
+    setCheckin(h.id, d, { value: next });
+    toast(`${d} updated`, { label: "Undo", run: () => setCheckin(h.id, d, { value: prev }) });
   };
   const rate = h ? completionRate(h, values, addDaysLocal(today, -29), today, today, weekStart) : null;
   const stat = (big: string, small: string) => (

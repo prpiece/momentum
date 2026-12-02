@@ -82,7 +82,7 @@ export default function Calendar() {
           </Text>
           <IconButton icon="chevron-left" label="Previous" color={c.fg} onPress={() => setAnchor(step(view, anchor, -1))} />
           <Pressable onPress={() => (setAnchor(today), setPicked(today))} accessibilityRole="button" style={s.navButton}>
-            <Text style={{ color: c.accentText, fontWeight: "600", fontSize: 15 }}>Today</Text>
+            <Text variant="secondary" style={{ color: c.accentText, fontWeight: "600" }}>Today</Text>
           </Pressable>
           <IconButton icon="chevron-right" label="Next" color={c.fg} onPress={() => setAnchor(step(view, anchor, 1))} />
         </View>
@@ -123,7 +123,7 @@ function Grid({ days, items, c }: { days: LocalDate[]; items: CalItem[]; c: Colo
               .filter((i) => i.allDay && coversDay(i, d))
               .map((i) => (
                 <Pressable key={i.uid} onPress={() => openItem(i)} style={[s.allDay, { backgroundColor: resolveColor(c, i.color) }]}>
-                  <Text numberOfLines={1} style={{ color: accentForeground(resolveColor(c, i.color)), fontSize: 12, textDecorationLine: i.done ? "line-through" : "none" }}>
+                  <Text variant="label" numberOfLines={1} style={{ color: accentForeground(resolveColor(c, i.color)), fontWeight: "400", textDecorationLine: i.done ? "line-through" : "none" }}>
                     {i.title}
                   </Text>
                 </Pressable>
@@ -135,7 +135,7 @@ function Grid({ days, items, c }: { days: LocalDate[]; items: CalItem[]; c: Colo
         <View style={{ height: 24 * HOUR, flexDirection: "row" }}>
           <View style={{ width: GUTTER }}>
             {Array.from({ length: 24 }, (_, h) => (
-              <Text key={h} style={[s.hour, { top: h * HOUR - 7, color: c.muted }]}>
+              <Text key={h} variant="label" style={[s.hour, { top: h * HOUR - 7, color: c.muted }]}>
                 {h ? formatTime(new Date(2026, 0, 1, h), timeFormat).replace(":00", "") : ""}
               </Text>
             ))}
@@ -246,11 +246,11 @@ function Block({ item, top, height, left, width, day, days, colIndex, colW, c }:
         accessibilityRole="button"
         accessibilityLabel={`${plan ? "Plan block, " : ""}${item.title}${item.start ? `, ${formatTime(item.start, timeFormat)}` : ""}`}
       >
-        <Text numberOfLines={Math.max(1, Math.floor(height / 16))} style={{ color: ink, fontSize: 12, fontWeight: "600", textDecorationLine: item.done ? "line-through" : "none" }}>
+        <Text variant="label" numberOfLines={Math.max(1, Math.floor(height / 16))} style={{ color: ink, textDecorationLine: item.done ? "line-through" : "none" }}>
           {item.title}
         </Text>
         {span ? (
-          <Text numberOfLines={1} style={{ color: ink, fontSize: 11, fontVariant: ["tabular-nums"] }}>
+          <Text variant="label" numberOfLines={1} style={{ color: ink, fontWeight: "400", fontVariant: ["tabular-nums"] }}>
             {clock(span.start)} – {clock(span.end)}
           </Text>
         ) : null}
@@ -271,7 +271,7 @@ function Month({ days, anchor, items, c, picked, onDay }: { days: LocalDate[]; a
     <ScrollView>
       <View style={s.weekdays}>
         {days.slice(0, 7).map((d) => (
-          <Text key={d} style={{ flex: 1, textAlign: "center", color: c.muted, fontSize: 12, fontWeight: "600" }}>
+          <Text key={d} variant="label" style={{ flex: 1, textAlign: "center", color: c.muted }}>
             {fromLocalDate(d).toLocaleDateString(undefined, { weekday: "narrow" })}
           </Text>
         ))}
@@ -283,12 +283,17 @@ function Month({ days, anchor, items, c, picked, onDay }: { days: LocalDate[]; a
           return (
             <Pressable key={d} onPress={() => onDay(d)} onLongPress={() => newAt(d, null)} style={s.cell} accessibilityRole="button" accessibilityState={{ selected: sel }} accessibilityLabel={`${relativeDayLabel(d, today)}, ${on.length} items`}>
               <View style={[s.dayNum, sel && { backgroundColor: d === today ? c.accent : c.fg }]}>
-                <Text style={{ color: sel ? (d === today ? c.accentFg : c.surface) : d === today ? c.accentText : d.startsWith(month) ? c.fg : c.muted, fontWeight: d === today || sel ? "600" : "400", fontSize: 15, fontVariant: ["tabular-nums"] }}>{fromLocalDate(d).getDate()}</Text>
+                <Text variant="secondary" style={{ color: sel ? (d === today ? c.accentFg : c.surface) : d === today ? c.accentText : d.startsWith(month) ? c.fg : c.muted, fontWeight: d === today || sel ? "600" : "400", fontVariant: ["tabular-nums"] }}>{fromLocalDate(d).getDate()}</Text>
               </View>
               <View style={s.dots}>
                 {on.slice(0, 3).map((i) => (
                   <View key={i.uid} style={[s.dot6, { backgroundColor: resolveColor(c, i.color) }]} />
                 ))}
+                {on.length > 3 ? (
+                  <Text variant="label" style={{ color: c.muted, fontWeight: "500" }}>
+                    +{on.length - 3}
+                  </Text>
+                ) : null}
               </View>
             </Pressable>
           );
@@ -317,7 +322,7 @@ function Agenda({ days, items, c, plain }: { days: LocalDate[]; items: CalItem[]
               <Text variant="bodyStrong" style={{ color: i.done ? c.muted : c.fg, flex: 1, textDecorationLine: i.done ? "line-through" : "none" }} numberOfLines={2}>
                 {i.title}
               </Text>
-              <Text style={{ color: c.muted, fontSize: 14, fontVariant: ["tabular-nums"] }}>{i.allDay ? "All day" : i.start ? formatTime(i.start, timeFormat) : ""}</Text>
+              <Text variant="secondary" style={{ color: c.muted, fontVariant: ["tabular-nums"] }}>{i.allDay ? "All day" : i.start ? formatTime(i.start, timeFormat) : ""}</Text>
             </Pressable>
           ))}
         </View>
@@ -332,10 +337,10 @@ const s = StyleSheet.create({
   bar: { paddingHorizontal: 16, paddingBottom: 8, gap: 8 },
   nav: { flexDirection: "row", alignItems: "center", gap: 4 },
   navButton: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
-  navTitle: { flex: 1, fontSize: 16, fontWeight: "600" },
+  navTitle: { flex: 1 },
   dayHeads: { flexDirection: "row", borderBottomWidth: StyleSheet.hairlineWidth },
   allDay: { marginHorizontal: 2, marginTop: 2, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 2 },
-  hour: { position: "absolute", right: 6, fontSize: 11 },
+  hour: { position: "absolute", right: 6, fontWeight: "400" },
   line: { position: "absolute", left: 0, right: 0, borderTopWidth: StyleSheet.hairlineWidth },
   now: { position: "absolute", left: 0, right: 0, height: 2 },
   block: { position: "absolute", borderRadius: 4, paddingHorizontal: 4, paddingTop: 2, overflow: "hidden" },
@@ -345,7 +350,7 @@ const s = StyleSheet.create({
   month: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: 8, paddingBottom: 8 },
   cell: { width: `${100 / 7}%`, minHeight: 52, alignItems: "center", paddingTop: 4, gap: 3 },
   dayNum: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
-  dots: { flexDirection: "row", gap: 3, height: 6 },
+  dots: { flexDirection: "row", alignItems: "center", gap: 3, minHeight: 16 },
   dot6: { width: 6, height: 6, borderRadius: 3 },
   agendaDay: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 4 },
   agendaRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingHorizontal: 20, borderBottomWidth: StyleSheet.hairlineWidth },

@@ -170,6 +170,7 @@ async function refusal(c: Ctx, d: core.Decision, request: unknown): Promise<stri
     p_account: c.link.account_id, p_source: c.via, p_grant: grant, p_name: c.via === "webhook" ? "Webhook" : NAME[c.link.source],
     p_key: core.requestKey(grant, request), p_summary: g.pending,
   });
+  if (error?.message.includes("too_many_pending")) return "Too many requests are waiting for approval in Momentum. Answer or wait for them to expire, then try again.";
   if (error) throw new Error(`agent_ask: ${error.message}`);
   const status = (Array.isArray(data) ? data[0]?.status : null) as string | null;
   if (status === "approved") return null;
@@ -669,6 +670,7 @@ async function run(c: Ctx, { cmd, arg }: Parsed): Promise<string> {
     case "focus": return focus(c);
     case "digest": return digest(c, arg);
     case "unlink":
+      await c.db.from("agent_approvals").delete().eq("grant_id", c.link.id);
       await c.db.from("chat_links").delete().eq("id", c.link.id);
       return "Unlinked. This chat can't reach your Momentum any more.";
     case "link": return "This chat is already linked. Send unlink first to link another account.";
@@ -691,6 +693,11 @@ export async function runChat(db: SupabaseClient, chat: Chat, text: string, plai
   const key = link ? `chat:${link.id}` : `ext:${chat.source}:${chat.externalId}`;
   const { data: ok } = await db.rpc("hit_rate", { p_key: key, p_max: 60, p_window: "1 hour" });
   if (!ok) return "That's a lot of commands. Try again in a while.";
+  if (!link) {
+    // A coarse ceiling across all unlinked senders, so throwaway ids can't add up to unbounded work.
+    const { data: all } = await db.rpc("hit_rate", { p_key: "ext:all", p_max: 3000, p_window: "1 hour" });
+    if (!all) return "That's a lot of commands. Try again in a while.";
+  }
   const parsed = parseCommand(text, plainAdds) ?? (plainAdds && text.trim() ? { cmd: "add" as const, arg: text.trim() } : { cmd: "help" as const, arg: "" });
   if (!link) {
     if (parsed.cmd !== "link") return UNLINKED;
@@ -706,10 +713,18 @@ export async function runChat(db: SupabaseClient, chat: Chat, text: string, plai
  * The personal webhook, 500 calls a day per account. `{"text": "…"}` adds a task;
  * `{"command": "…"}` runs any command the webhook's permission allows (add-only by default).
  */
-export async function runWebhook(db: SupabaseClient, secret: string, body: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
+export const TOO_BIG = Symbol("too big");
+export async function runWebhook(db: SupabaseClient, secret: string, readJson: () => Promise<unknown>, ip = "unknown"): Promise<{ status: number; body: Record<string, unknown> }> {
+  // Per address, before the secret is looked up, so wrong keys are counted too.
+  const { data: seen } = await db.rpc("hit_rate", { p_key: `hook:ip:${ip}`, p_max: 600, p_window: "1 hour" });
+  if (!seen) return { status: 429, body: { error: "too many requests" } };
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret))), (b) => b.toString(16).padStart(2, "0")).join("");
   const { data: hook } = await db.from("webhooks").select("account_id, permission, scopes, confirm_delete").eq("secret_hash", hash).maybeSingle();
   if (!hook) return { status: 404, body: { error: "unknown webhook" } };
+  const { data: ok } = await db.rpc("hit_rate", { p_key: `hook:${hook.account_id}`, p_max: 500, p_window: "1 day" });
+  if (!ok) return { status: 429, body: { error: "500 a day" } };
+  const body = await readJson();
+  if (body === TOO_BIG) return { status: 413, body: { error: "too large" } };
   const b = (typeof body === "object" && body !== null ? body : {}) as { text?: unknown; command?: unknown };
   const input = b.command !== undefined ? b.command : b.text;
   if (typeof input !== "string" || !input.trim() || input.length > 2000) return { status: 400, body: { error: 'send {"text": "…"} or {"command": "…"}' } };
@@ -717,8 +732,6 @@ export async function runWebhook(db: SupabaseClient, secret: string, body: unkno
   const link: Link = { id: "", account_id: hook.account_id as string, source: "telegram", external_id: "", permission: hook.permission === "full" ? "full" : "add", scopes: hook.scopes, confirm_delete: hook.confirm_delete };
   const missing = core.missingScope(grantOf(link).scopes, core.CHAT_COMMAND_SCOPE[parsed.cmd]);
   if (missing) return { status: 403, body: { error: core.denyMessage(missing) } };
-  const { data: ok } = await db.rpc("hit_rate", { p_key: `hook:${hook.account_id}`, p_max: 500, p_window: "1 day" });
-  if (!ok) return { status: 429, body: { error: "500 a day" } };
   const c = await context(db, link, "webhook");
   return { status: 200, body: { ok: true, reply: await run(c, parsed) } };
 }

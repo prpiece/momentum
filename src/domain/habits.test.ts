@@ -19,12 +19,12 @@ describe("weekly limit and quit habits count only elapsed days from the start da
     expect(currentStreak(quit("2026-10-19"), new Map(), "2026-10-20", WS).count).toBe(0);
   });
   it("ignores days before the start date", () => {
-    expect(currentStreak(quit("2026-10-23"), new Map(), TODAY, WS).count).toBe(0); // Fri + Sat passed = 2 < 3
+    expect(currentStreak(quit("2026-10-23"), new Map(), TODAY, WS).count).toBe(1); // Fri, Sat + an unlogged today = 3
     expect(currentStreak(quit("2026-10-22"), new Map(), TODAY, WS).count).toBe(1); // Thu, Fri, Sat = 3
   });
   it("a slip on a passed day does not count", () => {
-    const slip = new Map([["2026-10-23", 1]]);
-    expect(currentStreak(quit("2026-10-22"), slip, TODAY, WS).count).toBe(0);
+    const slip = new Map([["2026-10-24", 1]]);
+    expect(currentStreak(quit("2026-10-23"), slip, TODAY, WS).count).toBe(0);
   });
 });
 

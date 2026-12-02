@@ -6,7 +6,7 @@ import { useSync } from "@core/lib/sync/engine";
 import * as api from "@core/lib/sync/social";
 import { toast } from "@core/stores/toast";
 import { GUTTER, useColors } from "@/theme";
-import { Button, Label, NavRow, Text } from "@/ui/kit";
+import { Button, Label, LoadState, NavRow, Text } from "@/ui/kit";
 import { pickDate } from "@/ui/pickDate";
 import { choose } from "@/ui/Sheet";
 import { run } from "@/social/actions";
@@ -32,11 +32,13 @@ export default function Connections() {
   const [access, setAccess] = useState<api.Access | null>(null);
   const [agents, setAgents] = useState<api.RemoteAgent[]>([]);
   const [code, setCode] = useState<{ value: string; until: number } | null>(null);
+  const [loaded, setLoaded] = useState<"loading" | "ok" | "error">("loading");
   const [now, setNow] = useState(Date.now());
 
   const reload = useCallback(async () => {
     const [list, has, perm, mine] = await Promise.all([run(api.myConnections), run(api.hasWebhook), run(api.webhookAccess), run(api.myAgents)]);
     if (list) setChats(list);
+    setLoaded((l) => (list ? "ok" : l === "ok" ? l : "error"));
     if (mine) setAgents(mine);
     if (perm !== undefined) setAccess(perm);
     if (has !== undefined) setWebhook(has);
@@ -117,6 +119,8 @@ export default function Connections() {
   };
   const left = code ? Math.max(0, code.until - now) : 0;
   const mono = { color: c.fg } as const; // the UI font, selectable: the timer font is for the timer only (DES-11)
+
+  if (loaded !== "ok") return <LoadState error={loaded === "error"} onRetry={() => (setLoaded("loading"), void reload())} />;
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>

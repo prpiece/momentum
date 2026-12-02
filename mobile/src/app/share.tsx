@@ -8,7 +8,7 @@ import { useData } from "@core/stores/data";
 import { act, useSocial } from "@core/stores/social";
 import { toast } from "@core/stores/toast";
 import { GUTTER, useColors } from "@/theme";
-import { Button, Label, NavRow, PageHeader, Text } from "@/ui/kit";
+import { Button, Label, LoadState, NavRow, PageHeader, Text } from "@/ui/kit";
 import { choose } from "@/ui/Sheet";
 import { nameOf, pickFriend, run } from "@/social/actions";
 
@@ -25,10 +25,15 @@ export default function ShareScreen() {
   const folders = useData((s) => s.folders);
   const share = useMemo(() => shares.find((x) => x.kind === kind && x.containerId === id && x.status === "active"), [shares, kind, id]);
   const name = (kind === "folder" ? folders[id]?.name : lists[id]?.name) ?? "Shared";
-  const [members, setMembers] = useState<api.Member[]>([]);
+  const [members, setMembers] = useState<api.Member[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const shareId = share?.shareId;
   const reload = useCallback(async () => {
-    if (shareId) setMembers((await run(() => api.shareMembers(shareId))) ?? []);
+    if (!shareId) return;
+    setFailed(false);
+    const m = await run(() => api.shareMembers(shareId));
+    if (m) setMembers(m);
+    else setFailed(true);
   }, [shareId]);
   useEffect(() => void reload(), [reload]);
 
@@ -72,7 +77,7 @@ export default function ShareScreen() {
       { value: "viewer", label: "Can view", icon: "eye" },
     ]);
   const invite = async () => {
-    const f = await pickFriend("Invite", members.map((m) => m.id));
+    const f = await pickFriend("Invite", (members ?? []).map((m) => m.id));
     const role = f && (await chooseRole(`${nameOf(f)} can…`));
     if (f && role && (await run(() => api.inviteToShare(share.shareId, f.id, role).then(() => true)))) {
       toast(`Invited ${nameOf(f)}.`);
@@ -102,7 +107,8 @@ export default function ShareScreen() {
     <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
       <PageHeader title={name} sub={owner ? "Shared by you" : `Your role: ${ROLE[share.role].toLowerCase()}`} back={back} />
       <Label inset>Members</Label>
-      {members.map((m) => (
+      {members ? null : <LoadState error={failed} onRetry={() => void reload()} />}
+      {(members ?? []).map((m) => (
         <NavRow
           key={m.id}
           icon="user"

@@ -35,6 +35,7 @@ export default function Search() {
         <View style={[s.field, { backgroundColor: c.surface2 }]}>
           <Icon name="search" color={c.muted} />
           <TextInput value={q} onChangeText={setQ} placeholder="Search tasks and lists" placeholderTextColor={c.muted} autoFocus autoCapitalize="none" returnKeyType="search" maxFontSizeMultiplier={2} style={[s.input, { color: c.fg }]} accessibilityLabel="Search" />
+          {q ? <IconButton icon="x" label="Clear search" size={18} onPress={() => setQ("")} /> : null}
         </View>
       </View>
       <FlatList
@@ -53,6 +54,6 @@ const matchesAll = (words: string[], text: string) => words.every((w) => text.to
 
 const s = StyleSheet.create({
   bar: { flexDirection: "row", alignItems: "center", paddingLeft: 4, paddingRight: INSET, paddingBottom: 8 },
-  field: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, height: 44, borderRadius: 12 },
+  field: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 12, height: 44, borderRadius: 12 },
   input: { flex: 1, fontSize: 16, fontFamily: FONTS[400], padding: 0 },
 });

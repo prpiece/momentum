@@ -14,7 +14,7 @@
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { seal, unseal } from "../_shared/seal.ts";
-import { digestText, runChat, runWebhook, type Chat, type Link } from "./bot.ts";
+import { digestText, runChat, runWebhook, TOO_BIG, type Chat, type Link } from "./bot.ts";
 
 export type Env = Partial<Record<
   | "SUPABASE_URL" | "SUPABASE_SERVICE_ROLE_KEY" | "DISCORD_PUBLIC_KEY" | "DISCORD_APP_ID" | "DISCORD_BOT_TOKEN"
@@ -43,8 +43,8 @@ async function hmac(secret: string, msg: string): Promise<string> {
   return toHex(await crypto.subtle.sign("HMAC", key, enc.encode(msg)));
 }
 
-export async function verifyDiscord(publicKey: string, sig: string | null, ts: string | null, body: string): Promise<boolean> {
-  if (!publicKey || !sig || !ts || !/^[0-9a-f]{128}$/i.test(sig)) return false;
+export async function verifyDiscord(publicKey: string, sig: string | null, ts: string | null, body: string, now = Date.now()): Promise<boolean> {
+  if (!publicKey || !sig || !ts || !/^[0-9a-f]{128}$/i.test(sig) || !(Math.abs(now / 1000 - Number(ts)) <= 300)) return false;
   try {
     const key = await crypto.subtle.importKey("raw", hex(publicKey), { name: "Ed25519" }, false, ["verify"]);
     return await crypto.subtle.verify("Ed25519", key, hex(sig), enc.encode(ts + body));
@@ -65,6 +65,27 @@ export async function verifySlack(secret: string, sig: string | null, ts: string
  */
 export const REPLY_DEADLINE_MS = 500;
 
+const MAX_BODY = 16 * 1024;
+/** The request body as text, or null when it is over 16 KB (checked on content-length, then while reading). */
+async function readBody(req: Request): Promise<string | null> {
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return null;
+  const rd = req.body?.getReader();
+  if (!rd) return "";
+  const dec = new TextDecoder();
+  let s = "", n = 0;
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    n += value.length;
+    if (n > MAX_BODY) { await rd.cancel(); return null; }
+    s += dec.decode(value, { stream: true });
+  }
+  return s + dec.decode();
+}
+const tooBig = () => json({ error: "too large" }, 413);
+/** True the first time a platform event id is seen (an hour's memory); replays and retries are skipped. */
+const firstSeen = async (db: SupabaseClient, key: string) => !!(await db.rpc("first_seen", { p_key: key })).data;
+
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /**
@@ -76,7 +97,7 @@ async function inTime(work: Promise<string>, opts: Opts, early: () => Response, 
   const safe = work.catch((e) => { console.error(e); return "Something went wrong. Try again in a moment."; });
   const first = await Promise.race([safe, timer]);
   if (first !== null) return now(first);
-  const follow = safe.then(later).catch((e) => console.error("follow-up failed", e));
+  const follow = safe.then(later).catch((e) => console.error("follow-up failed", e instanceof Error ? e.name : "error"));
   opts.waitUntil?.(follow);
   return early();
 }
@@ -84,11 +105,16 @@ async function inTime(work: Promise<string>, opts: Opts, early: () => Response, 
 // ---------- adapters ----------
 
 async function discord(req: Request, env: Env, db: SupabaseClient, opts: Opts, f: typeof fetch): Promise<Response> {
-  const body = await req.text();
-  if (!(await verifyDiscord(env.DISCORD_PUBLIC_KEY ?? "", req.headers.get("x-signature-ed25519"), req.headers.get("x-signature-timestamp"), body))) return deny();
-  const i = JSON.parse(body);
+  const body = await readBody(req);
+  if (body === null) return tooBig();
+  if (!(await verifyDiscord(env.DISCORD_PUBLIC_KEY ?? "", req.headers.get("x-signature-ed25519"), req.headers.get("x-signature-timestamp"), body, opts.now?.() ?? Date.now()))) return deny();
+  let i;
+  try { i = JSON.parse(body); } catch { return json({ error: "bad request" }, 400); }
   if (i.type === 1) return json({ type: 1 });
   if (i.type !== 2) return json({ type: 4, data: { content: "Not supported.", flags: 64 } });
+  // The token goes into a URL below: only Discord's own characters.
+  if (typeof i.token !== "string" || !/^[\w-]+$/.test(i.token)) return json({ error: "bad request" }, 400);
+  if (typeof i.id === "string" && !(await firstSeen(db, `discord:${i.id}`))) return json({ type: 5, data: { flags: 64 } });
   const user = i.member?.user ?? i.user;
   const text = String((i.data?.options ?? []).find((o: { name: string }) => o.name === "command")?.value ?? "help");
   const chat: Chat = { source: "discord", externalId: String(user.id), label: user.username ?? null, reply: { user_id: String(user.id) } };
@@ -100,10 +126,15 @@ async function discord(req: Request, env: Env, db: SupabaseClient, opts: Opts, f
 }
 
 async function slack(req: Request, env: Env, db: SupabaseClient, opts: Opts, f: typeof fetch): Promise<Response> {
-  const body = await req.text();
+  const body = await readBody(req);
+  if (body === null) return tooBig();
   const now = opts.now?.() ?? Date.now();
   if (!(await verifySlack(env.SLACK_SIGNING_SECRET ?? "", req.headers.get("x-slack-signature"), req.headers.get("x-slack-request-timestamp"), body, now))) return deny();
+  // A retry of a command already being handled: acknowledge it without running it again.
+  if (req.headers.get("x-slack-retry-num")) return json({});
   const p = new URLSearchParams(body);
+  const trigger = p.get("trigger_id");
+  if (trigger && !(await firstSeen(db, `slack:${trigger}`))) return json({});
   const team = p.get("team_id") ?? "", user = p.get("user_id") ?? "";
   const chat: Chat = { source: "slack", externalId: `${team}:${user}`, label: p.get("user_name"), reply: { team_id: team, user_id: user } };
   const reply = (text: string) => json({ response_type: "ephemeral", text });
@@ -167,7 +198,12 @@ async function slackOAuth(req: Request, env: Env, db: SupabaseClient, f: typeof 
 
 async function telegram(req: Request, env: Env, db: SupabaseClient, opts: Opts, f: typeof fetch): Promise<Response> {
   if (!same(req.headers.get("x-telegram-bot-api-secret-token") ?? "", env.TELEGRAM_SECRET ?? "")) return deny();
-  const u = await req.json();
+  const raw = await readBody(req);
+  if (raw === null) return tooBig();
+  let u;
+  try { u = JSON.parse(raw); } catch { return json({ error: "bad request" }, 400); }
+  if (u === null || typeof u !== "object") return json({ error: "bad request" }, 400);
+  if (u.update_id !== undefined && !(await firstSeen(db, `telegram:${u.update_id}`))) return json({});
   const m = u.message;
   // Private chats only: replies stay private, and group messages are never read (ADR 0008).
   if (!m?.text || m.chat?.type !== "private") return json({});
@@ -186,7 +222,9 @@ async function sendTask(req: Request, db: SupabaseClient): Promise<Response> {
   const token = /^Bearer (.+)$/.exec(req.headers.get("authorization") ?? "")?.[1];
   const { data: who } = token ? await db.auth.getUser(token) : { data: { user: null } };
   if (!who.user) return json({ error: "sign in" }, 401, CORS);
-  const body = await req.json().catch(() => null);
+  const raw = await readBody(req);
+  if (raw === null) return tooBig();
+  const body = (() => { try { return JSON.parse(raw); } catch { return null; } })();
   if (typeof body?.to !== "string" || typeof body?.task?.title !== "string") return json({ error: "send {to, task: {title, …}}" }, 400, CORS);
   const { data, error } = await db.rpc("send_task", { p_sender: who.user.id, p_recipient: body.to, p_payload: body.task });
   if (error) {
@@ -209,7 +247,7 @@ async function digest(req: Request, env: Env, db: SupabaseClient, f: typeof fetc
       await db.from("chat_links").update({ digest_sent: d.today }).eq("id", d.id);
       sent++;
     } catch (e) {
-      console.error("digest failed", d.id, e);
+      console.error("digest failed", d.id, e instanceof Error && /^(telegram|discord|slack) /.test(e.message) ? e.message : "error");
       // A chat that can never receive it (blocked bot, closed DMs, uninstalled Slack) skips today instead of being retried every tick;
       // it tries again tomorrow, so a user who unblocks the bot gets their digest back. Transient errors stay due.
       if (e instanceof Permanent) await db.from("chat_links").update({ digest_sent: d.today }).eq("id", d.id);
@@ -273,13 +311,18 @@ export async function handle(req: Request, env: Env, opts: Opts = {}): Promise<R
     const key = path === "/webhook" ? req.headers.get("x-webhook-secret")?.trim() ?? "" : /^\/webhook\/([0-9a-f]{48})$/.exec(path)?.[1];
     if (key !== undefined) {
       if (!/^[0-9a-f]{48}$/.test(key)) return json({ error: "not found" }, 404);
-      const body = await req.json().catch(() => null);
-      const r = await runWebhook(db, key, body);
+      const ip = (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "unknown").trim().slice(0, 64);
+      // The key is checked inside runWebhook before the body is read at all.
+      const r = await runWebhook(db, key, async () => {
+        const raw = await readBody(req);
+        if (raw === null) return TOO_BIG;
+        try { return JSON.parse(raw); } catch { return null; }
+      }, ip);
       return json(r.body, r.status);
     }
     return json({ error: "not found" }, 404);
   } catch (e) {
-    console.error(e);
+    console.error(path.replace(/[0-9a-f]{48}/g, "<key>"), e instanceof Error ? e.message.replace(/[0-9a-f]{48}/g, "<key>") : "error");
     return json({ error: "server error" }, 500);
   }
 }

@@ -7,7 +7,7 @@ import { loadFeed, undoChange, undoEntries } from "@core/stores/changeUndo";
 import { useData } from "@core/stores/data";
 import { toast } from "@core/stores/toast";
 import { GUTTER, useColors } from "@/theme";
-import { Button, Empty, Segmented, Text } from "@/ui/kit";
+import { Button, Empty, LoadState, Segmented, Text } from "@/ui/kit";
 
 const OPTIONS = SOURCE_FILTERS.map((value) => ({ value, label: SOURCE_FILTER_LABEL[value] }));
 
@@ -22,11 +22,15 @@ export default function Activity() {
   const { link } = useLocalSearchParams<{ link?: string }>();
   const tasks = useData((s) => s.tasks);
   const lists = useData((s) => s.lists);
-  const [feed, setFeed] = useState<Activity[]>([]);
+  const [feed, setFeed] = useState<Activity[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState<SourceFilter>("all");
-  const reload = useCallback(() => void loadFeed().then(setFeed), []);
+  const reload = useCallback(() => {
+    setFailed(false);
+    void loadFeed().then(setFeed, () => setFailed(true));
+  }, []);
   useEffect(reload, [reload, tasks]);
-  const groups = useMemo(() => groupEntries(filterEntries(feed, filter, link ?? null)), [feed, filter, link]);
+  const groups = useMemo(() => groupEntries(filterEntries(feed ?? [], filter, link ?? null)), [feed, filter, link]);
   const listName = (id: string) => lists[id]?.name ?? "a removed list";
 
   const undoOne = async (id: string) => {
@@ -45,6 +49,7 @@ export default function Activity() {
     reload();
   };
 
+  if (!feed) return <LoadState error={failed} onRetry={reload} />;
   return (
     <FlatList
       data={groups}

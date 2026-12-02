@@ -340,8 +340,12 @@ export default function TaskSheet() {
         <Card style={{ marginTop: 12 }}>
           <FieldRow first icon="send" title="Send to friend" onPress={() => void sendToFriend(t, kids.map((k) => k.task.title))} />
         </Card>
+        {viewer ? null : (
+          <View style={{ paddingHorizontal: 16, paddingTop: 24 }}>
+            <Button label="Delete task" icon="trash-2" kind="outline" onPress={async () => (await deleteTasks([t.id], occurrence)) && router.back()} />
+          </View>
+        )}
         <View style={[s.footer, { borderColor: c.border, paddingBottom: insets.bottom + 16 }]}>
-        {viewer ? null : <Button label="Delete" icon="trash-2" kind="outline" onPress={async () => (await deleteTasks([t.id], occurrence)) && router.back()} style={{ paddingHorizontal: 14 }} />}
         <Button
           label="Start focus"
           icon="clock"

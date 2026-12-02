@@ -50,7 +50,17 @@ export function atLocalTime(date: LocalDate, hhmm: string): Date {
 }
 
 /** Minute-precision wall-clock key of `d` in the device's current zone (it moves if the zone changes; recurrence keys stay put via Recurrence.tz). */
-export const wallKey = (d: Date): string => format(d, "yyyy-MM-dd'T'HH:mm");
+export const wallKey = (d: Date): string => {
+  const k = format(d, "yyyy-MM-dd'T'HH:mm");
+  // The repeated hour of a fall-back change: the second pass gets `#2`; all other times keep the plain key (stored exdates stay valid).
+  return [60, 30].some((m) => format(d.getTime() - m * 60_000, "yyyy-MM-dd'T'HH:mm") === k) ? `${k}#2` : k;
+};
+/** The instant a `wallKey` names: the first pass of an ambiguous wall time, or the second for a `#2` key. */
+export function atWallKey(key: string): Date {
+  const d = atLocalTime(key.slice(0, 10), key.slice(11, 16));
+  if (!key.endsWith("#2")) return d;
+  return [60, 30].map((m) => new Date(d.getTime() + m * 60_000)).find((c) => wallKey(c) === key) ?? d;
+}
 export const hhmm = (d: Date): string => format(d, "HH:mm");
 
 const zoneFormats = new Map<string, Intl.DateTimeFormat>();

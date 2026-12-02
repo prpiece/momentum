@@ -61,7 +61,8 @@ const slackCmd = (team: string, userId: string, text: string) =>
 
 const tgReq = (update: unknown, secret = "tg-secret") =>
   handle(new Request(`${base}/telegram`, { method: "POST", body: JSON.stringify(update), headers: { "x-telegram-bot-api-secret-token": secret } }), env, opts);
-const tgMsg = (fromId: number, text: string, type = "private") => tgReq({ update_id: 1, message: { text, chat: { id: fromId, type }, from: { id: fromId, username: "t" } } });
+let tgSeq = Date.now();
+const tgMsg = (fromId: number, text: string, type = "private") => tgReq({ update_id: ++tgSeq, message: { text, chat: { id: fromId, type }, from: { id: fromId, username: "t" } } });
 
 const tgText = async (r: Response) => ((await r.json()) as { text?: string }).text ?? "";
 const discordText = async (r: Response) => {
@@ -160,10 +161,33 @@ describe("linking", () => {
     expect(await discordText(await discordCmd(id, "add buy milk"))).toContain("isn't linked");
   });
 
+  it("replays, stale or oversized requests and retries are dropped", async () => {
+    const id = uid();
+    const tg = (body: string) => handle(new Request(`${base}/telegram`, { method: "POST", body, headers: { "x-telegram-bot-api-secret-token": "tg-secret" } }), env, opts);
+    const update = JSON.stringify({ update_id: ++tgSeq, message: { text: "help", chat: { id, type: "private" }, from: { id, username: "t" } } });
+    expect(await tgText(await tg(update))).toContain("linked");
+    expect(await (await tg(update)).json()).toEqual({}); // same update_id: skipped
+    expect((await tg("x".repeat(20000))).status).toBe(413);
+    expect((await tg("{")).status).toBe(400);
+    // Discord: a signature older than 5 minutes is refused, and so is a token that isn't URL-safe.
+    const stale = JSON.stringify({ type: 2, id: "i1", token: "t" });
+    const ts = String(Math.floor(Date.now() / 1000) - 600);
+    const sig = hexOf(await subtle.sign("Ed25519", discordKeys.privateKey, new TextEncoder().encode(ts + stale)));
+    expect((await handle(new Request(`${base}/discord`, { method: "POST", body: stale, headers: { "x-signature-ed25519": sig, "x-signature-timestamp": ts } }), env, opts)).status).toBe(401);
+    expect((await discordReq({ type: 2, id: "i2", token: "../x", data: {}, member: { user: { id: "1" } } })).status).toBe(400);
+    // Slack retries are acknowledged without running.
+    const sbody = new URLSearchParams({ command: "/momentum", text: "help", team_id: "T", user_id: "U" }).toString();
+    const sts = Math.floor(Date.now() / 1000);
+    const { createHmac } = await import("node:crypto");
+    const ssig = `v0=${createHmac("sha256", "slack-secret").update(`v0:${sts}:${sbody}`).digest("hex")}`;
+    const retry = await handle(new Request(`${base}/slack`, { method: "POST", body: sbody, headers: { "x-slack-signature": ssig, "x-slack-request-timestamp": String(sts), "x-slack-retry-num": "1" } }), env, opts);
+    expect(await retry.json()).toEqual({});
+  });
+
   it("codes link once, expire after 10 minutes, and unlink removes the binding", async () => {
     const u = await user();
     const code = await rpc<string>(u.db, "create_link_code");
-    expect(code).toMatch(/^\d{8}$/);
+    expect(code).toMatch(/^[A-HJ-NP-Z2-9]{10}$/);
     const id = uid();
     expect(await discordText(await discordCmd(id, `link ${code}`))).toContain("Linked");
     expect(await discordText(await discordCmd(uid(), `link ${code}`))).toContain("didn't work");

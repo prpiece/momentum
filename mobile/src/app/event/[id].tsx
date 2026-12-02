@@ -103,7 +103,7 @@ function EditEvent({ id, occurrence }: { id: string; occurrence: string | null }
 
   return (
     <KeyboardScroll contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
-      <Field value={title} editable={!readOnly} onChangeText={(v) => (setTitle(v), edited({ title: v }))} onFocus={() => (focused.current = true)} onBlur={() => (focused.current = false)} onEndEditing={() => flush.current()} style={{ fontSize: 20, fontWeight: "600" }} />
+      <Field value={title} editable={!readOnly} onChangeText={(v) => (setTitle(v), edited({ title: v }))} onFocus={() => (focused.current = true)} onBlur={() => (focused.current = false)} onEndEditing={() => flush.current()} multiline style={{ fontSize: 20, fontWeight: "600", paddingVertical: 10 }} />
       {readOnly ? <Text style={{ color: c.muted, marginTop: 8 }}>Imported events are read-only.</Text> : null}
       <Label>When</Label>
       <Text style={{ color: c.fg, fontSize: 16, marginBottom: 8 }}>{summarizeSchedule(schedule, e.recurrence?.rule ?? null).replace(/\d\d:\d\d/, (t) => (schedule.kind === "timed" ? `${t} – ${hhmm(new Date(schedule.end))}` : t))}</Text>

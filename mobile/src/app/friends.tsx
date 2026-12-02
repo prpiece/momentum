@@ -6,7 +6,7 @@ import { myBlocks, respondFriend, respondSentTask, respondShare, nudge, type Pro
 import { act, refreshSocial, requestCount, useSocial } from "@core/stores/social";
 import { toast } from "@core/stores/toast";
 import { GUTTER, useColors } from "@/theme";
-import { Button, Empty, IconButton, Label, NavRow, PageHeader, Text } from "@/ui/kit";
+import { Button, Empty, IconButton, Label, LoadState, NavRow, PageHeader, Text } from "@/ui/kit";
 import { addFriend, blockPerson, friendMenu, manageLinks, nameOf, openLink, run, shareFriendLink, unblockPerson } from "@/social/actions";
 import { askText } from "@/ui/Sheet";
 
@@ -24,6 +24,7 @@ export default function Friends() {
   const shares = useSocial((s) => s.shares);
   const buddyHabits = useSocial((s) => s.buddyHabits);
   const requests = useSocial(requestCount);
+  const loaded = useSocial((s) => s.loaded);
   const { accepted, asking, asked } = useMemo(
     () => ({
       accepted: friends.filter((f) => f.status === "accepted"),
@@ -45,6 +46,14 @@ export default function Friends() {
         </Text>
         <NavRow icon="user" title="Account" onPress={() => router.push("/account")} />
         <NavRow icon="link" title="Open invite link" sub="Kept until you sign in" onPress={() => void openPasted()} />
+      </View>
+    );
+
+  if (!loaded)
+    return (
+      <View style={{ flex: 1 }}>
+        {head}
+        <LoadState />
       </View>
     );
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNetworkState } from "expo-network";
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "react-native";
+import { Alert, Linking, StyleSheet, Switch, TextInput, View } from "react-native";
 import { deleteAccount, keepAccount, loadAccount, saveHandle, sendCode, statusText, verifyCode, type AccountInfo } from "@core/lib/sync/account";
 import { progressText, waitingNote } from "@core/domain/sync";
 import { useResendWait } from "@core/lib/useResendWait";
@@ -10,7 +10,8 @@ import { syncConfigured } from "@core/lib/sync/supabase";
 import { setFocus } from "@core/lib/sync/social";
 import { toast } from "@core/stores/toast";
 import { useColors, type Colors } from "@/theme";
-import { Text } from "@/ui/kit";
+import { KeyboardScroll } from "@/ui/KeyboardScroll";
+import { Button as KitButton, Field as KitField, Text } from "@/ui/kit";
 
 const SITE = "https://prpiece.github.io/momentum/";
 
@@ -19,7 +20,7 @@ export default function Account() {
   const c = useColors();
   const account = useSync((s) => s.account);
   if (!syncConfigured) return <Text style={[styles.page, { color: c.fg }]}>Sync isn't set up in this build.</Text>;
-  return <ScrollView contentContainerStyle={styles.page}>{account ? <SignedIn account={account} c={c} /> : <SignIn c={c} />}</ScrollView>;
+  return <KeyboardScroll contentContainerStyle={styles.page}>{account ? <SignedIn account={account} c={c} /> : <SignIn c={c} />}</KeyboardScroll>;
 }
 
 /** Resolves true for the first button, false for the second. */
@@ -75,14 +76,14 @@ function SignIn({ c }: { c: Colors }) {
 
   return (
     <View style={styles.stack}>
-      <Text style={[styles.body, { color: c.fg2 }]}>Sign in to keep your tasks, habits and settings in step with your computer. Without an account, Momentum works offline on this phone.</Text>
-      {offline ? <Text style={[styles.small, { color: c.fg2 }]}>You're offline. Signing in needs a connection; Momentum keeps working on this phone.</Text> : null}
+      <Text variant="secondary" style={{ color: c.fg2 }}>Sign in to keep your tasks, habits and settings in step with your computer. Without an account, Momentum works offline on this phone.</Text>
+      {offline ? <Text variant="meta" style={{ color: c.fg2 }}>You're offline. Signing in needs a connection; Momentum keeps working on this phone.</Text> : null}
       {!sent ? (
         <>
           <Field c={c} value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoComplete="email" textContentType="emailAddress" onSubmitEditing={() => canSend && void send()} />
           <View style={styles.consent}>
             <Switch value={agreed} onValueChange={setAgreed} accessibilityLabel="I'm 13 or older and accept the Terms and Privacy policy" />
-            <Text style={[styles.small, { color: c.fg2, flex: 1 }]}>
+            <Text variant="meta" style={{ color: c.fg2, flex: 1 }}>
               I'm 13 or older and I accept the{" "}
               <Text style={{ color: c.accent }} onPress={() => void Linking.openURL(`${SITE}terms.html`)}>
                 Terms
@@ -98,10 +99,10 @@ function SignIn({ c }: { c: Colors }) {
         </>
       ) : (
         <>
-          <Text style={[styles.small, { color: c.fg2 }]}>We sent a 6-digit code to {email.trim()}. The code lasts 10 minutes.</Text>
+          <Text variant="meta" style={{ color: c.fg2 }}>We sent a 6-digit code to {email.trim()}. The code lasts 10 minutes.</Text>
           <Field c={c} value={code} onChangeText={typeCode} placeholder="123456" keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" onSubmitEditing={() => canVerify && void verify(code)} />
           {problem ? (
-            <Text style={[styles.small, { color: c.danger }]} accessibilityRole="alert">
+            <Text variant="meta" style={{ color: c.danger }} accessibilityRole="alert">
               {problem.message}
             </Text>
           ) : null}
@@ -149,6 +150,7 @@ function SignedIn({ account, c }: { account: string; c: Colors }) {
       "Cancel",
     );
     if (!yes) return;
+    if (!(await ask("Really delete your account?", "This is your last chance to cancel. After 7 days it can't be undone.", "Yes, delete it", "Keep my account"))) return;
     const res = await deleteAccount();
     toast(res.message);
   };
@@ -163,7 +165,7 @@ function SignedIn({ account, c }: { account: string; c: Colors }) {
     <View style={styles.stack}>
       {info?.deletesAt ? (
         <View style={[styles.banner, { backgroundColor: c.surface2 }]}>
-          <Text style={[styles.body, { color: c.fg }]}>
+          <Text variant="secondary" style={{ color: c.fg }}>
             This account will be deleted on {info.deletesAt.toLocaleDateString([], { day: "numeric", month: "long" })}, with everything synced to it.
           </Text>
           <Button c={c} label="Keep my account" onPress={keep} />
@@ -171,8 +173,8 @@ function SignedIn({ account, c }: { account: string; c: Colors }) {
       ) : null}
       {info?.profile && !info.profile.handle ? (
         <>
-          <Text style={[styles.heading, { color: c.fg }]}>Choose your handle</Text>
-          <Text style={[styles.small, { color: c.fg2 }]}>Friends will find you by it later. You can change it once every 30 days.</Text>
+          <Text variant="heading" style={{ color: c.fg }}>Choose your handle</Text>
+          <Text variant="meta" style={{ color: c.fg2 }}>Friends will find you by it later. You can change it once every 30 days.</Text>
           <View style={[styles.field, styles.handle, { backgroundColor: c.surface, borderColor: c.border }]}>
             <Text style={{ color: c.muted, fontSize: 16 }}>@</Text>
             <TextInput value={handle} onChangeText={(t) => setHandle(t.replace(/^\s*@+/, ""))} placeholder="handle" placeholderTextColor={c.muted} autoCapitalize="none" autoCorrect={false} style={[styles.handleInput, { color: c.fg }]} />
@@ -182,19 +184,19 @@ function SignedIn({ account, c }: { account: string; c: Colors }) {
         </>
       ) : (
         <View>
-          <Text style={[styles.heading, { color: c.fg }]}>{info?.profile?.display_name ?? "…"}</Text>
-          <Text style={[styles.small, { color: c.fg2 }]}>
+          <Text variant="heading" style={{ color: c.fg }}>{info?.profile?.display_name ?? "…"}</Text>
+          <Text variant="meta" style={{ color: c.fg2 }}>
             {info?.profile?.handle ? `@${info.profile.handle} · ` : ""}
             {info?.email}
           </Text>
         </View>
       )}
-      <Text style={[styles.body, { color: c.fg2 }]} accessibilityLiveRegion="polite">
+      <Text variant="secondary" style={{ color: c.fg2 }} accessibilityLiveRegion="polite">
         {progress ? progressText(progress) : statusText(status)}
       </Text>
-      {waiting ? <Text style={[styles.small, { color: c.fg2 }]}>{waiting}</Text> : null}
+      {waiting ? <Text variant="meta" style={{ color: c.fg2 }}>{waiting}</Text> : null}
       <Button c={c} label="Sync now" onPress={() => void syncNow()} secondary />
-      <Text style={[styles.label, { color: c.muted }]}>Signed-in devices</Text>
+      <Text variant="label" style={{ color: c.muted }}>Signed-in devices</Text>
       {info?.devices.map((d) => (
         <Text key={d.id} style={[styles.body, { color: c.fg }]}>
           {d.platform ?? "Device"}
@@ -203,37 +205,21 @@ function SignedIn({ account, c }: { account: string; c: Colors }) {
       ))}
       <Button c={c} label="Sign out" onPress={leave} secondary />
       {info && !info.deletesAt ? (
-        <Pressable onPress={() => void remove()} accessibilityRole="button" style={styles.danger}>
-          <Text style={{ color: c.danger, fontSize: 16, fontWeight: "600" }}>Delete account</Text>
-        </Pressable>
+        <Button c={c} label="Delete account" onPress={remove} secondary />
       ) : null}
     </View>
   );
 }
 
-function Field({ c, ...props }: { c: Colors } & React.ComponentProps<typeof TextInput>) {
-  return <TextInput placeholderTextColor={c.muted} autoCapitalize="none" autoCorrect={false} style={[styles.field, { color: c.fg, backgroundColor: c.surface, borderColor: c.border }]} {...props} />;
-}
+const Field = ({ c: _c, ...props }: { c: Colors } & React.ComponentProps<typeof TextInput>) => <KitField autoCapitalize="none" autoCorrect={false} {...props} />;
 
-function Button({ c, label, onPress, disabled, secondary, busy }: { c: Colors; label: string; onPress: () => unknown; disabled?: boolean; secondary?: boolean; busy?: boolean }) {
-  return (
-    <Pressable
-      onPress={() => void onPress()}
-      disabled={disabled}
-      accessibilityRole="button"
-      style={[styles.button, secondary ? { backgroundColor: c.surface2 } : { backgroundColor: c.accent }, disabled && { opacity: 0.5 }]}
-    >
-      {busy ? <ActivityIndicator color={secondary ? c.fg : c.accentFg} style={styles.spin} /> : null}
-      <Text style={{ color: secondary ? c.fg : c.accentFg, fontSize: 16, fontWeight: "600" }}>{label}</Text>
-    </Pressable>
-  );
-}
+/** Kit button with this screen's `secondary`/`busy` flags; a busy button reads as disabled and its label already says why. */
+const Button = ({ c: _c, secondary, busy, ...p }: { c: Colors; label: string; onPress: () => unknown; disabled?: boolean; secondary?: boolean; busy?: boolean }) => <KitButton {...p} disabled={p.disabled || busy} kind={secondary ? "secondary" : "primary"} />;
 
 const styles = StyleSheet.create({
   page: { padding: 16 },
   stack: { gap: 12 },
   banner: { borderRadius: 12, padding: 12, gap: 12 },
-  danger: { minHeight: 48, alignItems: "center", justifyContent: "center", marginTop: 12 },
   heading: { fontSize: 18, fontWeight: "600" },
   body: { fontSize: 15 },
   small: { fontSize: 13 },

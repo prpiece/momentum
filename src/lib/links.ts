@@ -10,10 +10,21 @@ export const openSite = (page: SitePage) => openExternal(SITE + page);
 /** Opens an http(s) URL in the system browser (a new tab in the browser build); anything else is refused. */
 export async function openExternal(href: string) {
   const url = webUrl(href);
-  if (!url) throw new Error("Only http(s) links can be opened.");
+  const how = linkDecision(href);
+  if (!url || how === "refuse") throw new Error("Only http(s) links can be opened.");
+  if (how === "ask") {
+    const { confirm } = await import("../stores/ui");
+    if (!(await confirm("Open this link?", "This link isn't secure (http). Open it anyway?", "Open"))) return;
+  }
   if (!isTauri) return void window.open(url, "_blank", "noopener");
   const { openUrl } = await import("@tauri-apps/plugin-opener");
   await openUrl(url);
+}
+
+/** https opens directly, plain http asks first, anything else is refused. */
+export function linkDecision(href: string | null | undefined): "open" | "ask" | "refuse" {
+  const u = webUrl(href);
+  return !u ? "refuse" : u.startsWith("http:") ? "ask" : "open";
 }
 
 /** The URL if it is plain http(s); anything else (javascript:, file:, custom schemes) is refused (RUST-01). */

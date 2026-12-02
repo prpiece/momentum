@@ -9,3 +9,12 @@ describe("webUrl", () => {
       expect(webUrl(bad)).toBeNull();
   });
 });
+
+describe("linkDecision", () => {
+  it("opens https, asks for http, refuses the rest", async () => {
+    const { linkDecision } = await import("./links");
+    expect(linkDecision("https://a.com")).toBe("open");
+    expect(linkDecision("http://a.com")).toBe("ask");
+    expect(linkDecision("javascript:alert(1)")).toBe("refuse");
+  });
+});

@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import { RRule, Weekday, type Options } from "rrule";
-import { addDaysLocal, atLocalTime, daysBetween, durationMinutes, fromLocalDate, fromWall, hhmm, isZone, scheduleDate, timed, wallIn, wallKey } from "./dates";
+import { addDaysLocal, atLocalTime, atWallKey, daysBetween, durationMinutes, fromLocalDate, fromWall, hhmm, isZone, scheduleDate, timed, wallIn, wallKey } from "./dates";
 import type { Recurrence, Schedule, Task, WeekStart } from "./types";
 
 /*
@@ -81,13 +81,13 @@ function keyOf(kind: Schedule["kind"], floating: Date): string {
 }
 
 function floatingOfKey(key: string): Date {
-  return new Date(`${key.length === 10 ? `${key}T00:00` : key}:00.000Z`);
+  return new Date(`${key.length === 10 ? `${key}T00:00` : key.slice(0, 16)}:00.000Z`);
 }
 
 /** The schedule a given occurrence of a series has (same duration as the anchor). */
 export function scheduleForKey(base: Schedule, key: string): Schedule {
   if (base.kind === "day") return { kind: "day", date: key.slice(0, 10) };
-  if (base.kind === "timed") return timed(atLocalTime(key.slice(0, 10), key.slice(11, 16)), durationMinutes(base) ?? 0);
+  if (base.kind === "timed") return timed(atWallKey(key), durationMinutes(base) ?? 0);
   return base;
 }
 

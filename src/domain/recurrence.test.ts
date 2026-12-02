@@ -401,3 +401,29 @@ describe("splitSeries keeps the zone of a TZID series", () => {
     expect(tail.recurrence?.rule).toBe("FREQ=DAILY");
   });
 });
+
+describe("fall-back hour (device New York, 2026-11-01)", () => {
+  const day = (r: string, ex: string[] = []) => task(timed(new Date("2026-11-01T03:30:00Z"), 30), r, ex);
+  const range = (t: Task) => occurrencesBetween(t, new Date("2026-11-01T04:00:00Z"), new Date("2026-11-01T08:00:00Z"));
+
+  it("a floating hourly series hits 01:30 once, so its keys are unambiguous", () => {
+    const t = task(timed(atLocalTime("2026-11-01", "00:30"), 30), "FREQ=HOURLY");
+    const keys = occurrencesBetween(t, atLocalTime("2026-11-01", "00:00"), new Date("2026-11-01T08:00:00Z")).map((o) => o.key);
+    expect(keys.filter((k) => k.startsWith("2026-11-01T01:30"))).toEqual(["2026-11-01T01:30"]);
+  });
+
+  it("a UTC-zoned hourly series repeats 01:30 and keys the second pass apart", () => {
+    const t = day("DTSTART;TZID=UTC:20261101T043000\nRRULE:FREQ=HOURLY");
+    const o = range(t).filter((x) => x.key.startsWith("2026-11-01T01:30"));
+    expect(o.map((x) => x.key)).toEqual(["2026-11-01T01:30", "2026-11-01T01:30#2"]);
+    expect(o.map((x) => (x.schedule.kind === "timed" ? x.schedule.start : ""))).toEqual(["2026-11-01T05:30:00.000Z", "2026-11-01T06:30:00.000Z"]);
+  });
+
+  it("excluding one pass leaves the other; plain keys are unchanged", () => {
+    const t = day("DTSTART;TZID=UTC:20261101T043000\nRRULE:FREQ=HOURLY", ["2026-11-01T01:30#2"]);
+    expect(range(t).filter((x) => x.key.startsWith("2026-11-01T01:30")).map((x) => x.key)).toEqual(["2026-11-01T01:30"]);
+    expect(wallKey(atLocalTime("2026-11-01", "02:30"))).toBe("2026-11-01T02:30");
+    const { single } = detachOccurrence(day("DTSTART;TZID=UTC:20261101T043000\nRRULE:FREQ=HOURLY"), "2026-11-01T01:30#2", "n", "x");
+    expect(single.schedule.kind === "timed" && single.schedule.start).toBe("2026-11-01T06:30:00.000Z");
+  });
+});

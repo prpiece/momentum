@@ -104,12 +104,12 @@ export function isScheduled(h: Pick<Habit, "frequency" | "startDate" | "pauses">
   return true;
 }
 
-/** Days of the week that succeeded. Only days from the start date that have passed count (today too for build habits): unlogged limit/quit days succeed by default, so future days must not. */
+/** Days of the week that succeeded. Only days from the start date that have passed count (today too): an unlogged limit/quit day succeeds by default, so future days must not. */
 function weekDoneCount(h: Habit, checkins: CheckinMap, weekStart: LocalDate, today: LocalDate): number {
   let n = 0;
   for (let i = 0; i < 7; i++) {
     const d = addDaysLocal(weekStart, i);
-    if (d < h.startDate || d > today || (d === today && !isBuild(h)) || isPausedOn(h, d)) continue;
+    if (d < h.startDate || d > today || isPausedOn(h, d)) continue;
     if (isDone(h, checkins.get(d))) n++;
   }
   return n;

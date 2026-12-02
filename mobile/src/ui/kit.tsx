@@ -4,7 +4,7 @@
  */
 import Feather from "@expo/vector-icons/Feather";
 import type { ComponentProps, ReactNode } from "react";
-import { Pressable, Text as RNText, StyleSheet, TextInput, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { ActivityIndicator, Pressable, Text as RNText, StyleSheet, TextInput, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FONTS, GUTTER, INSET, TYPE, useColors, type Role } from "@/theme";
 
@@ -143,6 +143,30 @@ export const Empty = ({ text, hint }: { text: string; hint?: string }) => {
     </View>
   );
 };
+
+/** What a network screen shows while its data loads, or (with `error`) when loading failed, with a Retry. */
+export function LoadState({ error, onRetry }: { error?: boolean; onRetry?: () => void }) {
+  const c = useColors();
+  return (
+    <View style={{ paddingVertical: 40, paddingHorizontal: GUTTER, alignItems: "center", gap: 12 }} accessibilityLiveRegion="polite">
+      {error ? (
+        <>
+          <Text variant="secondary" style={{ color: c.fg2, textAlign: "center" }}>
+            Couldn't load this. Check your connection.
+          </Text>
+          {onRetry ? <Button label="Retry" kind="secondary" icon="refresh-cw" onPress={onRetry} /> : null}
+        </>
+      ) : (
+        <>
+          <ActivityIndicator color={c.muted} />
+          <Text variant="secondary" style={{ color: c.muted }}>
+            Loading…
+          </Text>
+        </>
+      )}
+    </View>
+  );
+}
 
 /** A tab or pushed page's top: actions on the right (and back on the left), then the display title and a sub-line. */
 export function PageHeader({ title, sub, actions, back, children }: { title: string; sub?: string; actions?: ReactNode; back?: { label: string; onPress: () => void }; children?: ReactNode }) {

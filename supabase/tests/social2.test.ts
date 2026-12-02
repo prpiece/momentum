@@ -81,9 +81,9 @@ describe("SOC-04 / SOC-05: link limits and revoking", () => {
 });
 
 describe("SOC-06 / SOC-07: link codes and connection permission", () => {
-  it("codes are 8 digits and a new chat starts add-only", async () => {
+  it("codes are 10 unambiguous characters and a new chat starts add-only", async () => {
     const u = await user();
-    expect(await rpc<string>(u.db, "create_link_code")).toMatch(/^\d{8}$/);
+    expect(await rpc<string>(u.db, "create_link_code")).toMatch(/^[A-HJ-NP-Z2-9]{10}$/);
     const code = await rpc<string>(u.db, "create_link_code");
     await rpc(admin(), "link_chat", { p_code: code, p_source: "telegram", p_external: uid(), p_label: null, p_reply: {} });
     expect((await rpc<{ permission: string }[]>(u.db, "my_connections"))[0].permission).toBe("add");

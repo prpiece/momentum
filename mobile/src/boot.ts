@@ -7,7 +7,7 @@ import { getRandomValues, randomUUID } from "expo-crypto";
 import { addNetworkStateListener, getNetworkStateAsync } from "expo-network";
 import * as SecureStore from "expo-secure-store";
 import { Alert, AppState, Platform } from "react-native";
-import { setDriver, write } from "@core/db/client";
+import { onWriteError, setDriver, write } from "@core/db/client";
 import { setDeviceStore, setSnapshot, setSyncHost, startSync } from "@core/lib/sync/engine";
 import { setSignInStore } from "@core/lib/sync/signInMemory";
 import { configureSync, supabase } from "@core/lib/sync/supabase";
@@ -34,6 +34,7 @@ g.crypto.randomUUID ??= randomUUID;
 g.crypto.getRandomValues ??= getRandomValues;
 
 setToast(showToast);
+onWriteError(() => showToast("Couldn't save a change. It will be lost if you close the app."));
 setTaskOpener((id) => router.push({ pathname: "/task/[id]", params: { id, key: "" } }));
 // "Which occurrences?" for recurring tasks and events, as a native alert.
 setScopeAsker(
