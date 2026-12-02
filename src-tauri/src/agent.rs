@@ -24,6 +24,8 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::lock;
+
 const FILE: &str = "agent.json";
 const MAX_BODY: usize = 1024 * 1024;
 const MAX_HEAD: usize = 16 * 1024;
@@ -249,7 +251,7 @@ fn handle(mut s: TcpStream, app: &AppHandle, port: u16, token: &str) {
     };
     let outcome = read_head(&mut s, &mut tick).and_then(|head| {
         // Who is asking is settled before any body is read.
-        let agents = app.state::<Agent>().agents.lock().unwrap().clone();
+        let agents = lock(&app.state::<Agent>().agents).clone();
         let (op, grant) = authorize(&head.req, peer.ip(), port, token, &agents)?;
         let op = op.to_string();
         Ok((op, grant, read_body(&mut s, head.len, head.early, &mut tick)?))
@@ -281,24 +283,24 @@ fn forward(app: &AppHandle, op: &str, grant: &str, body: &[u8]) -> (u16, String)
     let key = WRITES.contains(&op).then(|| format!("{grant}
 {op}
 {args}"));
-    if let Some(r) = key.as_ref().and_then(|k| replay(&mut state.late.lock().unwrap(), k, Instant::now())) {
+    if let Some(r) = key.as_ref().and_then(|k| replay(&mut lock(&state.late), k, Instant::now())) {
         return r;
     }
     let id = format!("r{}", state.seq.fetch_add(1, Ordering::SeqCst));
     let (tx, rx) = mpsc::channel();
-    state.pending.lock().unwrap().insert(id.clone(), tx);
-    let nonce = state.nonce.lock().unwrap().clone();
+    lock(&state.pending).insert(id.clone(), tx);
+    let nonce = lock(&state.nonce).clone();
     if app.emit_to("main", "agent:request", request_payload(&id, op, grant, &args, &nonce)).is_err() {
-        state.pending.lock().unwrap().remove(&id);
+        lock(&state.pending).remove(&id);
         return (503, error_body("the main window is not available"));
     }
     match rx.recv_timeout(REPLY_TIMEOUT) {
         Ok(reply) => reply_status(&reply),
         Err(_) => {
-            state.pending.lock().unwrap().remove(&id);
+            lock(&state.pending).remove(&id);
             // The window may still run it (busy during a big sync apply): remember it so a retry doesn't run it twice.
             if let Some(k) = key {
-                state.late.lock().unwrap().insert(k, Late { id, reply: None, at: Instant::now() });
+                lock(&state.late).insert(k, Late { id, reply: None, at: Instant::now() });
                 return (504, error_body("Momentum did not answer in time, but it may still carry this out: look (search or get) before you retry"));
             }
             (504, error_body("Momentum did not answer in time"))
@@ -324,10 +326,10 @@ pub fn agent_reply(window: tauri::Window, state: State<Agent>, id: String, resul
     if window.label() != "main" {
         return;
     }
-    if let Some(tx) = state.pending.lock().unwrap().remove(&id) {
+    if let Some(tx) = lock(&state.pending).remove(&id) {
         let _ = tx.send(result);
     } else {
-        keep_late(&mut state.late.lock().unwrap(), &id, &result);
+        keep_late(&mut lock(&state.late), &id, &result);
     }
 }
 
@@ -340,9 +342,9 @@ pub fn agent_ready(window: tauri::Window, state: State<Agent>) -> serde_json::Va
         return serde_json::Value::Null;
     }
     let nonce = random_token().unwrap_or_default();
-    *state.nonce.lock().unwrap() = nonce.clone();
+    *lock(&state.nonce) = nonce.clone();
     state.ready.store(true, Ordering::SeqCst);
-    serde_json::json!({ "failed": state.start_error.lock().unwrap().take(), "nonce": nonce })
+    serde_json::json!({ "failed": lock(&state.start_error).take(), "nonce": nonce })
 }
 
 fn request_payload(id: &str, op: &str, grant: &str, args: &serde_json::Value, nonce: &str) -> serde_json::Value {
@@ -355,7 +357,7 @@ pub fn agent_tokens(window: tauri::Window, state: State<Agent>, hashes: HashMap<
     if window.label() != "main" {
         return;
     }
-    *state.agents.lock().unwrap() = hashes;
+    *lock(&state.agents) = hashes;
 }
 
 /// The main window's page started loading (first load, reload or crash recovery): its listener is gone
@@ -366,7 +368,7 @@ pub fn page_loading(app: &AppHandle) {
 
 /// Remembers why `start` failed so the main window can tell the user once it is up.
 pub fn note_start_error(app: &AppHandle, msg: String) {
-    *app.state::<Agent>().start_error.lock().unwrap() = Some(msg);
+    *lock(&app.state::<Agent>().start_error) = Some(msg);
 }
 
 fn random_token() -> std::io::Result<String> {

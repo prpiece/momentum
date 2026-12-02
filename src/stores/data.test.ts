@@ -111,6 +111,17 @@ describe("subtasks", () => {
     expect(live()).toHaveLength(2);
   });
 
+  it("finishing a parent completes only the current occurrence of a recurring subtask", () => {
+    const p = addTask({ title: "P" });
+    const k = addTask({ title: "K", parentId: p.id, schedule: { kind: "day", date: "2026-10-25" }, recurrence: { rule: "FREQ=DAILY", exdates: [], tz: null } });
+    setStatus(p.id, "done");
+    const series = useData.getState().tasks[k.id];
+    expect(series.status).toBe("open");
+    expect(series.deletedAt).toBeNull();
+    expect(toVM(series)?.date).toBe("2026-10-26");
+    expect(live().find((t) => t.recurrenceParentId === k.id)).toMatchObject({ status: "done", recurrence: null });
+  });
+
   it("finishing a parent finishes its open subtasks; reopening leaves them done", () => {
     const p = addTask({ title: "P" });
     const a = addTask({ title: "A", parentId: p.id });

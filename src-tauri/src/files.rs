@@ -13,6 +13,8 @@ use std::{
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::lock;
+
 /// Paths the user chose in a native dialog this session (RUST-09). The file commands that take a
 /// path from the webview only accept these, or paths inside the `backups` folder of the app's config dir.
 #[derive(Default)]
@@ -23,7 +25,7 @@ pub struct Picked(Mutex<HashSet<PathBuf>>);
 pub fn authorize<'a>(app: &AppHandle, picked: &Picked, path: &'a str) -> Result<&'a Path, String> {
     let p = Path::new(path);
     let own = app.path().app_config_dir().is_ok_and(|d| in_backups(&d, p));
-    if own || picked.0.lock().unwrap().contains(p) {
+    if own || lock(&picked.0).contains(p) {
         Ok(p)
     } else {
         Err("that file wasn't chosen in a file dialog".into())
@@ -44,7 +46,7 @@ pub async fn pick_path(app: AppHandle, picked: State<'_, Picked>, save: bool, na
         let chosen = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_folder()).await.map_err(|e| e.to_string())?;
         let Some(chosen) = chosen else { return Ok(None) };
         let path = chosen.into_path().map_err(|e| e.to_string())?;
-        picked.0.lock().unwrap().insert(path.clone());
+        lock(&picked.0).insert(path.clone());
         return Ok(Some(path.to_string_lossy().into_owned()));
     }
     let exts: Vec<&str> = extensions.iter().map(String::as_str).collect();
@@ -57,12 +59,10 @@ pub async fn pick_path(app: AppHandle, picked: State<'_, Picked>, save: bool, na
         .map_err(|e| e.to_string())?;
     let Some(chosen) = chosen else { return Ok(None) };
     let mut path = chosen.into_path().map_err(|e| e.to_string())?;
-    if save && path.extension().is_none() {
-        if let Some(e) = extensions.first() {
-            path.set_extension(e);
-        }
+    if save && path.extension().is_none() && let Some(e) = extensions.first() {
+        path.set_extension(e);
     }
-    picked.0.lock().unwrap().insert(path.clone());
+    lock(&picked.0).insert(path.clone());
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
@@ -224,17 +224,31 @@ fn unzip_json(zip_file: &Path, limit: u64) -> AnyResult<String> {
     Ok(text)
 }
 
+/// Caps on what a backup may restore: a hostile zip can hold many entries or lots of data.
+const MAX_IMAGE_ENTRIES: usize = 5000;
+const MAX_IMAGE_TOTAL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
 /// Restores entries `<kind>/<valid image name>` of at most 10 MB; anything else is skipped.
+/// Errors if the archive has more than `MAX_IMAGE_ENTRIES` entries or the restored images exceed `MAX_IMAGE_TOTAL_BYTES`.
 fn unzip_images(zip_file: &Path, kind: &str, att_dir: &Path) -> AnyResult<u32> {
     let prefix = format!("{kind}/");
     let mut archive = zip::ZipArchive::new(fs::File::open(zip_file)?)?;
+    if archive.len() > MAX_IMAGE_ENTRIES {
+        return Err(format!("that backup has more than {MAX_IMAGE_ENTRIES} files").into());
+    }
     let mut restored = 0;
+    let mut total: u64 = 0;
     for i in 0..archive.len() {
         let entry = archive.by_index(i)?;
         let Some(name) = entry.name()?.strip_prefix(prefix.as_str()).filter(|n| valid_name(n).is_ok()).map(str::to_owned) else { continue };
         let mut bytes = Vec::new();
         entry.take(MAX_IMAGE_BYTES + 1).read_to_end(&mut bytes)?;
-        if bytes.len() as u64 <= MAX_IMAGE_BYTES {
+        let len = bytes.len() as u64;
+        if len <= MAX_IMAGE_BYTES {
+            total += len;
+            if total > MAX_IMAGE_TOTAL_BYTES {
+                return Err("that backup's images are larger than 2 GB".into());
+            }
             fs::write(att_dir.join(name), bytes)?;
             restored += 1;
         }
@@ -271,7 +285,7 @@ pub fn set_backup_folder(app: AppHandle, picked: State<Picked>, path: Option<Str
             _ => Ok(()),
         };
     };
-    if !picked.0.lock().unwrap().contains(Path::new(&path)) || !Path::new(&path).is_dir() {
+    if !lock(&picked.0).contains(Path::new(&path)) || !Path::new(&path).is_dir() {
         return Err("that folder wasn't chosen in a folder dialog".into());
     }
     fs::write(file, path).map_err(|e| e.to_string())

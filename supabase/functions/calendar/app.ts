@@ -15,6 +15,8 @@
  * normal sync. Tokens are never logged: errors log the provider, the step and the HTTP status only.
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { seal, unseal } from "../_shared/seal.ts";
+export { seal, unseal };
 import * as core from "./core.bundle.js";
 import type { CalendarEvent, CalProvider, Change, LinkedAccount, Mapped } from "./core.bundle.js";
 
@@ -75,25 +77,6 @@ export async function readToken(secret: string, token: string | null, now: numbe
 /** The PKCE verifier for a state nonce: derived, so nothing is stored between the redirect and the callback. */
 export const pkceVerifier = async (secret: string, nonce: string) => b64url(new Uint8Array(await hmac(secret, `pkce.${nonce}`)));
 const pkceChallenge = async (verifier: string) => b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(verifier))));
-
-async function aesKey(keyB64: string | undefined): Promise<CryptoKey> {
-  const raw = keyB64 ? unb64(keyB64) : new Uint8Array();
-  if (raw.length !== 32) throw new Error("CALENDAR_TOKEN_KEY must be 32 random bytes, base64");
-  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
-}
-
-/** AES-GCM with the account id as associated data, so a sealed token only opens for its own account. */
-export async function seal(keyB64: string | undefined, plain: string, account: string): Promise<string> {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(account) }, await aesKey(keyB64), enc.encode(plain));
-  return b64(new Uint8Array([...iv, ...new Uint8Array(ct)]));
-}
-
-export async function unseal(keyB64: string | undefined, sealed: string, account: string): Promise<string> {
-  const all = unb64(sealed);
-  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: all.slice(0, 12), additionalData: enc.encode(account) }, await aesKey(keyB64), all.slice(12));
-  return dec.decode(pt);
-}
 
 // ---------- providers ----------
 

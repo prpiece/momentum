@@ -139,6 +139,12 @@ describe("rules", () => {
     expect(nextOccurrence(t)?.key).toBe("2026-10-26");
   });
 
+  it("finds the next occurrence of a long-running infinite series", () => {
+    const t = task({ kind: "day", date: "2023-01-01" }, "FREQ=DAILY");
+    expect(nextOccurrence(t, atLocalTime("2026-12-02", "00:00"))?.key).toBe("2026-12-02");
+    expect(nextOccurrence(task({ kind: "day", date: "2000-01-01" }, "FREQ=MINUTELY"))).not.toBeNull();
+  });
+
   it("describes rules in English", () => {
     expect(describeRule("FREQ=WEEKLY;BYDAY=MO,WE")).toBe("Every week on Monday, Wednesday");
     expect(describeRule("garbage")).toBe("Custom");

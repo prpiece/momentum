@@ -707,7 +707,8 @@ export async function runChat(db: SupabaseClient, chat: Chat, text: string, plai
  * `{"command": "…"}` runs any command the webhook's permission allows (add-only by default).
  */
 export async function runWebhook(db: SupabaseClient, secret: string, body: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
-  const { data: hook } = await db.from("webhooks").select("account_id, permission, scopes, confirm_delete").eq("secret", secret).maybeSingle();
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret))), (b) => b.toString(16).padStart(2, "0")).join("");
+  const { data: hook } = await db.from("webhooks").select("account_id, permission, scopes, confirm_delete").eq("secret_hash", hash).maybeSingle();
   if (!hook) return { status: 404, body: { error: "unknown webhook" } };
   const b = (typeof body === "object" && body !== null ? body : {}) as { text?: unknown; command?: unknown };
   const input = b.command !== undefined ? b.command : b.text;

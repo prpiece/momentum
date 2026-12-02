@@ -29,7 +29,13 @@ function save(grants: LocalGrant[]) {
 
 export async function loadAgentGrants() {
   const raw = await state(KEY).catch(() => null);
-  const grants = parseLocalGrants(raw ? JSON.parse(raw) : null);
+  let stored: unknown = null;
+  try {
+    stored = raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    console.error("Stored agent grants are corrupt; starting with none", e);
+  }
+  const grants = parseLocalGrants(stored);
   useAgentAccess.setState({ grants });
   sink(hashesOf(grants));
 }

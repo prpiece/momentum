@@ -134,7 +134,7 @@ export function CalendarView() {
               </button>
             </Tip>
             <Tip label="Not planned yet">
-              <button type="button" aria-label="Toggle side panel" aria-pressed={cal.arrangeOpen} onClick={() => setCal({ arrangeOpen: !cal.arrangeOpen })} className={`btn btn-ghost icon-btn shrink-0 ${cal.arrangeOpen ? "is-on" : ""}`}>
+              <button type="button" aria-label="Arrange tasks panel" aria-pressed={cal.arrangeOpen} onClick={() => setCal({ arrangeOpen: !cal.arrangeOpen })} className={`btn btn-ghost icon-btn shrink-0 ${cal.arrangeOpen ? "is-on" : ""}`}>
                 <PanelRight size={16} strokeWidth={1.75} />
               </button>
             </Tip>
@@ -197,7 +197,7 @@ export function CalendarView() {
           <TimeGrid days={days} items={items} onViewDay={openDay} />
         )}
       </div>
-      {cal.arrangeOpen && <SidePanel weekStart={settings.weekStart} visible={days} />}
+      {cal.arrangeOpen && <SidePanel weekStart={settings.weekStart} visible={days} onClose={() => setCal({ arrangeOpen: false })} />}
     </div>
   );
 }

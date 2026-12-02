@@ -7,6 +7,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const KNOWN_HOSTS = ["claude.ai", "claude.com", "localhost", "127.0.0.1", "[::1]"];
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // Token values copied from src/styles/tokens.css (light, and dark on the OS setting).
@@ -86,9 +87,12 @@ export async function approvalPage(url: URL, db: SupabaseClient, base: string, s
   if (q.get("code_challenge_method") !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(q.get("code_challenge") ?? "")) return fail("The request lacks a PKCE (S256) challenge.");
   if (q.get("resource") && q.get("resource") !== base) return fail("The request is for a different server.");
   if (!anonKey) return fail("Sign-in isn't set up on this server.");
+  const host = new URL(redirect).hostname;
+  const known = KNOWN_HOSTS.some((h) => host === h || host.endsWith(`.${h}`)) && !host.includes("localhost.");
   const data = (o: Record<string, string>) => Object.entries(o).map(([k, v]) => ` data-${k}="${esc(v)}"`).join("");
   const body = `<main${data({ base, supabase: supabaseUrl, key: anonKey, client: client.id, redirect, challenge: q.get("code_challenge") ?? "", state: q.get("state") ?? "" })}>
 <h1>Add Momentum to ${esc(client.name)}</h1>
+<p>Redirects to <span class="host">${esc(host)}</span>${known ? "" : ` <b>Unverified app</b>`}</p>
 <p id="err" class="err" role="alert" hidden></p>
 <section id="s-email"><p>Sign in to your Momentum account to continue. We email you a code.</p>
 <form id="f-email"><label class="f" for="email">Email</label><input id="email" type="email" autocomplete="email" required autofocus><button class="primary" type="submit">Send code</button></form></section>

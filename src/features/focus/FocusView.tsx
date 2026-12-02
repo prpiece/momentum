@@ -235,7 +235,7 @@ export function FocusView() {
                   <span className="text-[length:var(--fs-xs)] tabular-nums text-muted">{formatTime(new Date(s.startAt), fmt)}</span>
                 </span>
                 <span className="font-medium tabular-nums">{Math.round(s.seconds / 60)}m</span>
-                <button type="button" aria-label="Delete session" onClick={() => deleteSession(s.id)} className="btn btn-ghost btn-sm icon-btn text-muted opacity-0 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100">
+                <button type="button" aria-label="Delete session" onClick={() => deleteSession(s.id)} className="btn btn-ghost btn-sm icon-btn text-muted opacity-0 max-[719px]:opacity-100 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100">
                   <Trash2 size={14} strokeWidth={1.75} />
                 </button>
               </li>

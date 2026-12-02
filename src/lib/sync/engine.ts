@@ -389,10 +389,11 @@ async function pull(): Promise<RemoteRow[]> {
     const page = parseRemote(data);
     if (!page) throw new Error("Unexpected reply from the sync server");
     remote.push(...page);
-    const rows = data as { version: number }[];
+    // parseRemote checked every row has a numeric version; the cursor needs the raw page (it includes tables we skip).
+    const rows: { version: number }[] = Array.isArray(data) ? data : [];
     const last = rows[rows.length - 1];
     if (last) cursor = last.version;
-    if ((data as unknown[]).length < PAGE) break;
+    if (rows.length < PAGE) break;
   }
   // Rows that failed to apply before go in again, oldest version first, so anything newer still wins (SYNC-17).
   let retry: RemoteRow[] = [];
@@ -570,7 +571,7 @@ async function runOnce() {
     if (session !== started) return; // signed out meanwhile
     if (!named) named = await namePlatform(await deviceId()); // push may have taken a new id
     const account = useSync.getState().account;
-    if (account) await writeZone(account).catch(() => undefined);
+    if (account) await writeZone(account).catch((e) => console.warn("sync: couldn't write the time zone", e));
     useSync.setState({ status: { kind: "idle", at: new Date().toISOString() } });
   } catch (err) {
     // An access token the server no longer accepts: refresh the session from the stored refresh token. Only a
@@ -638,7 +639,7 @@ setEventHook((changed) => {
   // A few seconds' quiet first, so a drag or a run of edits goes out once.
   calendarTimer = setTimeout(() => {
     calendarTimer = null;
-    void syncCalendars().catch(() => undefined); // the 10-minute server run retries
+    void syncCalendars().catch((e) => console.warn("sync: calendar sync failed", e)); // the 10-minute server run retries
   }, 3000);
 });
 
@@ -688,7 +689,7 @@ export async function startSync() {
   useSync.setState({ account, status: { kind: "idle", at: null } });
   schedule(account, await deviceId());
   void syncNow();
-  void checkCalendarLinked().catch(() => undefined); // an older server has no calendar_accounts
+  void checkCalendarLinked().catch((e) => console.warn("sync: couldn't check linked calendars", e)); // an older server has no calendar_accounts
 }
 
 // ---------- signing in and out ----------

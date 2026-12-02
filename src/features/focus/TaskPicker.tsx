@@ -248,9 +248,9 @@ function Panel({ value, onPick }: { value: FocusPick; onPick: (p: FocusPick) => 
                   >
                     <Check strokeWidth={2.75} />
                   </span>
-                  <span onClick={() => commitSubs([s.id])} title="Focus on just this one" className="min-w-0 flex-1 cursor-pointer truncate">
+                  <button type="button" onClick={() => commitSubs([s.id])} title="Focus on just this one" aria-label={"Focus on just this one: " + (s.title || "Untitled")} className="min-w-0 flex-1 cursor-pointer truncate text-left">
                     {s.title || "Untitled"}
-                  </span>
+                  </button>
                 </li>
               );
             })}

@@ -331,19 +331,26 @@ export function setStatus(id: string, status: TaskStatus, occurrenceKey?: string
   const t = get().tasks[id];
   if (!t) return;
   const finished = status !== "open";
-  if (t.recurrence && finished) {
-    const key = occurrenceKey ?? effective(t)?.key;
-    if (!key) return;
-    const { series, single } = detachOccurrence(t, key, uid(), now());
+  const finishOccurrence = (r: Task, key: string): Task[] => {
+    const { series, single } = detachOccurrence(r, key, uid(), now());
     const done: Task = { ...single, status, completedAt: now() };
     // The finished copy keeps what was ticked; the series starts its next occurrence with an unticked checklist (FEAT-13).
     const fresh = { ...series, checklist: series.checklist.map((i) => ({ ...i, done: false })) };
-    const seriesNext = effective(series) ? fresh : { ...series, deletedAt: now() };
-    commit([seriesNext, done]);
+    return [effective(series) ? fresh : { ...series, deletedAt: now() }, done];
+  };
+  if (t.recurrence && finished) {
+    const key = occurrenceKey ?? effective(t)?.key;
+    if (key) commit(finishOccurrence(t, key));
     return;
   }
   // Subtasks are part of their parent: finishing it finishes the open ones too (D58). Reopening doesn't reopen them.
-  const kids = finished ? descendants(id).filter((d) => d.status === "open").map((d) => ({ ...d, status, completedAt: now(), updatedAt: now() })) : [];
+  // A recurring subtask finishes only its current occurrence, like a top-level series.
+  const kids = finished
+    ? descendants(id).filter((d) => d.status === "open").flatMap((d) => {
+        const key = d.recurrence ? effective(d)?.key : null;
+        return d.recurrence ? (key ? finishOccurrence(d, key) : []) : [{ ...d, status, completedAt: now(), updatedAt: now() }];
+      })
+    : [];
   commit([{ ...t, status, completedAt: finished ? now() : null, updatedAt: now() }, ...kids]);
 }
 

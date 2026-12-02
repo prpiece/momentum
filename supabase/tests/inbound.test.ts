@@ -35,6 +35,7 @@ beforeAll(async () => {
     DISCORD_PUBLIC_KEY: hexOf(await subtle.exportKey("raw", discordKeys.publicKey)),
     SLACK_SIGNING_SECRET: "slack-secret", SLACK_CLIENT_ID: "cid", SLACK_CLIENT_SECRET: "csecret",
     TELEGRAM_BOT_TOKEN: "tg", TELEGRAM_SECRET: "tg-secret", DIGEST_SECRET: "digest-secret",
+    SLACK_TOKEN_KEY: btoa(String.fromCharCode(...new Uint8Array(32).fill(9))),
   };
 });
 
@@ -691,6 +692,9 @@ describe("Slack install", () => {
     const r = await callback(`code=abc&state=${encodeURIComponent(state)}`, cookie);
     expect(r.status).toBe(200);
     expect((await admin().from("slack_installs").select("team_id").eq("team_id", "T1")).data).toEqual([{ team_id: "T1" }]);
+    const stored = (await admin().from("slack_installs").select("bot_token").eq("team_id", "T1").single()).data?.bot_token as string;
+    expect(stored).toBeTruthy();
+    expect(stored.startsWith("xox")).toBe(false); // sealed, not plaintext
     const u = await user();
     expect((await u.db.from("slack_installs").select("*")).data ?? []).toEqual([]);
   });

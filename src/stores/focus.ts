@@ -170,11 +170,18 @@ export function autoStartFocus(openTasks: () => readonly TaskVM[], now = Date.no
 }
 
 export function deleteSession(id: string) {
+  const gone = get().sessions[id];
   set((st) => {
     const { [id]: _gone, ...sessions } = st.sessions;
     return { sessions };
   });
   void write(["DELETE FROM focus_sessions WHERE id = $1", [id]]);
+  if (gone) toast("Session deleted.", { label: "Undo", run: () => restoreSession(gone) });
+}
+
+/** Puts back a session that deleteSession removed (the Undo toast). */
+export function restoreSession(s: FocusSession) {
+  record(s);
 }
 
 /** Adds a session after the fact (HAB-25). False when the start, length or end isn't valid. */

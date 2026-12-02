@@ -36,6 +36,11 @@ fn trace(step: &str) {
     }
 }
 
+/// Locks a mutex, recovering the data if an earlier holder panicked, so one panic can't poison every later call.
+pub(crate) fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn migrations() -> Vec<Migration> {
     vec![
         Migration {
@@ -579,11 +584,9 @@ pub fn run() {
     trace("built (plugins initialised)");
     app.run(|_app, _event| {
         // Cmd+Q, Dock > Quit and OS shutdown: let the main window flush settings first (once).
-        if let tauri::RunEvent::ExitRequested { api, code: None, .. } = &_event {
-            if !QUITTING.swap(true, Ordering::Relaxed) {
-                api.prevent_exit();
-                request_quit(_app);
-            }
+        if let tauri::RunEvent::ExitRequested { api, code: None, .. } = &_event && !QUITTING.swap(true, Ordering::Relaxed) {
+            api.prevent_exit();
+            request_quit(_app);
         }
         if let tauri::RunEvent::Exit = _event {
             agent::stop(_app);

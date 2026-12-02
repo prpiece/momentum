@@ -16,6 +16,8 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::lock;
+
 /// Parakeet TDT 0.6B v2 (English), int8 sherpa-onnx build. Pinned: a changed file fails the hash.
 const MODEL_URL: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2";
 const MODEL_SHA256: &str = "157c157bc51155e03e37d2466522a3a737dd9c72bb25f36eb18912964161e1ad";
@@ -38,6 +40,9 @@ pub enum ModelStatus {
     Error { message: String },
 }
 
+/// What the microphone thread hands back: the samples and their rate, or why capture failed.
+type Captured = Result<(Vec<f32>, u32), String>;
+
 #[derive(Default)]
 pub struct Voice {
     status: Mutex<Option<ModelStatus>>,
@@ -50,7 +55,7 @@ pub struct Voice {
 
 struct Recording {
     stop: mpsc::Sender<()>,
-    done: thread::JoinHandle<Result<(Vec<f32>, u32), String>>,
+    done: thread::JoinHandle<Captured>,
 }
 
 fn voice_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -67,7 +72,7 @@ fn is_ready(voice: &Path) -> bool {
 }
 
 fn set_status(app: &AppHandle, v: &Voice, s: ModelStatus) {
-    *v.status.lock().unwrap() = Some(s.clone());
+    *lock(&v.status) = Some(s.clone());
     let _ = app.emit("voice:model", s);
 }
 
@@ -109,7 +114,7 @@ fn resumes(existing: u64, status: u16) -> bool {
 #[tauri::command]
 pub fn voice_model_status(app: AppHandle, v: State<Voice>) -> Result<ModelStatus, String> {
     let ready = is_ready(&voice_dir(&app)?);
-    let mut s = v.status.lock().unwrap();
+    let mut s = lock(&v.status);
     // Busy or failed states are live; otherwise the disk is the truth (e.g. after a restart).
     let live = matches!(*s, Some(ModelStatus::Downloading { .. } | ModelStatus::Verifying | ModelStatus::Error { .. }));
     if !live {
@@ -124,7 +129,7 @@ pub fn voice_model_status(app: AppHandle, v: State<Voice>) -> Result<ModelStatus
 pub async fn voice_download(app: AppHandle) -> Result<(), String> {
     let v = app.state::<Voice>();
     {
-        let mut s = v.status.lock().unwrap();
+        let mut s = lock(&v.status);
         if matches!(*s, Some(ModelStatus::Downloading { .. } | ModelStatus::Verifying)) {
             return Ok(());
         }
@@ -192,12 +197,12 @@ pub fn voice_cancel_download(v: State<Voice>) {
 #[tauri::command]
 pub fn voice_remove(app: AppHandle, v: State<Voice>) -> Result<(), String> {
     // The status lock is held until the folder is gone, so a download can't start (it takes this lock first) half-way through.
-    let mut status = v.status.lock().unwrap();
-    let mic_busy = v.starting.load(Ordering::Relaxed) || v.recording.lock().unwrap().is_some();
+    let mut status = lock(&v.status);
+    let mic_busy = v.starting.load(Ordering::Relaxed) || lock(&v.recording).is_some();
     if let Some(why) = remove_blocker(&status, mic_busy) {
         return Err(why.into());
     }
-    v.recognizer.lock().unwrap().take();
+    lock(&v.recognizer).take();
     let dir = voice_dir(&app)?;
     if dir.exists() {
         fs::remove_dir_all(&dir).map_err(|e| format!("Couldn't remove the voice model: {e}"))?;
@@ -270,7 +275,7 @@ fn load_recognizer_with(dir: &Path, method: &str) -> Result<OfflineRecognizer, S
 /// Loaded on first use and kept; callers are on background threads.
 fn recognizer(app: &AppHandle) -> Result<Arc<OfflineRecognizer>, String> {
     let v = app.state::<Voice>();
-    let mut slot = v.recognizer.lock().unwrap();
+    let mut slot = lock(&v.recognizer);
     if let Some(r) = slot.as_ref() {
         return Ok(r.clone());
     }
@@ -336,7 +341,7 @@ fn record(app: AppHandle, mic: Option<String>, stop: mpsc::Receiver<()>, started
             device.build_input_stream(
                 config.clone().into(),
                 move |data: &[$t], _: &_| {
-                    let mut b = buf.lock().unwrap();
+                    let mut b = lock(&buf);
                     if b.len() < max {
                         level.store(push_mono(data, channels, &mut b).to_bits(), Ordering::Relaxed);
                     }
@@ -361,14 +366,14 @@ fn record(app: AppHandle, mic: Option<String>, stop: mpsc::Receiver<()>, started
     let _ = started.send(Ok(notice));
     // The buffer is full after MAX_SECONDS: close the microphone then, even if the stop never arrives.
     while let Err(mpsc::RecvTimeoutError::Timeout) = stop.recv_timeout(Duration::from_millis(60)) {
-        if buf.lock().unwrap().len() >= max {
+        if lock(&buf).len() >= max {
             break;
         }
         // RMS of speech sits around 0.01..0.3; stretch it so the meter moves.
         let _ = app.emit("voice:level", (f32::from_bits(level.load(Ordering::Relaxed)) * 6.0).min(1.0));
     }
     drop(stream);
-    let samples = std::mem::take(&mut *buf.lock().unwrap());
+    let samples = std::mem::take(&mut *lock(&buf));
     Ok((samples, rate))
 }
 
@@ -387,10 +392,10 @@ pub async fn voice_start(app: AppHandle, mic: Option<String>) -> Result<Option<S
 
 async fn start_recording(app: &AppHandle, mic: Option<String>) -> Result<Option<String>, String> {
     let v = app.state::<Voice>();
-    if !is_ready(&voice_dir(&app)?) {
+    if !is_ready(&voice_dir(app)?) {
         return Err("The voice model isn't installed.".into());
     }
-    if v.recording.lock().unwrap().is_some() {
+    if lock(&v.recording).is_some() {
         return Ok(None);
     }
     let (stop_tx, stop_rx) = mpsc::channel();
@@ -401,7 +406,7 @@ async fn start_recording(app: &AppHandle, mic: Option<String>) -> Result<Option<
         .await
         .map_err(|e| e.to_string())?;
     let notice = started?;
-    *v.recording.lock().unwrap() = Some(Recording { stop: stop_tx, done });
+    *lock(&v.recording) = Some(Recording { stop: stop_tx, done });
     let warm = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let _ = recognizer(&warm);
@@ -418,8 +423,8 @@ pub fn voice_input_devices() -> Vec<String> {
     names
 }
 
-fn finish_recording(v: &Voice) -> Option<thread::JoinHandle<Result<(Vec<f32>, u32), String>>> {
-    let rec = v.recording.lock().unwrap().take()?;
+fn finish_recording(v: &Voice) -> Option<thread::JoinHandle<Captured>> {
+    let rec = lock(&v.recording).take()?;
     let _ = rec.stop.send(());
     Some(rec.done)
 }
@@ -427,7 +432,7 @@ fn finish_recording(v: &Voice) -> Option<thread::JoinHandle<Result<(Vec<f32>, u3
 /// Push-to-talk released: stop and return the transcript (empty if nothing was heard).
 #[tauri::command]
 pub async fn voice_stop(app: AppHandle) -> Result<String, String> {
-    if app.state::<Voice>().recording.lock().unwrap().is_none() {
+    if lock(&app.state::<Voice>().recording).is_none() {
         return Ok(String::new());
     }
     tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {

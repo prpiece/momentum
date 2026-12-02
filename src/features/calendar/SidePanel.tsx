@@ -17,12 +17,22 @@ import { useDerived } from "../tasks/selectors";
 const MAX_SPAN = 14;
 
 /** Mini month picker + "Arrange tasks": unscheduled tasks to drag onto the calendar. */
-export function SidePanel({ weekStart, visible }: { weekStart: WeekStart; visible: string[] }) {
+export function SidePanel({ weekStart, visible, onClose }: { weekStart: WeekStart; visible: string[]; onClose: () => void }) {
+  useEffect(() => {
+    if (!window.matchMedia("(max-width: 719px)").matches) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
   return (
-    <aside aria-label="Calendar panel" className="flex w-[232px] shrink-0 flex-col border-l border-border">
+    <aside
+      aria-label="Calendar panel"
+      className="flex w-[232px] shrink-0 flex-col border-l border-border max-[719px]:fixed max-[719px]:inset-x-0 max-[719px]:bottom-0 max-[719px]:z-30 max-[719px]:max-h-[75vh] max-[719px]:w-full max-[719px]:overflow-y-auto max-[719px]:rounded-t-panel max-[719px]:border-l-0 max-[719px]:border-t max-[719px]:bg-raised max-[719px]:shadow-float"
+    >
       <ArrangeTasks />
-      <div className="max-h-[30%] shrink-0 overflow-y-auto border-t border-border px-3 py-1 empty:hidden">
+      <div className="max-h-[30%] shrink-0 overflow-y-auto border-t border-border px-3 py-1">
         <DoesntFit />
+        <p className="hidden text-[length:var(--fs-sm)] text-muted only:block py-1.5">Everything fits</p>
       </div>
       <details className="shrink-0 border-t border-border">
         <summary className="cursor-pointer px-4 py-2.5 text-[length:var(--fs-sm)] font-medium text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-accent-text">Jump to a date</summary>

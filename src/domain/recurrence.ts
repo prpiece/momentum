@@ -138,15 +138,13 @@ export function nextOccurrence(t: Recurring, from?: Date): Occurrence | null {
   const x = expansion(t);
   if (!x || !t.recurrence) return null;
   const ex = new Set(t.recurrence.exdates);
-  const min = from ? x.toF(from) : null;
-  let found: Date | null = null;
-  x.rrule.all((f, i) => {
-    if (i > MAX_SCAN) return false;
-    if (min && f < min) return true;
-    if (ex.has(x.key(f))) return true;
-    found = f;
-    return false;
-  });
+  // Jump to `from` with after() instead of counting occurrences from dtstart, so an old infinite series never "runs out".
+  let cursor = from ? x.toF(from) : new Date(x.rrule.options.dtstart.getTime() - 1);
+  let found = x.rrule.after(cursor, true);
+  while (found && ex.has(x.key(found))) {
+    cursor = found;
+    found = x.rrule.after(cursor, false);
+  }
   return found ? x.occ(found) : null;
 }
 

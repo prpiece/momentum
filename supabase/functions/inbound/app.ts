@@ -5,19 +5,20 @@
  *
  *   POST /discord        Discord HTTP interactions (Ed25519), `/task …`
  *   POST /slack          Slack slash command `/momentum …` (signing secret)
- *   GET  /slack/install  starts a Slack install: a signed, expiring `state`, also kept in a cookie (SOC-21)
+ *   GET  /slack/install  starts a Slack install: a signed, expiring `state`, also kept in a cookie (SOC-21; `/webhook/<key>` still works)
  *   GET  /slack/oauth    Slack OAuth install redirect (checks that `state`)
  *   POST /telegram       Telegram bot webhook (secret token header), private chats only
- *   POST /webhook        the personal webhook, its secret in `X-Webhook-Secret` (SOC-21; `/webhook/<key>` still works): `{ "text": "…" }` adds, `{ "command": "…" }` runs a command (D288)
+ *   POST /webhook        the personal webhook, its secret in `X-Webhook-Secret` (SOC-21): `{ "text": "…" }` adds, `{ "command": "…" }` runs a command (D288)
  *   POST /send           a sent task from a signed-in friend (their access token)
  *   POST /digest         pg_cron's Digest run (shared secret)
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { seal, unseal } from "../_shared/seal.ts";
 import { digestText, runChat, runWebhook, type Chat, type Link } from "./bot.ts";
 
 export type Env = Partial<Record<
   | "SUPABASE_URL" | "SUPABASE_SERVICE_ROLE_KEY" | "DISCORD_PUBLIC_KEY" | "DISCORD_APP_ID" | "DISCORD_BOT_TOKEN"
-  | "SLACK_SIGNING_SECRET" | "SLACK_CLIENT_ID" | "SLACK_CLIENT_SECRET" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_SECRET" | "DIGEST_SECRET",
+  | "SLACK_SIGNING_SECRET" | "SLACK_CLIENT_ID" | "SLACK_CLIENT_SECRET" | "TELEGRAM_BOT_TOKEN" | "TELEGRAM_SECRET" | "DIGEST_SECRET" | "SLACK_TOKEN_KEY",
   string>>;
 export type Opts = { fetch?: typeof fetch; waitUntil?: (p: Promise<unknown>) => void; deadlineMs?: number; now?: () => number };
 
@@ -160,7 +161,7 @@ async function slackOAuth(req: Request, env: Env, db: SupabaseClient, f: typeof 
   // Counted only once Slack accepted the code, so callers that fail Slack's check can't use up the installs budget.
   const { data: ok } = await db.rpc("hit_rate", { p_key: "oauth:slack", p_max: 30, p_window: "1 hour" });
   if (!ok) return new Response("Too many installs. Try again later.", { status: 429 });
-  await db.from("slack_installs").upsert({ team_id: out.team.id, bot_token: out.access_token, installed_at: new Date().toISOString() });
+  await db.from("slack_installs").upsert({ team_id: out.team.id, bot_token: await seal(env.SLACK_TOKEN_KEY, out.access_token, out.team.id), installed_at: new Date().toISOString() });
   return new Response("Momentum is installed in your Slack workspace. Run /momentum help to start.", { headers: { "content-type": "text/plain; charset=utf-8" } });
 }
 
@@ -240,8 +241,12 @@ async function deliver(env: Env, db: SupabaseClient, f: typeof fetch, source: Li
   } else {
     const { data: install } = await db.from("slack_installs").select("bot_token").eq("team_id", reply.team_id).maybeSingle();
     if (!install) throw new Permanent("slack workspace not installed");
+    // Legacy rows hold the raw `xox…` token: seal them on first use.
+    let token = install.bot_token as string;
+    if (token.startsWith("xox")) await db.from("slack_installs").update({ bot_token: await seal(env.SLACK_TOKEN_KEY, token, reply.team_id) }).eq("team_id", reply.team_id);
+    else token = await unseal(env.SLACK_TOKEN_KEY, token, reply.team_id);
     const r = await (await ok(await f("https://slack.com/api/chat.postMessage", {
-      method: "POST", headers: { authorization: `Bearer ${install.bot_token}`, "content-type": "application/json" },
+      method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
       body: JSON.stringify({ channel: reply.user_id, text }),
     }))).json();
     if (!r.ok) throw SLACK_GONE.has(r.error) ? new Permanent(`slack ${r.error}`) : new Error(`slack ${r.error}`);
@@ -263,8 +268,8 @@ export async function handle(req: Request, env: Env, opts: Opts = {}): Promise<R
     if (path === "/telegram") return await telegram(req, env, db, opts, f);
     if (path === "/send") return await sendTask(req, db);
     if (path === "/digest") return await digest(req, env, db, f);
-    // The secret in a header keeps it out of request logs; the path form stays for one release (SOC-21).
-    // ponytail: drop the `/webhook/<key>` form once v1.2.5's header URLs have replaced the old ones.
+    // The secret travels in a header, out of request logs (SOC-21). The `/webhook/<key>` path form still works so copied URLs keep working.
+    // ponytail: the path form puts the secret in URLs and logs; drop it once users have re-copied header URLs.
     const key = path === "/webhook" ? req.headers.get("x-webhook-secret")?.trim() ?? "" : /^\/webhook\/([0-9a-f]{48})$/.exec(path)?.[1];
     if (key !== undefined) {
       if (!/^[0-9a-f]{48}$/.test(key)) return json({ error: "not found" }, 404);

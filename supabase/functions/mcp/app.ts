@@ -78,7 +78,8 @@ export function redirectOk(u: unknown): u is string {
   }
 }
 
-const ipOf = (req: Request) => (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "unknown").trim().slice(0, 64);
+// The platform proxy appends the caller's address last; earlier X-Forwarded-For entries are client-supplied.
+const ipOf = (req: Request) => (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",").at(-1) ?? "shared").trim().slice(0, 64);
 
 // ---------- metadata ----------
 
@@ -240,7 +241,8 @@ async function token(req: Request, b: Base, db: SupabaseClient, now: number): Pr
 }
 
 /** Revoking any of a connection's tokens revokes the connection (RFC 7009 allows it); always 200. */
-async function revoke(req: Request, b: Base, db: SupabaseClient): Promise<Response> {
+async function revoke(req: Request, b: Base, db: SupabaseClient, now: number): Promise<Response> {
+  if (!(await hit(db, `mcp:revoke:${ipOf(req)}`, 60, "1 minute"))) return json(b, { error: "slow_down" }, 429, { "retry-after": retryAfter(now, 60) });
   const f = new URLSearchParams(await req.text());
   const { data } = await db.from("agent_tokens").select("grant_id").eq("hash", await hashOf(f.get("token") ?? "")).maybeSingle();
   if (data) await db.from("agent_grants").delete().eq("id", data.grant_id);
@@ -252,6 +254,7 @@ async function revoke(req: Request, b: Base, db: SupabaseClient): Promise<Respon
 async function grantOf(req: Request, b: Base, db: SupabaseClient, now: number): Promise<AgentGrant & { account: string } | Response> {
   const bearer = /^Bearer (\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1];
   if (!bearer) return unauthorized(b, false);
+  if (!(await hit(db, `mcp:tok:${ipOf(req)}`, 600, "1 minute"))) return json(b, { error: "rate_limited" }, 429, { "retry-after": retryAfter(now, 60) });
   const { data } = await db.from("agent_tokens").select("resource, expires_at, grant:agent_grants(id, account_id, name, scopes, confirm_delete)")
     .eq("hash", await hashOf(bearer)).eq("kind", "access").maybeSingle();
   const g = data?.grant as unknown as GrantRow | null;
@@ -342,7 +345,7 @@ export async function handle(req: Request, env: Env, opts: Opts = {}): Promise<R
     if (req.method === "POST" && path === "/authorize/csrf") return await csrf(req, b, db, now);
     if (req.method === "POST" && path === "/authorize") return await authorize(req, b, db, now);
     if (req.method === "POST" && path === "/token") return await token(req, b, db, now);
-    if (req.method === "POST" && path === "/revoke") return await revoke(req, b, db);
+    if (req.method === "POST" && path === "/revoke") return await revoke(req, b, db, now);
     if (path === "") return req.method === "POST" ? await mcp(req, b, db, now) : new Response(null, { status: 405, headers: { allow: "POST", ...cors } });
     return json(b, { error: "not found" }, 404);
   } catch (e) {
