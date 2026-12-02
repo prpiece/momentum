@@ -168,8 +168,9 @@ describe("server version (D289)", () => {
 describe("the server functions' role", () => {
   // The live project gives the service role no table privileges by default (a local stack does), so
   // every direct read from `inbound` failed there. Every table any migration creates must be reachable.
-  const tables = [...new Set(readdirSync(MIGRATIONS).flatMap((f) =>
-    [...readFileSync(join(MIGRATIONS, f), "utf8").matchAll(/create table (?:if not exists )?public\.(\w+)/gi)].map((m) => m[1])))];
+  const sql = readdirSync(MIGRATIONS).map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
+  const dropped = new Set(sql.flatMap((t) => [...t.matchAll(/drop table (?:if exists )?public\.(\w+)/gi)].map((m) => m[1])));
+  const tables = [...new Set(sql.flatMap((t) => [...t.matchAll(/create table (?:if not exists )?public\.(\w+)/gi)].map((m) => m[1])))].filter((t) => !dropped.has(t));
 
   it.each(tables)("can read %s", async (t) => {
     const { error } = await admin().from(t).select("*").limit(1);

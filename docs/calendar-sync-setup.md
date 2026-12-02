@@ -64,7 +64,6 @@ npx supabase secrets set \
 
 - Leave out either provider's pair to keep it switched off: its Connect button then reports that it isn't set up.
 - `MS_TENANT` is `common` for work and personal accounts; use a tenant id to allow one organization only.
-- The `inbound` function seals Slack bot tokens the same way, with its own `SLACK_TOKEN_KEY` (also 32 random bytes, base64; `supabase secrets set SLACK_TOKEN_KEY=…`).
 - Never change `CALENDAR_TOKEN_KEY` once accounts are connected: the stored grants can't be opened with another key, and every user would have to reconnect.
 - `CALENDAR_PUBLIC_URL` is optional and only for a local stack, where `SUPABASE_URL` is an internal address: set it to the function's public base URL.
 

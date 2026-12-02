@@ -161,7 +161,7 @@ export default function Settings() {
       <Label>Trash</Label>
       <Button label="Deleted tasks" icon="trash-2" kind="secondary" onPress={() => router.push("/trash" as "/connections") /* typed routes regenerate on the next expo start */} />
       <Label>Connections</Label>
-      <Button label="Discord, Slack, Telegram and webhook" icon="link" kind="secondary" onPress={() => router.push("/connections")} />
+      <Button label="Telegram and webhook" icon="link" kind="secondary" onPress={() => router.push("/connections")} />
       <Text style={{ color: c.muted, marginTop: 24, fontSize: 13 }}>These settings sync with your other devices when you're signed in.</Text>
     </ScrollView>
     {dirty ? (

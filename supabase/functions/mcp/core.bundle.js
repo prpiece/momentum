@@ -2476,7 +2476,16 @@ function atLocalTime(date, hhmm) {
 	return new Date(y, m - 1, d, h, mi);
 }
 /** Minute-precision wall-clock key of `d` in the device's current zone (it moves if the zone changes; recurrence keys stay put via Recurrence.tz). */
-const wallKey = (d) => format(d, "yyyy-MM-dd'T'HH:mm");
+const wallKey = (d) => {
+	const k = format(d, "yyyy-MM-dd'T'HH:mm");
+	return [60, 30].some((m) => format(d.getTime() - m * 6e4, "yyyy-MM-dd'T'HH:mm") === k) ? `${k}#2` : k;
+};
+/** The instant a `wallKey` names: the first pass of an ambiguous wall time, or the second for a `#2` key. */
+function atWallKey(key) {
+	const d = atLocalTime(key.slice(0, 10), key.slice(11, 16));
+	if (!key.endsWith("#2")) return d;
+	return [60, 30].map((m) => new Date(d.getTime() + m * 6e4)).find((c) => wallKey(c) === key) ?? d;
+}
 const hhmm = (d) => format(d, "HH:mm");
 const zoneFormats = /* @__PURE__ */ new Map();
 function zoneFormat(tz) {
@@ -5383,7 +5392,7 @@ function keyOf(kind, floating) {
 	return floating.toISOString().slice(0, kind === "timed" ? 16 : 10);
 }
 function floatingOfKey(key) {
-	return /* @__PURE__ */ new Date(`${key.length === 10 ? `${key}T00:00` : key}:00.000Z`);
+	return /* @__PURE__ */ new Date(`${key.length === 10 ? `${key}T00:00` : key.slice(0, 16)}:00.000Z`);
 }
 /** The schedule a given occurrence of a series has (same duration as the anchor). */
 function scheduleForKey(base, key) {
@@ -5391,7 +5400,7 @@ function scheduleForKey(base, key) {
 		kind: "day",
 		date: key.slice(0, 10)
 	};
-	if (base.kind === "timed") return timed(atLocalTime(key.slice(0, 10), key.slice(11, 16)), durationMinutes(base) ?? 0);
+	if (base.kind === "timed") return timed(atWallKey(key), durationMinutes(base) ?? 0);
 	return base;
 }
 function occurrence(base, floating) {
@@ -6678,7 +6687,7 @@ const FEATURES = [
 	},
 	{
 		id: "connections",
-		title: "Add tasks from Discord, Slack, Telegram or a webhook",
+		title: "Add tasks from Telegram or a webhook",
 		howTo: "Settings → Connections shows a 6-digit code to link a chat, and a private webhook URL. Linked chats can add tasks, list your day and get a daily Digest.",
 		icon: "plus",
 		group: "Friends & sharing",
@@ -11375,10 +11384,29 @@ const afternoon = (chrono) => void chrono.refiners.unshift({ refine: (_ctx, resu
 	}
 	return results;
 } });
+/** Chrono fixes: "in 1 month" adds a calendar month, not 30 days (Jan 31 → Feb 28); "tonight at 12" is the midnight ending the day. */
+const calendarFixes = (chrono) => void chrono.refiners.push({ refine: (ctx, results) => {
+	const set = (c, t) => {
+		c.assign("year", t.getFullYear());
+		c.assign("month", t.getMonth() + 1);
+		c.assign("day", t.getDate());
+	};
+	for (const r of results) {
+		const mo = /^(?:in|within)\s+(\d{1,3}|an?|one)\s+months?$/i.exec(r.text.trim());
+		if (mo) set(r.start, addMonths(ctx.refDate, /^\d/.test(mo[1]) ? Number(mo[1]) : 1));
+		if (/\b(?:to)?night\b/i.test(r.text) && r.start.isCertain("hour") && r.start.get("hour") === 12) {
+			set(r.start, addDays(r.start.date(), 1));
+			r.start.assign("hour", 0);
+		}
+	}
+	return results;
+} });
 const chronoMdy = casual.clone();
 const chronoDmy = GB.clone();
 afternoon(chronoMdy);
 afternoon(chronoDmy);
+calendarFixes(chronoMdy);
+calendarFixes(chronoDmy);
 const CHRONO_OPTS = { forwardDate: true };
 /** Words that are ordinary language as often as dates: only a date when introduced by one of these (QA-08). */
 const AMBIGUOUS_DAY = /^(?:sat|sun|mon|wed|mar|may|march|now)$/i;
@@ -11391,23 +11419,7 @@ const DATE_INTRO = /\b(?:on|next|this|last|by|every|until|till|from|before|after
 function parseDates(text, now, strict = true) {
 	const chrono = dateOrder() === "dmy" ? chronoDmy : chronoMdy;
 	const midnight = new Map(chrono.parse(text, startOfDay(now), CHRONO_OPTS).map((r) => [r.index, r]));
-	return chrono.parse(text, now, CHRONO_OPTS).map((r) => r.start.isCertain("hour") ? r : midnight.get(r.index) ?? r).map((r) => {
-		const mo = /^(?:in|within)\s+(\d{1,3}|an?|one)\s+months?$/i.exec(r.text.trim());
-		if (mo) {
-			const t = addMonths(now, /^\d/.test(mo[1]) ? Number(mo[1]) : 1);
-			r.start.assign("year", t.getFullYear());
-			r.start.assign("month", t.getMonth() + 1);
-			r.start.assign("day", t.getDate());
-		}
-		if (/\bnight\b|\btonight\b/i.test(r.text) && r.start.isCertain("hour") && r.start.get("hour") === 12) {
-			const t = addDays(r.start.date(), 1);
-			r.start.assign("year", t.getFullYear());
-			r.start.assign("month", t.getMonth() + 1);
-			r.start.assign("day", t.getDate());
-			r.start.assign("hour", 0);
-		}
-		return r;
-	}).filter((r) => {
+	return chrono.parse(text, now, CHRONO_OPTS).map((r) => r.start.isCertain("hour") ? r : midnight.get(r.index) ?? r).filter((r) => {
 		if (!strict) return true;
 		if (/^(?:['’]s\b|-\p{L})/u.test(text.slice(r.index + r.text.length))) return false;
 		return !(AMBIGUOUS_DAY.test(r.text.trim()) && !DATE_INTRO.test(text.slice(0, r.index)));
@@ -12066,12 +12078,12 @@ function isScheduled(h, date) {
 	if (f.kind === "weekdays") return f.days.includes(fromLocalDate(date).getDay());
 	return true;
 }
-/** Days of the week that succeeded. Only days from the start date that have passed count (today too for build habits): unlogged limit/quit days succeed by default, so future days must not. */
+/** Days of the week that succeeded. Only days from the start date that have passed count (today too): an unlogged limit/quit day succeeds by default, so future days must not. */
 function weekDoneCount(h, checkins, weekStart, today) {
 	let n = 0;
 	for (let i = 0; i < 7; i++) {
 		const d = addDaysLocal(weekStart, i);
-		if (d < h.startDate || d > today || d === today && !isBuild(h) || isPausedOn(h, d)) continue;
+		if (d < h.startDate || d > today || isPausedOn(h, d)) continue;
 		if (isDone(h, checkins.get(d))) n++;
 	}
 	return n;

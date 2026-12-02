@@ -9,7 +9,7 @@ import * as core from "./core.bundle.js";
 import type { LocalDate, Schedule, Task, TaskList } from "./core.bundle.js";
 import { chatViews } from "./view.ts";
 
-export type Source = "discord" | "slack" | "telegram";
+export type Source = "telegram";
 /** The D288 permission older apps still write; `scopes` follows it on the server (D370). */
 export type Permission = "add" | "full";
 /** A chat link or the webhook as read from its row: `scopes` and `confirm_delete` are unchecked until `grantOf`. */
@@ -152,7 +152,7 @@ type Ctx = { db: SupabaseClient; link: Link; tz: string; dayEndHour: number; gra
 /** The row's scopes, checked at this boundary (D370). A row from before the scopes column falls back to its permission. */
 const grantOf = (link: Link): Grant => ({ scopes: core.grantScopes(link.scopes, link.permission), confirmDelete: link.confirm_delete !== false });
 
-const NAME: Record<Source, string> = { discord: "Discord", slack: "Slack", telegram: "Telegram" };
+const NAME: Record<Source, string> = { telegram: "Telegram" };
 
 /**
  * The refusal for a change, or null to go ahead. An `ask` goes ahead once the user approved this exact request in the

@@ -12,7 +12,7 @@ import { choose } from "@/ui/Sheet";
 import { run } from "@/social/actions";
 
 const CODE_MS = 10 * 60_000;
-const SOURCE = { discord: "Discord", slack: "Slack", telegram: "Telegram" } as const;
+const SOURCE = { telegram: "Telegram" } as const;
 /** The access choices on a sheet (D379): the presets that aren't current, then the Calendar and Delete toggles. */
 const accessChoices = (a: api.Access, kind: AgentGrant["kind"]) => [
   ...LEVELS.filter((l) => l.value !== levelOf(a.scopes)).map((l) => ({ value: { scopes: withLevel(a.scopes, l.value, kind), confirmDelete: a.confirmDelete }, label: l.label, icon: "lock" as const })),
@@ -59,7 +59,7 @@ export default function Connections() {
     return (
       <View style={{ padding: GUTTER }}>
         <Text variant="secondary" style={{ color: c.fg2 }}>
-          Sign in under Account to connect Discord, Slack, Telegram or an agent. Agents on a computer are set up in the desktop app.
+          Sign in under Account to connect Telegram or an agent. Agents on a computer are set up in the desktop app.
         </Text>
       </View>
     );
@@ -132,13 +132,11 @@ export default function Connections() {
               {code.value}
             </Text>
             <Text variant="meta" style={{ color: c.muted }}>{`Expires in ${clock(left)}. Send it from the chat you want to link:`}</Text>
-            <Text selectable style={mono}>{`Discord: /task link ${code.value}`}</Text>
-            <Text selectable style={mono}>{`Slack: /momentum link ${code.value}`}</Text>
             <Text selectable style={mono}>{`Telegram: link ${code.value}`}</Text>
           </>
         ) : (
           <Text variant="secondary" style={{ color: c.fg2 }}>
-            Get a one-time code, then send it to the Momentum bot in Discord, Slack or Telegram. Tasks you send from there land in your Inbox.
+            Get a one-time code, then send it to the Momentum bot in Telegram. Tasks you send from there land in your Inbox.
           </Text>
         )}
         <Button label={code ? "New code" : "Get a code"} icon="link" kind={code ? "secondary" : "primary"} onPress={link} />

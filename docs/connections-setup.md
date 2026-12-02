@@ -14,37 +14,10 @@ The bots and the webhook all run through one Edge Function, `inbound` (ADR 0008)
      ('inbound_url', 'https://<project>.supabase.co/functions/v1/inbound'),
      ('digest_secret', '<the digest secret>');
    ```
-4. Copy `supabase/functions/.env.example` to a file outside the repo, fill it in as you go through steps 2–4 below, and load it with `supabase secrets set --env-file <that file>`.
+4. Copy `supabase/functions/.env.example` to a file outside the repo, fill it in as you go through step 2 below, and load it with `supabase secrets set --env-file <that file>`.
 
-## 2. Discord
 
-1. https://discord.com/developers/applications → **New Application** → name it "Momentum".
-2. **General Information:** copy the *Application ID* (`DISCORD_APP_ID`) and *Public Key* (`DISCORD_PUBLIC_KEY`). Set **Interactions Endpoint URL** to `<base>/discord` and save (Discord sends a signed ping; it saves only once the function answers it, so deploy first).
-3. **Bot:** **Reset Token** and copy it (`DISCORD_BOT_TOKEN`). The Digest uses it to DM. Leave Message Content Intent off (the bot never reads messages).
-4. **Installation:** tick **User Install** and **Guild Install**. Install link: Discord Provided Link. Scopes: `applications.commands` for both, plus `bot` for Guild Install.
-5. Register the `/task` command once (replace the two values):
-   ```bash
-   curl -X PUT "https://discord.com/api/v10/applications/$DISCORD_APP_ID/commands" \
-     -H "Authorization: Bot $DISCORD_BOT_TOKEN" -H "Content-Type: application/json" \
-     -H "User-Agent: DiscordBot (https://github.com/prpiece/momentum, 1.2.1)" \
-     -d '[{"name":"task","description":"Momentum: add, today, done 2, help…","type":1,"integration_types":[0,1],"contexts":[0,1,2],"options":[{"name":"command","description":"e.g. add buy milk tomorrow","type":3,"required":true}]}]'
-   ```
-   On Windows PowerShell, inline JSON gets split at the spaces (Discord answers "invalid JSON", code 50109), and `Invoke-RestMethod` is blocked by Discord's firewall ("internal network error", code 40333). Save the JSON to a file and send it with `curl.exe`:
-   ```powershell
-   '[{"name":"task","description":"Momentum: add, today, done 2, help","type":1,"integration_types":[0,1],"contexts":[0,1,2],"options":[{"name":"command","description":"e.g. add buy milk tomorrow","type":3,"required":true}]}]' | Set-Content -Encoding ascii "$env:TEMP\task-command.json"
-   curl.exe -X PUT "https://discord.com/api/v10/applications/$env:DISCORD_APP_ID/commands" -H "Authorization: Bot $env:DISCORD_BOT_TOKEN" -H "Content-Type: application/json" -H "User-Agent: DiscordBot (https://github.com/prpiece/momentum, 1.2.1)" --data-binary "@$env:TEMP\task-command.json"
-   ```
-   Success prints the command back as JSON with `"name":"task"`.
-
-## 3. Slack
-
-1. https://api.slack.com/apps → **Create New App** → From scratch → "Momentum".
-2. **Basic Information:** copy *Signing Secret* (`SLACK_SIGNING_SECRET`), *Client ID* (`SLACK_CLIENT_ID`) and *Client Secret* (`SLACK_CLIENT_SECRET`).
-3. **Slash Commands** → Create: command `/momentum`, Request URL `<base>/slack`, short description "Add and see your tasks", usage hint `add buy milk tomorrow · today · help`.
-4. **OAuth & Permissions:** Redirect URL `<base>/slack/oauth`. Bot token scopes: `commands`, `chat:write`, `im:write`.
-5. **Manage Distribution:** turn on *Public Distribution* (no Marketplace listing needed). Install from `<base>/slack/install`, not Slack's own *Sharable URL*: the install link signs an expiring `state` and keeps it in a cookie, and the callback refuses an install it didn't start (SOC-21). The function stores each workspace's bot token for the Digest.
-
-## 4. Telegram
+## 2. Telegram
 
 1. Message [@BotFather](https://t.me/BotFather): `/newbot`, name it, copy the token (`TELEGRAM_BOT_TOKEN`).
 2. Pick a random secret (`TELEGRAM_SECRET`, letters, digits, `_` and `-` only).
@@ -54,13 +27,13 @@ The bots and the webhook all run through one Edge Function, `inbound` (ADR 0008)
    ```
 4. In BotFather, `/setprivacy` → Enable (the bot only answers in private chats anyway).
 
-## 5. Keep-alive
+## 3. Keep-alive
 
 In GitHub → Settings → Secrets and variables → Actions → **Variables**, add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (the same public values as `.env`). `.github/workflows/keepalive.yml` reads `server_meta` twice a week so the free project never pauses.
 
 ## Using it
 
-Settings → Connections → **Link a chat** shows an 8-digit code for 10 minutes. A newly linked chat can only add tasks until you set it to Full access. Send `/task link <code>` (Discord), `/momentum link <code>` (Slack) or `link <code>` (Telegram), then `help`. **Webhook** gives a secret URL that takes `POST {"text": "buy milk tomorrow"}` (adds a task) or `POST {"command": "today"}` (runs a command; the reply is in `{"ok": true, "reply": "…"}`).
+Settings → Connections → **Link a chat** shows an 8-digit code for 10 minutes. A newly linked chat can only add tasks until you set it to Full access. Send `link <code>` to the Telegram bot, then `help`. **Webhook** gives a secret URL that takes `POST {"text": "buy milk tomorrow"}` (adds a task) or `POST {"command": "today"}` (runs a command; the reply is in `{"ok": true, "reply": "…"}`).
 
 Every connection has the same commands (D288), the same ones the CLI has:
 

@@ -150,12 +150,12 @@ describe("per-caller rate limits come before the global ones", () => {
     const ext = uid();
     const link = (code: string) => admin().rpc("link_chat", { p_code: code, p_source: "telegram", p_external: ext, p_label: null, p_reply: {} });
     const allBefore = await bucket("link:all");
-    for (let i = 0; i < 60; i++) expect((await link("00000000")).data).toBeNull();
-    expect(await bucket(`link:telegram:${ext}`)).toBe(60); // a raise would have rolled these back
-    expect(await bucket("link:all")).toBeGreaterThanOrEqual(allBefore + 60);
+    for (let i = 0; i < 10; i++) expect((await link("00000000")).data).toBeNull();
+    expect(await bucket(`link:telegram:${ext}`)).toBe(10); // a raise would have rolled these back
+    expect(await bucket("link:all")).toBeGreaterThanOrEqual(allBefore + 10);
     const code = await rpc<string>((await user()).db, "create_link_code");
     const allBeforeLast = await bucket("link:all");
-    expect((await link(code)).data).toBeNull(); // the 61st: refused by its own key, code untouched
+    expect((await link(code)).data).toBeNull(); // the 11th: refused by its own key, code untouched
     expect(await bucket("link:all")).toBe(allBeforeLast); // so it never reached the global key
     expect((await admin().from("link_codes").select("code").eq("code", code)).data).toHaveLength(1);
   }, 120_000);

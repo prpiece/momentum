@@ -15,7 +15,7 @@ import { ConnectionRow } from "./ConnectionRow";
 import { SubscriptionsPanel } from "./SubscriptionsPanel";
 
 const CODE_MS = 10 * 60_000;
-const SOURCE: Record<api.Connection["source"], string> = { discord: "Discord", slack: "Slack", telegram: "Telegram" };
+const SOURCE: Record<api.Connection["source"], string> = { telegram: "Telegram" };
 
 const fail = (e: unknown, fallback: string) => toast(e instanceof api.SocialError ? e.message : fallback);
 
@@ -60,12 +60,6 @@ function LinkChat({ onLinked }: { onLinked: () => void }) {
         code && <p className="text-[length:var(--fs-sm)] text-muted">That code expired. Get a new one.</p>
       )}
       <ul className="space-y-1 text-[length:var(--fs-sm)] text-muted">
-        <li>
-          Discord: <code>/task link {code?.value ?? "12345678"}</code>
-        </li>
-        <li>
-          Slack: <code>/momentum link {code?.value ?? "12345678"}</code>
-        </li>
         <li>
           Telegram: send <code>link {code?.value ?? "12345678"}</code> to the bot
         </li>
@@ -233,7 +227,7 @@ export function ChatsSection() {
   }, [account]);
   useEffect(load, [load]);
 
-  if (!account) return <NeedAccount what="Linking Discord, Slack or Telegram, and the webhook" />;
+  if (!account) return <NeedAccount what="Linking Telegram and the webhook" />;
   if (behind) return <ServerUpdateNotice />;
   return (
     <>

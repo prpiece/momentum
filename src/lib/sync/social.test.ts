@@ -10,7 +10,7 @@ beforeEach(() => rpc.mockReset());
 
 describe("connections", () => {
   it("reads scopes, falling back to the permission on an older server", async () => {
-    rpc.mockResolvedValue({ data: [{ id: "1", source: "slack", permission: "full", scopes: ["read"], confirm_delete: false }, { id: "2", source: "discord", permission: "full" }], error: null });
+    rpc.mockResolvedValue({ data: [{ id: "1", source: "telegram", permission: "full", scopes: ["read"], confirm_delete: false }, { id: "2", source: "telegram", permission: "full" }], error: null });
     expect((await api.myConnections()).map((c) => [c.scopes, c.confirmDelete])).toEqual([[["read"], false], [["read", "add", "write", "delete"], true]]);
   });
   it("sets chat and webhook access, and remote agents, through the server calls", async () => {

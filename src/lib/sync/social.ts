@@ -24,7 +24,7 @@ export type OutgoingTask = { id: string; recipientId: string; handle: string | n
 export type BuddyHabit = { owner: Profile; habitId: string; name: string; today: number; canNudge: boolean };
 export type MyBuddy = { habitId: string; buddyId: string; handle: string | null; nudges: boolean };
 export type TaskComment = Profile & { commentId: string; body: string; createdAt: string; editedAt: string | null; mine: boolean };
-export type Connection = { id: string; source: "discord" | "slack" | "telegram"; label: string | null; digestTime: string | null; createdAt: string; scopes: AgentScope[]; confirmDelete: boolean };
+export type Connection = { id: string; source: "telegram"; label: string | null; digestTime: string | null; createdAt: string; scopes: AgentScope[]; confirmDelete: boolean };
 /** What a connection may do (D370, D379). */
 export type Access = { scopes: AgentScope[]; confirmDelete: boolean };
 /** An agent signed in to the hosted MCP server (D372). */
@@ -286,7 +286,7 @@ export async function createLinkCode(): Promise<string> {
 }
 export const myConnections = async (): Promise<Connection[]> =>
   all(await call("my_connections"), (r) =>
-    typeof r.id === "string" && oneOf(r.source, ["discord", "slack", "telegram"] as const)
+    typeof r.id === "string" && oneOf(r.source, ["telegram"] as const)
       ? { id: r.id, source: r.source, label: str(r.label), digestTime: str(r.digest_time)?.slice(0, 5) ?? null, createdAt: str(r.created_at) ?? "", scopes: grantScopes(r.scopes, r.permission), confirmDelete: r.confirm_delete !== false } : null);
 export const setConnectionScopes = (id: string, a: Access) => call("set_connection_scopes", { p_id: id, p_scopes: a.scopes, p_confirm_delete: a.confirmDelete }).then(() => undefined);
 export const webhookAccess = async (): Promise<Access | null> => {

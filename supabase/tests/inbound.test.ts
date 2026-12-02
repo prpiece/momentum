@@ -4,7 +4,6 @@
  * replies and the Digest. Outbound platform calls go to a recording fetch, never the network.
  */
 import { readFileSync } from "node:fs";
-import { webcrypto } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { handle, REPLY_DEADLINE_MS, type Env, type Opts } from "../functions/inbound/app";
 import { fromWall, parseClock, parseCommand, runChat, sendError, SERVER_PROBLEM, toWall } from "../functions/inbound/bot";
@@ -12,65 +11,31 @@ import { bundle, OUT } from "../../scripts/bundle-inbound.mjs";
 import { parseActivity, type Row } from "../../src/db/rows";
 import { admin, replica, rpc, SECRET, send, uid, URL, user, type User } from "./helpers";
 
-const subtle = webcrypto.subtle;
-let discordKeys: CryptoKeyPair;
 let env: Env;
 const calls: { url: string; init?: RequestInit }[] = [];
 const recorder: typeof fetch = async (url, init) => {
   calls.push({ url: String(url), init });
   const u = String(url);
-  if (u.includes("/users/@me/channels")) return Response.json({ id: "dm1" });
-  if (u.includes("slack.com/api/oauth.v2.access")) return Response.json({ ok: true, team: { id: "T1" }, access_token: "xoxb-test" });
-  if (u.includes("slack.com/api")) return Response.json({ ok: true });
   return Response.json({ ok: true });
 };
 const opts: Opts = { fetch: recorder, waitUntil: () => undefined };
 const base = "http://local/functions/v1/inbound";
-const hexOf = (b: ArrayBuffer) => Buffer.from(b).toString("hex");
 
-beforeAll(async () => {
-  discordKeys = (await subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
-  env = {
-    SUPABASE_URL: URL, SUPABASE_SERVICE_ROLE_KEY: SECRET, DISCORD_APP_ID: "app1", DISCORD_BOT_TOKEN: "bot",
-    DISCORD_PUBLIC_KEY: hexOf(await subtle.exportKey("raw", discordKeys.publicKey)),
-    SLACK_SIGNING_SECRET: "slack-secret", SLACK_CLIENT_ID: "cid", SLACK_CLIENT_SECRET: "csecret",
-    TELEGRAM_BOT_TOKEN: "tg", TELEGRAM_SECRET: "tg-secret", DIGEST_SECRET: "digest-secret",
-    SLACK_TOKEN_KEY: btoa(String.fromCharCode(...new Uint8Array(32).fill(9))),
-  };
+beforeAll(() => {
+  env = { SUPABASE_URL: URL, SUPABASE_SERVICE_ROLE_KEY: SECRET, TELEGRAM_BOT_TOKEN: "tg", TELEGRAM_SECRET: "tg-secret", DIGEST_SECRET: "digest-secret" };
 });
 
-// ---------- requests as each platform signs them ----------
-
-async function discordReq(body: unknown, sign = true, o = opts) {
-  const text = JSON.stringify(body);
-  const ts = String(Math.floor(Date.now() / 1000));
-  const sig = sign ? hexOf(await subtle.sign("Ed25519", discordKeys.privateKey, new TextEncoder().encode(ts + text))) : "00".repeat(64);
-  return handle(new Request(`${base}/discord`, { method: "POST", body: text, headers: { "x-signature-ed25519": sig, "x-signature-timestamp": ts } }), env, o);
-}
-const discordCmd = (userId: string, command: string, o = opts) =>
-  discordReq({ type: 2, token: "itoken", data: { name: "task", options: [{ name: "command", type: 3, value: command }] }, member: { user: { id: userId, username: "d" } } }, true, o);
-
-async function slackReq(params: Record<string, string>, secret = "slack-secret", ts = Math.floor(Date.now() / 1000)) {
-  const body = new URLSearchParams(params).toString();
-  const { createHmac } = await import("node:crypto");
-  const sig = `v0=${createHmac("sha256", secret).update(`v0:${ts}:${body}`).digest("hex")}`;
-  return handle(new Request(`${base}/slack`, { method: "POST", body, headers: { "x-slack-signature": sig, "x-slack-request-timestamp": String(ts) } }), env, opts);
-}
-const slackCmd = (team: string, userId: string, text: string) =>
-  slackReq({ command: "/momentum", text, team_id: team, user_id: userId, user_name: "s", response_url: "https://hooks.slack.com/commands/x" });
+// ---------- requests as Telegram sends them ----------
 
 const tgReq = (update: unknown, secret = "tg-secret") =>
   handle(new Request(`${base}/telegram`, { method: "POST", body: JSON.stringify(update), headers: { "x-telegram-bot-api-secret-token": secret } }), env, opts);
 let tgSeq = Date.now();
 const tgMsg = (fromId: number, text: string, type = "private") => tgReq({ update_id: ++tgSeq, message: { text, chat: { id: fromId, type }, from: { id: fromId, username: "t" } } });
 
+const tgCmd = (chatId: string, text: string, o = opts) =>
+  handle(new Request(`${base}/telegram`, { method: "POST", body: JSON.stringify({ update_id: ++tgSeq, message: { text, chat: { id: Number(chatId), type: "private" }, from: { id: Number(chatId), username: "t" } } }), headers: { "x-telegram-bot-api-secret-token": "tg-secret" } }), env, o);
+const cid = () => String(Math.floor(Math.random() * 1e9));
 const tgText = async (r: Response) => ((await r.json()) as { text?: string }).text ?? "";
-const discordText = async (r: Response) => {
-  const j = (await r.json()) as { type: number; data: { content: string; flags: number } };
-  expect(j.data.flags).toBe(64); // ephemeral: only the user sees it
-  return j.data.content;
-};
-
 /** New links start add-only (SOC-06); most tests here exercise every command, so raise them. */
 const full = async (u: User) => void (await admin().from("chat_links").update({ permission: "full" }).eq("account_id", u.id));
 
@@ -124,7 +89,7 @@ describe("the shared domain bundle", () => {
     expect(parseCommand("/task list", true)).toEqual({ cmd: "list", arg: "" });
     expect(parseCommand("/tasklist")).toBeNull();
     expect(parseCommand("/momentumx")).toBeNull();
-    expect(parseCommand("Update the report")).toEqual({ cmd: "update", arg: "the report" }); // Slack/Discord/webhook: unchanged
+    expect(parseCommand("Update the report")).toEqual({ cmd: "update", arg: "the report" }); // webhook: unchanged
     expect(parseClock("7pm")).toBe("19:00");
     expect(parseClock("25:00")).toBeNull();
     for (const bad of ["13pm", "13am", "0pm", "0am"]) expect(parseClock(bad)).toBeNull();
@@ -138,10 +103,7 @@ describe("the shared domain bundle", () => {
 });
 
 describe("caller verification", () => {
-  it("refuses a bad signature from every source", async () => {
-    expect((await discordReq({ type: 1 }, false)).status).toBe(401);
-    expect((await slackReq({ text: "help", team_id: "T", user_id: "U" }, "wrong")).status).toBe(401);
-    expect((await slackReq({ text: "help", team_id: "T", user_id: "U" }, "slack-secret", Math.floor(Date.now() / 1000) - 600)).status).toBe(401);
+  it("refuses a bad signature ", async () => {
     expect((await tgReq({ message: { text: "help" } }, "wrong")).status).toBe(401);
     expect((await handle(new Request(`${base}/webhook/${"0".repeat(48)}`, { method: "POST", body: '{"text":"x"}' }), env, opts)).status).toBe(404);
     expect((await handle(new Request(`${base}/digest`, { method: "POST", headers: { "x-digest-secret": "nope" } }), env, opts)).status).toBe(401);
@@ -149,16 +111,13 @@ describe("caller verification", () => {
     expect((await handle(new Request(`${base}/send`, { method: "POST", body: "{}", headers: { authorization: "Bearer forged" } }), env, opts)).status).toBe(401);
   });
 
-  it("answers Discord's ping", async () => {
-    expect(await (await discordReq({ type: 1 })).json()).toEqual({ type: 1 });
-  });
 });
 
 describe("linking", () => {
   it("an unlinked chat only gets instructions", async () => {
-    const id = uid();
-    expect(await discordText(await discordCmd(id, "today"))).toContain("Settings → Connections");
-    expect(await discordText(await discordCmd(id, "add buy milk"))).toContain("isn't linked");
+    const id = cid();
+    expect(await tgText(await tgCmd(id, "today"))).toContain("Settings → Connections");
+    expect(await tgText(await tgCmd(id, "add buy milk"))).toContain("isn't linked");
   });
 
   it("replays, stale or oversized requests and retries are dropped", async () => {
@@ -169,47 +128,25 @@ describe("linking", () => {
     expect(await (await tg(update)).json()).toEqual({}); // same update_id: skipped
     expect((await tg("x".repeat(20000))).status).toBe(413);
     expect((await tg("{")).status).toBe(400);
-    // Discord: a signature older than 5 minutes is refused, and so is a token that isn't URL-safe.
-    const stale = JSON.stringify({ type: 2, id: "i1", token: "t" });
-    const ts = String(Math.floor(Date.now() / 1000) - 600);
-    const sig = hexOf(await subtle.sign("Ed25519", discordKeys.privateKey, new TextEncoder().encode(ts + stale)));
-    expect((await handle(new Request(`${base}/discord`, { method: "POST", body: stale, headers: { "x-signature-ed25519": sig, "x-signature-timestamp": ts } }), env, opts)).status).toBe(401);
-    expect((await discordReq({ type: 2, id: "i2", token: "../x", data: {}, member: { user: { id: "1" } } })).status).toBe(400);
-    // Slack retries are acknowledged without running.
-    const sbody = new URLSearchParams({ command: "/momentum", text: "help", team_id: "T", user_id: "U" }).toString();
-    const sts = Math.floor(Date.now() / 1000);
-    const { createHmac } = await import("node:crypto");
-    const ssig = `v0=${createHmac("sha256", "slack-secret").update(`v0:${sts}:${sbody}`).digest("hex")}`;
-    const retry = await handle(new Request(`${base}/slack`, { method: "POST", body: sbody, headers: { "x-slack-signature": ssig, "x-slack-request-timestamp": String(sts), "x-slack-retry-num": "1" } }), env, opts);
-    expect(await retry.json()).toEqual({});
   });
 
   it("codes link once, expire after 10 minutes, and unlink removes the binding", async () => {
     const u = await user();
     const code = await rpc<string>(u.db, "create_link_code");
     expect(code).toMatch(/^[A-HJ-NP-Z2-9]{10}$/);
-    const id = uid();
-    expect(await discordText(await discordCmd(id, `link ${code}`))).toContain("Linked");
-    expect(await discordText(await discordCmd(uid(), `link ${code}`))).toContain("didn't work");
-    expect((await rpc<{ source: string }[]>(u.db, "my_connections")).map((c) => c.source)).toEqual(["discord"]);
-    expect(await discordText(await discordCmd(id, "unlink"))).toContain("Unlinked");
-    expect(await discordText(await discordCmd(id, "today"))).toContain("isn't linked");
+    const id = cid();
+    expect(await tgText(await tgCmd(id, `link ${code}`))).toContain("Linked");
+    expect(await tgText(await tgCmd(cid(), `link ${code}`))).toContain("didn't work");
+    expect((await rpc<{ source: string }[]>(u.db, "my_connections")).map((c) => c.source)).toEqual(["telegram"]);
+    expect(await tgText(await tgCmd(id, "unlink"))).toContain("Unlinked");
+    expect(await tgText(await tgCmd(id, "today"))).toContain("isn't linked");
 
     const old = await rpc<string>(u.db, "create_link_code");
     await admin().from("link_codes").update({ expires_at: new Date(Date.now() - 1000).toISOString() }).eq("code", old);
-    expect(await discordText(await discordCmd(uid(), `link ${old}`))).toContain("didn't work");
+    expect(await tgText(await tgCmd(cid(), `link ${old}`))).toContain("didn't work");
     // Codes and links are invisible to the client tables.
     expect((await u.db.from("link_codes").select("*")).data ?? []).toEqual([]);
     expect((await u.db.from("chat_links").select("*")).data ?? []).toEqual([]);
-  });
-
-  it("links Slack per workspace user, with ephemeral replies", async () => {
-    const u = await user();
-    const code = await rpc<string>(u.db, "create_link_code");
-    const r = await slackCmd("T9", `U${uid().slice(0, 6)}`, `link ${code}`);
-    const j = (await r.json()) as { response_type: string; text: string };
-    expect(j).toMatchObject({ response_type: "ephemeral" });
-    expect(j.text).toContain("Linked");
   });
 
   it("Telegram only reads private chats", async () => {
@@ -319,18 +256,6 @@ describe("commands", () => {
     expect(await chat("help")).toContain("send @friend");
   });
 
-  it("the Slack and Discord paths run the same commands", async () => {
-    const code = await rpc<string>(u.db, "create_link_code");
-    const did = uid();
-    await discordCmd(did, `link ${code}`);
-    await full(u);
-    expect(await discordText(await discordCmd(did, "list work"))).toContain("1. ");
-    const code2 = await rpc<string>(u.db, "create_link_code");
-    const su = `U${uid().slice(0, 8)}`;
-    await slackCmd("T7", su, `link ${code2}`);
-    await full(u);
-    expect(((await (await slackCmd("T7", su, "list work")).json()) as { text: string }).text).toContain("1. ");
-  });
 });
 
 describe("every command from every connection (D288)", () => {
@@ -544,15 +469,14 @@ describe("speed and limits", () => {
   it("defers a slow reply and follows up privately", async () => {
     const u = await user();
     const code = await rpc<string>(u.db, "create_link_code");
-    const did = uid();
-    await discordCmd(did, `link ${code}`);
+    const did = String(Math.floor(Math.random() * 1e9));
+    await tgCmd(did, `link ${code}`);
     await full(u);
     let done!: Promise<unknown>;
-    const r = await discordCmd(did, "today", { ...opts, deadlineMs: 0, waitUntil: (p) => void (done = p) });
-    expect(await r.json()).toEqual({ type: 5, data: { flags: 64 } });
+    const r = await tgCmd(did, "today", { ...opts, deadlineMs: 0, waitUntil: (p) => void (done = p) });
+    expect(await r.json()).toEqual({});
     await done;
-    const follow = calls.findLast((c) => c.url.includes("/webhooks/app1/itoken/messages/@original"));
-    expect(follow?.init?.method).toBe("PATCH");
+    expect(calls.findLast((c) => c.url.includes("/sendMessage"))?.init?.method).toBe("POST");
   });
 
   it("allows 60 commands an hour per linked chat", async () => {
@@ -650,86 +574,12 @@ describe("the Digest", () => {
   });
 });
 
-describe("Slack install", () => {
-  /** Starts an install the way a browser does: the redirect's `state`, and the cookie it set. */
-  async function start(now = Date.now()) {
-    const r = await handle(new Request(`${base}/slack/install`), env, { ...opts, now: () => now });
-    expect(r.status).toBe(302);
-    const to = new globalThis.URL(r.headers.get("location")!);
-    expect(to.origin + to.pathname).toBe("https://slack.com/oauth/v2/authorize");
-    return { state: to.searchParams.get("state")!, cookie: r.headers.get("set-cookie")!.split(";")[0] };
-  }
-  /** A fresh address per call, so no test shares the per-address bucket. */
-  const addr = () => `203.0.113.${Math.floor(Math.random() * 250)}:${uid()}`;
-  const callback = (q: string, cookie?: string) => handle(new Request(`${base}/slack/oauth?${q}`, { headers: { "cf-connecting-ip": addr(), ...(cookie ? { cookie } : {}) } }), env, opts);
-  const stayInHour = async () => {
-    const left = 3600 - ((Date.now() / 1000) % 3600);
-    if (left < 30) await new Promise((r) => setTimeout(r, (left + 1) * 1000));
-  };
-
-  it("SOC-21: refuses a callback without the state this browser was given, an altered one, or an expired one", async () => {
-    const { state, cookie } = await start();
-    expect((await callback("code=abc")).status).toBe(400);
-    expect((await callback(`code=abc&state=${encodeURIComponent(state)}`)).status).toBe(400); // another browser
-    expect((await callback(`code=abc&state=${encodeURIComponent(state.replace(/.$/, (c) => (c === "0" ? "1" : "0")))}`, cookie)).status).toBe(400);
-    const old = await start(Date.now() - 11 * 60_000);
-    expect((await callback(`code=abc&state=${encodeURIComponent(old.state)}`, old.cookie)).status).toBe(400);
-    expect(calls.some((c) => c.url.includes("oauth.v2.access"))).toBe(false);
-  });
-
-  it("a code Slack rejects doesn't use up the installs budget", async () => {
-    const hits = async () => (await admin().from("rate_counts").select("n").eq("key", "oauth:slack")).data?.reduce((t, r) => t + r.n, 0) ?? 0;
-    await stayInHour();
-    const before = await hits();
-    const { state, cookie } = await start();
-    const rejecting: Opts = { ...opts, fetch: async () => Response.json({ ok: false }) };
-    const r = await handle(new Request(`${base}/slack/oauth?code=bad&state=${encodeURIComponent(state)}`, { headers: { cookie, "cf-connecting-ip": addr() } }), env, rejecting);
-    expect(r.status).toBe(400);
-    expect(await hits()).toBe(before);
-  });
-
-  it("a reusable state can't drive unlimited calls to Slack: one address is cut off before the call", async () => {
-    await stayInHour();
-    const { state, cookie } = await start();
-    const ip = addr();
-    let slackCalls = 0;
-    const rejecting: Opts = { ...opts, fetch: async () => { slackCalls++; return Response.json({ ok: false }); } };
-    const go = () => handle(new Request(`${base}/slack/oauth?code=junk&state=${encodeURIComponent(state)}`, { headers: { cookie, "cf-connecting-ip": ip } }), env, rejecting);
-    for (let i = 0; i < 10; i++) expect((await go()).status).toBe(400);
-    expect((await go()).status).toBe(429);
-    expect(slackCalls).toBe(10);
-  });
-
-  it("the installs budget (30 an hour) is checked after Slack accepts the code", async () => {
-    await stayInHour();
-    try {
-      for (let i = 0; i < 30; i++) await rpc(admin(), "hit_rate", { p_key: "oauth:slack", p_max: 30, p_window: "1 hour" });
-      const { state, cookie } = await start();
-      expect((await callback(`code=abc&state=${encodeURIComponent(state)}`, cookie)).status).toBe(429);
-    } finally {
-      await admin().from("rate_counts").delete().eq("key", "oauth:slack"); // don't starve the install test below
-    }
-  });
-
-  it("stores the workspace's bot token server-side only", async () => {
-    const { state, cookie } = await start();
-    const r = await callback(`code=abc&state=${encodeURIComponent(state)}`, cookie);
-    expect(r.status).toBe(200);
-    expect((await admin().from("slack_installs").select("team_id").eq("team_id", "T1")).data).toEqual([{ team_id: "T1" }]);
-    const stored = (await admin().from("slack_installs").select("bot_token").eq("team_id", "T1").single()).data?.bot_token as string;
-    expect(stored).toBeTruthy();
-    expect(stored.startsWith("xox")).toBe(false); // sealed, not plaintext
-    const u = await user();
-    expect((await u.db.from("slack_installs").select("*")).data ?? []).toEqual([]);
-  });
-});
-
 describe("a failed chat lookup", () => {
   it("says the server had a problem instead of 'not linked'", async () => {
     const failing = { message: "permission denied for table chat_links", code: "42501" };
     const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => ({ data: null, error: failing }) };
     const db = { from: () => chain, rpc: async () => ({ data: true, error: null }) } as unknown as Parameters<typeof runChat>[0];
-    const chat = { source: "discord" as const, externalId: "1", label: null, reply: {} };
+    const chat = { source: "telegram" as const, externalId: "1", label: null, reply: {} };
     expect(await runChat(db, chat, "today")).toBe(SERVER_PROBLEM);
   });
 });
@@ -738,13 +588,13 @@ describe("a link with a wrong code", () => {
   it("gets the usual 'didn't work' reply when link_chat returns null", async () => {
     const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => ({ data: null, error: null }) };
     const db = { from: () => chain, rpc: async (fn: string) => ({ data: fn === "link_chat" ? null : true, error: null }) } as unknown as Parameters<typeof runChat>[0];
-    const chat = { source: "discord" as const, externalId: "1", label: null, reply: {} };
+    const chat = { source: "telegram" as const, externalId: "1", label: null, reply: {} };
     expect(await runChat(db, chat, "link 12345678")).toContain("That code didn't work");
   });
 });
 
 describe("the reply deadline", () => {
-  it("leaves room for a cold start inside Discord's and Slack's 3 seconds", () => {
+  it("leaves room for a cold start inside Telegram's 3 seconds", () => {
     const measuredColdStartMs = 2300; // the live project, 2026-11-15
     expect(measuredColdStartMs + REPLY_DEADLINE_MS).toBeLessThan(3000);
   });
