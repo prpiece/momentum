@@ -92,8 +92,8 @@ export function StepDeadline({ onSkip, onNext }: { onSkip: () => void; onNext: (
           What is it
           <input className="input h-11 text-[length:var(--fs-lg)] font-normal text-fg" value={what} onChange={(e) => setWhat(e.target.value)} placeholder="Chem final exam" autoFocus />
         </label>
-        <div className="flex gap-2.5">
-          <label className="flex flex-1 flex-col gap-1.5 text-[length:var(--fs-sm)] font-semibold text-fg-2">
+        <div className="flex gap-2.5 max-[719px]:flex-col">
+          <label className="flex min-w-0 flex-1 flex-col gap-1.5 text-[length:var(--fs-sm)] font-semibold text-fg-2">
             When
             <input type="date" className="input h-11 text-[length:var(--fs-lg)] font-normal tabular-nums text-fg" min={addDaysLocal(today, 1)} value={when} onChange={(e) => setWhen(e.target.value)} />
           </label>

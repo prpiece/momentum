@@ -530,6 +530,8 @@ html.vt-rows::view-transition-old(*):only-child { animation: fade-out var(--dur-
 html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] [data-close-button] { position: static; transform: none; order: 9; width: 28px; height: 28px; border: 0; border-radius: var(--r-control); background: transparent; color: var(--muted); }
 html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] [data-close-button]:hover { background: var(--surface-2); color: var(--fg); }
 html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] [data-close-button]:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
+/* Sonner pins the phone toaster with left and right offsets but also width: 100%, which pushes it past the right edge. */
+@media (max-width: 600px) { html [data-sonner-toaster] { width: auto; } }
 
 /* The tick draws along its stroke (transitions.dev "Checkbox check", D208). Lucide's check path is ~23 units long. */
 @keyframes check-draw {
