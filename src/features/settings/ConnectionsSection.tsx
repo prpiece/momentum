@@ -7,124 +7,11 @@ import { confirm } from "../../stores/ui";
 import { openSettingsPage } from "../../stores/settings";
 import { copyText } from "../friends/attempt";
 import { ServerUpdateNotice } from "../friends/ServerUpdateNotice";
-import { useNow } from "../focus/FocusView";
 import { CalendarAccountsSection } from "./CalendarAccountsSection";
-import { accessLabel } from "../../domain/agentPermissions";
 import { AccessPicker } from "./AccessPicker";
-import { ConnectionRow } from "./ConnectionRow";
 import { SubscriptionsPanel } from "./SubscriptionsPanel";
 
-const CODE_MS = 10 * 60_000;
-const SOURCE: Record<api.Connection["source"], string> = { telegram: "Telegram" };
-
 const fail = (e: unknown, fallback: string) => toast(e instanceof api.SocialError ? e.message : fallback);
-
-function LinkChat({ onLinked }: { onLinked: () => void }) {
-  const [code, setCode] = useState<{ value: string; until: number } | null>(null);
-  const now = useNow(code !== null);
-  const left = code ? Math.max(0, code.until - now) : 0;
-
-  // A linked chat shows up shortly after the code is used; check every few seconds while it's valid.
-  useEffect(() => {
-    if (!code || left <= 0) return;
-    const id = setInterval(onLinked, 5000);
-    return () => clearInterval(id);
-  }, [code, left <= 0, onLinked]);
-
-  const make = async () => {
-    try {
-      setCode({ value: await api.createLinkCode(), until: Date.now() + CODE_MS });
-    } catch (e) {
-      fail(e, "Couldn't make a code.");
-    }
-  };
-
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-medium">Link a chat</span>
-        <button type="button" className="btn btn-secondary" onClick={() => void make()}>
-          {code && left > 0 ? "New code" : "Get a code"}
-        </button>
-      </div>
-      {code && left > 0 ? (
-        <div className="flex items-center gap-4">
-          <span className="text-[length:var(--fs-xl)] font-semibold tabular-nums tracking-widest" aria-label={`Code ${code.value.split("").join(" ")}`}>
-            {code.value}
-          </span>
-          <span className="text-[length:var(--fs-sm)] tabular-nums text-muted">
-            expires in {Math.floor(left / 60_000)}:{String(Math.floor((left % 60_000) / 1000)).padStart(2, "0")}
-          </span>
-        </div>
-      ) : (
-        code && <p className="text-[length:var(--fs-sm)] text-muted">That code expired. Get a new one.</p>
-      )}
-      <ul className="space-y-1 text-[length:var(--fs-sm)] text-muted">
-        <li>
-          Telegram: send <code>link {code?.value ?? "12345678"}</code> to the bot
-        </li>
-      </ul>
-    </div>
-  );
-}
-
-function Chat({ c, onChange }: { c: api.Connection; onChange: () => void }) {
-  const name = `${SOURCE[c.source]}${c.label ? ` · ${c.label}` : ""}`;
-  const setDigest = async (time: string | null) => {
-    try {
-      await api.setDigest(c.id, time);
-      onChange();
-    } catch (e) {
-      fail(e, "Couldn't change the Digest.");
-    }
-  };
-  const setAccess = async (a: api.Access) => {
-    try {
-      await api.setConnectionScopes(c.id, a);
-      onChange();
-    } catch (e) {
-      fail(e, "Couldn't change the access.");
-    }
-  };
-  const remove = async () => {
-    if (!(await confirm(`Remove ${name}?`, "The chat stops adding tasks and sending its Digest. Link it again any time.", "Remove"))) return;
-    try {
-      await api.removeConnection(c.id);
-      onChange();
-    } catch (e) {
-      fail(e, "Couldn't remove it.");
-    }
-  };
-  const reads = c.scopes.includes("read");
-  return (
-    <ConnectionRow
-      name={name}
-      detail={`Chat · ${accessLabel(c.scopes)}${c.digestTime ? ` · Digest at ${c.digestTime}` : ""}`}
-      sourceId={c.id}
-      onRevoke={() => void remove()}
-      revokeLabel="Remove"
-      extra={
-        c.digestTime ? (
-          <button type="button" className="btn btn-ghost" onClick={() => void setDigest(null)}>
-            Digest off
-          </button>
-        ) : undefined
-      }
-    >
-      <div className="space-y-3">
-        <AccessPicker name={name} kind="chat" access={c} onChange={(a) => void setAccess(a)} />
-        {reads ? (
-          <label className="flex items-center gap-2 text-[length:var(--fs-sm)] text-muted">
-            Digest
-            <input type="time" aria-label={`Digest time for ${SOURCE[c.source]}`} key={c.digestTime ?? ""} defaultValue={c.digestTime ?? ""} onBlur={(e) => e.target.value && e.target.value !== c.digestTime && void setDigest(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} className="input w-auto tabular-nums" />
-          </label>
-        ) : (
-          <p className="text-[length:var(--fs-xs)] text-muted">The Digest needs Read only or more.</p>
-        )}
-      </div>
-    </ConnectionRow>
-  );
-}
 
 function Webhook() {
   const [has, setHas] = useState<boolean | null>(null);
@@ -214,39 +101,17 @@ const NeedAccount = ({ what }: { what: string }) => (
   </div>
 );
 
-/** Settings → Agents, second half: chats that add tasks and send a Digest, and a private webhook (D263, ADR 0008). */
+/** Settings → Agents, second half: the private webhook (D263, ADR 0008). */
 export function ChatsSection() {
   const account = useSync((s) => s.account);
   const behind = useServerVersion((s) => s.state) === "behind";
-  const [chats, setChats] = useState<api.Connection[]>([]);
-  const load = useCallback(() => {
-    if (account && !behind) api.myConnections().then(setChats, () => undefined);
-  }, [account, behind]);
   useEffect(() => {
     if (account) void checkServerVersion().catch(() => undefined);
   }, [account]);
-  useEffect(load, [load]);
 
-  if (!account) return <NeedAccount what="Linking Telegram and the webhook" />;
+  if (!account) return <NeedAccount what="The webhook" />;
   if (behind) return <ServerUpdateNotice />;
-  return (
-    <>
-      <LinkChat onLinked={load} />
-      <div>
-        <span className="font-medium">Linked chats</span>
-        {chats.length ? (
-          <ul className="mt-1 divide-y divide-border">
-            {chats.map((c) => (
-              <Chat key={c.id} c={c} onChange={load} />
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-1 text-[length:var(--fs-sm)] text-muted">No chats linked yet.</p>
-        )}
-      </div>
-      <Webhook />
-    </>
-  );
+  return <Webhook />;
 }
 
 /** Settings → Calendars: Google Calendar and Outlook (FEAT-01, D345) and calendar links (.ics subscriptions). */

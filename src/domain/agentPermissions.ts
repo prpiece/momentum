@@ -10,7 +10,7 @@ export type Decision = { kind: "allow" } | { kind: "deny"; missing: AgentScope }
 export type AgentGrant = {
   id: string;
   name: string;
-  kind: "local" | "remote" | "chat" | "webhook";
+  kind: "local" | "remote" | "webhook";
   /** Normalised: every implied scope is present. */
   scopes: readonly AgentScope[];
   /** Deletes ask first. Bulk changes ask whatever this says. */
@@ -76,14 +76,12 @@ export const CHAT_COMMAND_SCOPE = {
   add: OP_SCOPE.add,
   today: OP_SCOPE.list, week: OP_SCOPE.list, overdue: OP_SCOPE.list, inbox: OP_SCOPE.list, waiting: OP_SCOPE.list, list: OP_SCOPE.list,
   search: OP_SCOPE.search, view: OP_SCOPE.get, trash: OP_SCOPE.trash, habits: OP_SCOPE.habits, focus: OP_SCOPE.focus,
-  // The Digest sends today's list.
-  digest: OP_SCOPE.list,
   update: OP_SCOPE.update, snooze: OP_SCOPE.update, move: OP_SCOPE.update, deadline: OP_SCOPE.update, done: OP_SCOPE.complete,
   reopen: OP_SCOPE.reopen, restore: OP_SCOPE.restore, habit: OP_SCOPE.checkin,
   // Sending a task to a friend was a full-access command (D288).
   send: "write",
   delete: OP_SCOPE.delete,
-  help: null, start: null, link: null, unlink: null,
+  help: null, start: null,
 } as const satisfies Record<string, AgentScope | null>;
 
 /** The scope `need` that `scopes` lacks, or null. */
@@ -153,7 +151,7 @@ export const levelOf = (scopes: readonly AgentScope[]): Level => (scopes.include
  * webhook that adds reads nothing, since a leaked secret must not read tasks (D370).
  */
 export function withLevel(scopes: readonly AgentScope[], level: Level, kind: AgentGrant["kind"]): AgentScope[] {
-  const base: AgentScope[] = level === "edit" ? ["write"] : level === "read" ? ["read"] : kind === "chat" || kind === "webhook" ? ["add"] : ["read", "add"];
+  const base: AgentScope[] = level === "edit" ? ["write"] : level === "read" ? ["read"] : kind === "webhook" ? ["add"] : ["read", "add"];
   return normaliseScopes([...base, ...scopes.filter((s) => s === "calendar" || (s === "delete" && level === "edit"))]);
 }
 /** One toggle flipped. Delete on brings editing with it. */

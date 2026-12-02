@@ -6687,8 +6687,8 @@ const FEATURES = [
 	},
 	{
 		id: "connections",
-		title: "Add tasks from Telegram or a webhook",
-		howTo: "Settings → Connections shows a 6-digit code to link a chat, and a private webhook URL. Linked chats can add tasks, list your day and get a daily Digest.",
+		title: "Add tasks from a webhook",
+		howTo: "Settings → Connections shows a private webhook URL. Post a line of text to it from a script or service and it lands in your Inbox.",
 		icon: "plus",
 		group: "Friends & sharing",
 		since: "1.2.0",
@@ -6746,7 +6746,7 @@ const FEATURES = [
 	{
 		id: "agent-approvals",
 		title: "Approve deletes and big changes",
-		howTo: "When an agent or chat wants to delete a task or change more than five at once, Momentum asks first, on your computer or phone. Approve it and the agent tries again.",
+		howTo: "When an agent or the webhook wants to delete a task or change more than five at once, Momentum asks first, on your computer or phone. Approve it and the agent tries again.",
 		icon: "window",
 		group: "Keyboard",
 		since: "1.4.0",
@@ -8091,7 +8091,7 @@ const TOOL_OP = {
 	list_plan_blocks: "plan",
 	list_doesnt_fit: "doesntFit"
 };
-OP_SCOPE.add, OP_SCOPE.list, OP_SCOPE.list, OP_SCOPE.list, OP_SCOPE.list, OP_SCOPE.list, OP_SCOPE.list, OP_SCOPE.search, OP_SCOPE.get, OP_SCOPE.trash, OP_SCOPE.habits, OP_SCOPE.focus, OP_SCOPE.list, OP_SCOPE.update, OP_SCOPE.update, OP_SCOPE.update, OP_SCOPE.update, OP_SCOPE.complete, OP_SCOPE.reopen, OP_SCOPE.restore, OP_SCOPE.checkin, OP_SCOPE.delete;
+OP_SCOPE.add, OP_SCOPE.list, OP_SCOPE.list, OP_SCOPE.list, OP_SCOPE.list, OP_SCOPE.list, OP_SCOPE.list, OP_SCOPE.search, OP_SCOPE.get, OP_SCOPE.trash, OP_SCOPE.habits, OP_SCOPE.focus, OP_SCOPE.update, OP_SCOPE.update, OP_SCOPE.update, OP_SCOPE.update, OP_SCOPE.complete, OP_SCOPE.reopen, OP_SCOPE.restore, OP_SCOPE.checkin, OP_SCOPE.delete;
 /** The scope `need` that `scopes` lacks, or null. */
 const missingScope = (scopes, need) => need && !scopes.includes(need) ? need : null;
 /** The ops a grant may use, for the tool list. The list only helps the agent: every call is still decided. */

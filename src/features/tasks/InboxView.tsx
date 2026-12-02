@@ -185,7 +185,7 @@ function WaysIn() {
     { icon: Keyboard, label: "Quick add", keys: acceleratorKeys(quick) },
     { icon: Mic, label: "Voice", keys: acceleratorKeys(voice) },
     { icon: Smartphone, label: "Phone widget", text: "iOS · Android" },
-    { icon: Megaphone, label: "Telegram, webhook", text: "Settings", onClick: () => (openSettingsPage("settings-connections"), go("settings")) },
+    { icon: Megaphone, label: "Webhook", text: "Settings", onClick: () => (openSettingsPage("settings-connections"), go("settings")) },
   ];
   return (
     <aside className="flex w-[260px] shrink-0 flex-col gap-2.5 max-[1000px]:w-full" aria-label="Ways in">

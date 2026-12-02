@@ -249,7 +249,7 @@ const PRIVACY_PROMISE = [
   "A full export of everything, any time, in Settings → Data.",
   "Works without an account. Sync is optional.",
   "No AI built in. If you want one, connect your own agent (AI agents).",
-  "Works offline. It goes online only to check for updates, to download the voice model if you ask, to fetch calendars you subscribe to, to send a problem report you write, and, once you sign in, for sync, sharing, note images, cloud backups, connected calendars and chat connections you set up.",
+  "Works offline. It goes online only to check for updates, to download the voice model if you ask, to fetch calendars you subscribe to, to send a problem report you write, and, once you sign in, for sync, sharing, note images, cloud backups, connected calendars and the webhook you set up.",
 ];
 
 export function AboutSection() {

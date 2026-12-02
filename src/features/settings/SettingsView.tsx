@@ -53,7 +53,7 @@ const INDEX: [string, string][] = [
   ["settings-planning", "Auto-plan"], ["settings-planning", "Plan late tasks"], ["settings-planning", "Most planned per day"], ["settings-planning", "All-day events"], ["settings-planning", "Learn from my finished tasks"], ["settings-planning", "Study session length"], ["settings-planning", "Most study per day"],
   ["settings-account", "Sync now"], ["settings-account", "Sign out"],
   ["settings-calendars", "Google Calendar"], ["settings-calendars", "Outlook"], ["settings-calendars", "Calendar links"],
-  ["settings-agents", "Agents"], ["settings-agents", "Add an agent on this computer"], ["settings-agents", "Link a chat"], ["settings-agents", "Linked chats"], ["settings-agents", "Webhook"],
+  ["settings-agents", "Agents"], ["settings-agents", "Add an agent on this computer"], ["settings-agents", "Webhook"],
   ["settings-friends", "Friends"],
   ["settings-data", "Export backup"], ["settings-data", "Restore from backup"], ["settings-data", "Import calendar"],
   [HELP_SECTION_ID, "Check at launch"], [HELP_SECTION_ID, "Check now"],

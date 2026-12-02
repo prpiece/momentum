@@ -8959,7 +8959,6 @@ const CHAT_COMMAND_SCOPE = {
 	trash: OP_SCOPE.trash,
 	habits: OP_SCOPE.habits,
 	focus: OP_SCOPE.focus,
-	digest: OP_SCOPE.list,
 	update: OP_SCOPE.update,
 	snooze: OP_SCOPE.update,
 	move: OP_SCOPE.update,
@@ -8971,9 +8970,7 @@ const CHAT_COMMAND_SCOPE = {
 	send: "write",
 	delete: OP_SCOPE.delete,
 	help: null,
-	start: null,
-	link: null,
-	unlink: null
+	start: null
 };
 /** The scope `need` that `scopes` lacks, or null. */
 const missingScope = (scopes, need) => need && !scopes.includes(need) ? need : null;

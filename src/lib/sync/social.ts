@@ -3,7 +3,7 @@
  * Connections (v1.4). Shared by desktop and the phone. Every reply is checked here (the boundary);
  * the stores and screens trust these types.
  */
-import { grantScopes, normaliseScopes, type AgentScope } from "../../domain/agentPermissions";
+import { normaliseScopes, type AgentScope } from "../../domain/agentPermissions";
 import { isLocalDate } from "../../domain/dates";
 import { isInviteCode } from "../../domain/invite";
 import { failureText, isMissingFunction, SERVER_UPDATE_MESSAGE } from "../../domain/serverStatus";
@@ -24,13 +24,12 @@ export type OutgoingTask = { id: string; recipientId: string; handle: string | n
 export type BuddyHabit = { owner: Profile; habitId: string; name: string; today: number; canNudge: boolean };
 export type MyBuddy = { habitId: string; buddyId: string; handle: string | null; nudges: boolean };
 export type TaskComment = Profile & { commentId: string; body: string; createdAt: string; editedAt: string | null; mine: boolean };
-export type Connection = { id: string; source: "telegram"; label: string | null; digestTime: string | null; createdAt: string; scopes: AgentScope[]; confirmDelete: boolean };
 /** What a connection may do (D370, D379). */
 export type Access = { scopes: AgentScope[]; confirmDelete: boolean };
 /** An agent signed in to the hosted MCP server (D372). */
 export type RemoteAgent = { id: string; name: string; clientName: string; scopes: AgentScope[]; confirmDelete: boolean; createdAt: string; lastUsedAt: string | null };
-/** A remote agent's or a chat's request waiting for the user (D379). */
-export type Approval = { id: string; source: "remote" | "chat" | "webhook"; name: string; summary: string; createdAt: string; expiresAt: string };
+/** A remote agent's or the webhook's request waiting for the user (D379). */
+export type Approval = { id: string; source: "remote" | "webhook"; name: string; summary: string; createdAt: string; expiresAt: string };
 export type MyInvite = { code: string; kind: "friend" | "share"; shareId: string | null; shareName: string | null; role: "editor" | "viewer" | null; maxUses: number | null; uses: number; expiresAt: string };
 export type InviteInfo = { kind: "friend" | "share"; creator: Profile; shareName: string | null; role: "editor" | "viewer" | null; expiresAt: string };
 
@@ -96,11 +95,10 @@ const WHAT: Record<string, string> = {
   remove_member: "remove them from the share", delete_share: "stop sharing", transfer_share: "hand over the share", audience: "check who would see this",
   incoming_tasks: "load tasks sent to you", outgoing_tasks: "load tasks you sent", respond_sent_task: "answer the sent task", set_focus: "share your focus session",
   buddy_habits: "load your buddies' habits", my_buddies: "load your check-in buddies", set_buddies: "save your check-in buddies", nudge: "send the nudge",
-  create_link_code: "make a link code", my_connections: "load your connections", remove_connection: "remove the connection", set_digest: "save the digest time",
-  has_webhook: "check your webhook", my_invites: "load your invite links", my_blocks: "load the people you blocked", unblock_account: "unblock them",
+    has_webhook: "check your webhook", my_invites: "load your invite links", my_blocks: "load the people you blocked", unblock_account: "unblock them",
   task_comments: "load the comments", add_task_comment: "post the comment", edit_task_comment: "save the comment", delete_task_comment: "delete the comment",
-  set_connection_permission: "change what that chat can do", webhook_permission: "check your webhook", set_webhook_permission: "change what the webhook can do", buddy_decline: "leave as a check-in buddy", create_webhook: "make a webhook", delete_webhook: "delete the webhook",
-  set_connection_scopes: "change what that chat can do", webhook_access: "check your webhook", set_webhook_scopes: "change what the webhook can do",
+  webhook_permission: "check your webhook", set_webhook_permission: "change what the webhook can do", buddy_decline: "leave as a check-in buddy", create_webhook: "make a webhook", delete_webhook: "delete the webhook",
+  webhook_access: "check your webhook", set_webhook_scopes: "change what the webhook can do",
   my_agents: "load your agents", rename_agent: "rename the agent", narrow_agent: "change what the agent can do", revoke_agent: "disconnect the agent", answer_approval: "answer the request",
 };
 export class SocialError extends Error {}
@@ -278,17 +276,8 @@ export const setBuddies = (habitId: string, buddies: string[], nudges: boolean) 
 export const buddyDecline = (owner: string, habitId: string) => call("buddy_decline", { p_owner: owner, p_habit: habitId }).then(() => undefined);
 export const nudge = (owner: string, habitId: string) => call("nudge", { p_owner: owner, p_habit: habitId }).then(() => undefined);
 
-// ---------- Connections ----------
+// ---------- Webhook ----------
 
-export async function createLinkCode(): Promise<string> {
-  const c = await call("create_link_code");
-  return typeof c === "string" && /^\d{8}$/.test(c) ? c : fail("bad reply");
-}
-export const myConnections = async (): Promise<Connection[]> =>
-  all(await call("my_connections"), (r) =>
-    typeof r.id === "string" && oneOf(r.source, ["telegram"] as const)
-      ? { id: r.id, source: r.source, label: str(r.label), digestTime: str(r.digest_time)?.slice(0, 5) ?? null, createdAt: str(r.created_at) ?? "", scopes: grantScopes(r.scopes, r.permission), confirmDelete: r.confirm_delete !== false } : null);
-export const setConnectionScopes = (id: string, a: Access) => call("set_connection_scopes", { p_id: id, p_scopes: a.scopes, p_confirm_delete: a.confirmDelete }).then(() => undefined);
 export const webhookAccess = async (): Promise<Access | null> => {
   const a = await call("webhook_access");
   return rec(a) ? { scopes: normaliseScopes(a.scopes), confirmDelete: a.confirm_delete !== false } : null;
@@ -309,12 +298,10 @@ export async function myApprovals(): Promise<Approval[]> {
   const { data, error } = await supabase.rpc("my_approvals");
   if (error) return [];
   return all(data, (r) =>
-    typeof r.id === "string" && oneOf(r.source, ["remote", "chat", "webhook"] as const)
+    typeof r.id === "string" && oneOf(r.source, ["remote", "webhook"] as const)
       ? { id: r.id, source: r.source, name: str(r.name) ?? "Agent", summary: str(r.summary) ?? "", createdAt: str(r.created_at) ?? "", expiresAt: str(r.expires_at) ?? "" } : null);
 }
 export const answerApproval = (id: string, approve: boolean) => call("answer_approval", { p_id: id, p_approve: approve }).then(() => undefined);
-export const removeConnection = (id: string) => call("remove_connection", { p_id: id }).then(() => undefined);
-export const setDigest = (id: string, time: string | null) => call("set_digest", { p_id: id, p_time: time }).then(() => undefined);
 export const hasWebhook = async () => (await call("has_webhook")) === true;
 export async function createWebhook(): Promise<string> {
   const s = await call("create_webhook");

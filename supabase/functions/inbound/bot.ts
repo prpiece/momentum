@@ -1,6 +1,5 @@
 /*
- * The chat and webhook commands (PLAN D265, D288), shared by every adapter. Text in, private
- * reply text out; every write lands in the account's own records through `server_write`, so its
+ * The webhook commands (PLAN D265, D288). Text in, reply text out; every write lands in the account's own records through `server_write`, so its
  * devices pull it like any synced change. Runs in Deno (the Edge Function) and in Node (the
  * server tests).
  */
@@ -9,13 +8,11 @@ import * as core from "./core.bundle.js";
 import type { LocalDate, Schedule, Task, TaskList } from "./core.bundle.js";
 import { chatViews } from "./view.ts";
 
-export type Source = "telegram";
 /** The D288 permission older apps still write; `scopes` follows it on the server (D370). */
 export type Permission = "add" | "full";
-/** A chat link or the webhook as read from its row: `scopes` and `confirm_delete` are unchecked until `grantOf`. */
-export type Link = { id: string; account_id: string; source: Source; external_id: string; permission?: Permission; scopes?: unknown; confirm_delete?: unknown };
+/** The webhook as read from its row: `scopes` and `confirm_delete` are unchecked until `grantOf`. */
+export type Link = { account_id: string; permission?: Permission; scopes?: unknown; confirm_delete?: unknown };
 type Grant = { scopes: core.AgentScope[]; confirmDelete: boolean };
-export type Chat = { source: Source; externalId: string; label: string | null; reply: Record<string, unknown> };
 
 // ---------- time zones ----------
 // The domain code reads wall-clock time from the runtime's zone. A "wall" Date carries the
@@ -80,7 +77,7 @@ const iso = () => new Date().toISOString();
 export const HELP = [
   "add <text> — add a task (same tokens as the app: tomorrow 5pm, 30m, by fri, !high, #tag, ~List)",
   "today · week · overdue · inbox · waiting · trash — list tasks, numbered",
-  "list <name> · search <text> (in Telegram, start list, search, habit and move with a /, e.g. /search milk)",
+  "list <name> · search <text>",
   "view N — a task's details and its full id",
   "update N <tokens> — change the date, deadline, duration, priority, list or tags, e.g. update 2 fri 5pm !high #work",
   "done N · reopen N · snooze N <when> · move N <list> · deadline N <date>",
@@ -88,58 +85,22 @@ export const HELP = [
   "habits · habit <name> — today's habits, or check one in",
   "send @friend <text> — send a task to a friend",
   "focus — your focus status",
-  "digest on <time> · digest off — a daily list at that time",
-  "unlink — disconnect this chat",
   "N is a number from your last list, or a task's full id.",
 ].join("\n");
-
-export const UNLINKED =
-  "This chat isn't linked to Momentum yet. In the app open Settings → Connections, choose Link a chat, then send: link <code>";
-export const SERVER_PROBLEM = "Momentum's server had a problem reading your account. Try again in a moment.";
 
 export const ADD_ONLY_REPLY = "This connection can only add tasks. To use every command, give it full access in Settings → Connections.";
 
 const COMMANDS = ["add", "today", "week", "overdue", "inbox", "list", "search", "waiting", "view", "update", "done", "reopen",
-  "snooze", "move", "deadline", "delete", "restore", "trash", "habit", "habits", "send", "focus", "digest", "help", "unlink",
-  "link", "start"] as const;
+  "snooze", "move", "deadline", "delete", "restore", "trash", "habit", "habits", "send", "focus", "help", "start"] as const;
 type Command = (typeof COMMANDS)[number];
 type Parsed = { cmd: Command; arg: string };
 
-/** Commands about the chat itself, which the webhook doesn't have. */
-const CHAT_ONLY: ReadonlySet<Command> = new Set(["link", "unlink", "digest"]);
-
-const REF = String.raw`(?:\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})`;
-/**
- * What an unslashed Telegram message must look like to be a command rather than a task that happens to start
- * with a command word ("Update the report by friday"). Commands missing here (list, search, habit, move, add)
- * take free text, so they need the slash; `add` is harmless either way.
- */
-const PLAIN_GRAMMAR: Partial<Record<Command, RegExp>> = {
-  ...Object.fromEntries(["today", "week", "overdue", "inbox", "waiting", "trash", "habits", "focus", "help", "start", "unlink"].map((c) => [c, /^$/])),
-  ...Object.fromEntries(["done", "reopen", "restore", "view"].map((c) => [c, new RegExp(`^${REF}$`, "i")])),
-  delete: new RegExp(String.raw`^${REF}(\s+with\s+subtasks|\s+series)?$`, "i"),
-  update: new RegExp(String.raw`^${REF}\s+\S`, "i"),
-  snooze: new RegExp(String.raw`^${REF}\s+\S`, "i"),
-  deadline: new RegExp(String.raw`^${REF}\s+\S`, "i"),
-  send: /^@\S+\s+\S/,
-  digest: /^(off|on(\s+\S.*)?)$/i,
-  link: /^\S+$/,
-};
-
-/**
- * Splits "/done 2" or "done 2" into a command and its argument; anything else is `null` (Telegram: a plain message adds it).
- * With `plain`, an unslashed message is a command only when its argument fits `PLAIN_GRAMMAR`.
- */
-export function parseCommand(text: string, plain = false): Parsed | null {
-  const slashed = text.trim().startsWith("/");
-  const t = text.trim().replace(/^\/(task|momentum)(@\w+)?(\s+|$)/i, "").replace(/^\//, "");
-  const m = /^(\S+)\s*([\s\S]*)$/.exec(t);
+/** Splits "/done 2" or "done 2" into a command and its argument; anything else is `null`. */
+export function parseCommand(text: string): Parsed | null {
+  const m = /^(\S+)\s*([\s\S]*)$/.exec(text.trim().replace(/^\//, ""));
   if (!m) return null;
-  const word = m[1].toLowerCase().replace(/@\w+$/, "");
-  if (!(COMMANDS as readonly string[]).includes(word)) return null;
-  const cmd = word as Command, arg = m[2].trim();
-  if (plain && !slashed && cmd !== "add" && !PLAIN_GRAMMAR[cmd]?.test(arg)) return null;
-  return { cmd, arg };
+  const word = m[1].toLowerCase();
+  return (COMMANDS as readonly string[]).includes(word) ? { cmd: word as Command, arg: m[2].trim() } : null;
 }
 
 type Item = { id: string; key: string | null };
@@ -147,12 +108,10 @@ type Item = { id: string; key: string | null };
 type Listings = { load(): Promise<Item[] | null>; save(items: Item[]): Promise<void> };
 /** Who the change log names for this command's task writes, and its batch (D371). */
 type Change = { source: core.ChangeSource; batch: string };
-type Ctx = { db: SupabaseClient; link: Link; tz: string; dayEndHour: number; grant: Grant; via: "chat" | "webhook"; listings: Listings; change: Change };
+type Ctx = { db: SupabaseClient; link: Link; tz: string; dayEndHour: number; grant: Grant; listings: Listings; change: Change };
 
 /** The row's scopes, checked at this boundary (D370). A row from before the scopes column falls back to its permission. */
 const grantOf = (link: Link): Grant => ({ scopes: core.grantScopes(link.scopes, link.permission), confirmDelete: link.confirm_delete !== false });
-
-const NAME: Record<Source, string> = { telegram: "Telegram" };
 
 /**
  * The refusal for a change, or null to go ahead. An `ask` goes ahead once the user approved this exact request in the
@@ -165,10 +124,9 @@ async function refusal(c: Ctx, d: core.Decision, request: unknown): Promise<stri
     return null;
   }
   if (!g.pending) return g.message;
-  const grant = c.via === "webhook" ? "webhook" : c.link.id;
   const { data, error } = await c.db.rpc("agent_ask", {
-    p_account: c.link.account_id, p_source: c.via, p_grant: grant, p_name: c.via === "webhook" ? "Webhook" : NAME[c.link.source],
-    p_key: core.requestKey(grant, request), p_summary: g.pending,
+    p_account: c.link.account_id, p_source: "webhook", p_grant: "webhook", p_name: "Webhook",
+    p_key: core.requestKey("webhook", request), p_summary: g.pending,
   });
   if (error?.message.includes("too_many_pending")) return "Too many requests are waiting for approval in Momentum. Answer or wait for them to expire, then try again.";
   if (error) throw new Error(`agent_ask: ${error.message}`);
@@ -178,16 +136,6 @@ async function refusal(c: Ctx, d: core.Decision, request: unknown): Promise<stri
 }
 
 const fresh = (at: unknown) => typeof at === "string" && Date.parse(at) > Date.now() - 3_600_000;
-
-const chatListings = (db: SupabaseClient, linkId: string): Listings => ({
-  async load() {
-    const { data } = await db.from("chat_listings").select("items, at").eq("link_id", linkId).maybeSingle();
-    return data && fresh(data.at) ? (data.items as Item[]) : null;
-  },
-  async save(items) {
-    await db.from("chat_listings").upsert({ link_id: linkId, items, at: iso() });
-  },
-});
 
 const hookListings = (db: SupabaseClient, account: string): Listings => ({
   async load() {
@@ -605,55 +553,20 @@ async function focus(c: Ctx): Promise<string> {
   return `Focusing until ${clock(toWall(ends, c.tz))}.`;
 }
 
-/** "7", "7:30", "7pm", "19:00" → "HH:MM". */
-export function parseClock(s: string): string | null {
-  const m = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i.exec(s.trim());
-  if (!m) return null;
-  let h = Number(m[1]);
-  const min = Number(m[2] ?? 0);
-  if (m[3]) {
-    if (h < 1 || h > 12) return null; // "13pm" isn't a time
-    h = (h % 12) + (m[3].toLowerCase() === "pm" ? 12 : 0);
-  }
-  return h < 24 && min < 60 ? `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}` : null;
-}
-
-async function digest(c: Ctx, arg: string): Promise<string> {
-  const [onOff, ...rest] = arg.split(/\s+/);
-  if (onOff?.toLowerCase() === "off") {
-    await c.db.from("chat_links").update({ digest_time: null }).eq("id", c.link.id);
-    return "Digest off.";
-  }
-  const t = onOff?.toLowerCase() === "on" ? parseClock(rest.join(" ") || "8:00") : null;
-  if (!t) return "Use digest on 8:00 (your time zone) or digest off.";
-  // Enabled after today's time: the first digest is tomorrow, not "Good morning" within five minutes.
-  const w = toWall(new Date(), c.tz);
-  const passed = t <= `${String(w.getHours()).padStart(2, "0")}:${String(w.getMinutes()).padStart(2, "0")}`;
-  await c.db.from("chat_links").update({ digest_time: t, digest_sent: passed ? today(c.tz) : null }).eq("id", c.link.id);
-  return `Digest on: every day at ${t}, your time.`;
-}
-
-/** The Digest text for an account: today's tasks, numbered like a `today` listing. */
-export async function digestText(db: SupabaseClient, link: Link): Promise<string> {
-  const c = await context(db, link, "chat");
-  return `Good morning. ${await show(c, "today")}`;
-}
-
-async function context(db: SupabaseClient, link: Link, via: Ctx["via"]): Promise<Ctx> {
+async function context(db: SupabaseClient, link: Link): Promise<Ctx> {
   const { data } = await db.from("profiles").select("time_zone").eq("id", link.account_id).maybeSingle();
   const [s] = await records(db, link.account_id, "settings");
-  const listings = via === "chat" ? chatListings(db, link.id) : hookListings(db, link.account_id);
+  const listings = hookListings(db, link.account_id);
   // One command is one batch in the change log, labelled with the connection (D371).
-  const source: core.ChangeSource = via === "webhook" ? { kind: "connection", linkId: "webhook", platform: "webhook" } : { kind: "connection", linkId: link.id, platform: link.source };
+  const source: core.ChangeSource = { kind: "connection", linkId: "webhook", platform: "webhook" };
   const change = { source, batch: crypto.randomUUID().replace(/-/g, "") };
-  return { db, link, tz: validZone(data?.time_zone), dayEndHour: typeof s?.dayEndHour === "number" ? s.dayEndHour : 0, grant: grantOf(link), via, listings, change };
+  return { db, link, tz: validZone(data?.time_zone), dayEndHour: typeof s?.dayEndHour === "number" ? s.dayEndHour : 0, grant: grantOf(link), listings, change };
 }
 
-/** Runs one command for a linked chat or the webhook, within the connection's scopes, read on every command (D370). */
+/** Runs one webhook command within the connection's scopes, read on every command (D370). */
 async function run(c: Ctx, { cmd, arg }: Parsed): Promise<string> {
   const missing = core.missingScope(c.grant.scopes, core.CHAT_COMMAND_SCOPE[cmd]);
   if (missing) return core.denyMessage(missing);
-  if (c.via === "webhook" && CHAT_ONLY.has(cmd)) return "That command only works in a chat.";
   switch (cmd) {
     case "add": return add(c, arg);
     case "today": case "week": case "overdue": case "inbox": case "waiting": return show(c, cmd);
@@ -668,45 +581,8 @@ async function run(c: Ctx, { cmd, arg }: Parsed): Promise<string> {
     case "habits": return habitList(c);
     case "send": return sendTo(c, arg);
     case "focus": return focus(c);
-    case "digest": return digest(c, arg);
-    case "unlink":
-      await c.db.from("agent_approvals").delete().eq("grant_id", c.link.id);
-      await c.db.from("chat_links").delete().eq("id", c.link.id);
-      return "Unlinked. This chat can't reach your Momentum any more.";
-    case "link": return "This chat is already linked. Send unlink first to link another account.";
     case "help": case "start": return c.grant.scopes.includes("read") ? HELP : `${ADD_ONLY_REPLY}\n\n${HELP.split("\n")[0]}`;
   }
-}
-
-/**
- * Runs one message from a chat and returns the private reply. Unlinked chats only get
- * instructions or link with a code; `plainAdds` makes a message without a command word an `add`.
- */
-export async function runChat(db: SupabaseClient, chat: Chat, text: string, plainAdds = false): Promise<string> {
-  const { data: link, error: lookup } = await db.from("chat_links").select("id, account_id, source, external_id, permission, scopes, confirm_delete")
-    .eq("source", chat.source).eq("external_id", chat.externalId).maybeSingle();
-  // A failed lookup is a server problem, never "not linked": that sent people to re-link for nothing.
-  if (lookup) {
-    console.error("chat_links lookup failed", lookup);
-    return SERVER_PROBLEM;
-  }
-  const key = link ? `chat:${link.id}` : `ext:${chat.source}:${chat.externalId}`;
-  const { data: ok } = await db.rpc("hit_rate", { p_key: key, p_max: 60, p_window: "1 hour" });
-  if (!ok) return "That's a lot of commands. Try again in a while.";
-  if (!link) {
-    // A coarse ceiling across all unlinked senders, so throwaway ids can't add up to unbounded work.
-    const { data: all } = await db.rpc("hit_rate", { p_key: "ext:all", p_max: 3000, p_window: "1 hour" });
-    if (!all) return "That's a lot of commands. Try again in a while.";
-  }
-  const parsed = parseCommand(text, plainAdds) ?? (plainAdds && text.trim() ? { cmd: "add" as const, arg: text.trim() } : { cmd: "help" as const, arg: "" });
-  if (!link) {
-    if (parsed.cmd !== "link") return UNLINKED;
-    const { data: linked, error } = await db.rpc("link_chat", { p_code: parsed.arg, p_source: chat.source, p_external: chat.externalId, p_label: chat.label, p_reply: chat.reply });
-    return error || !linked ? "That code didn't work. Codes last 10 minutes: get a new one in Settings → Connections." : `Linked. This chat can add tasks; to read or change them, give it full access in Settings → Connections. Try: add buy milk tomorrow\n\n${HELP}`;
-  }
-  // Keep where to reach the chat current (the Digest uses it).
-  await db.from("chat_links").update({ reply: chat.reply, label: chat.label }).eq("id", link.id);
-  return run(await context(db, link as Link, "chat"), parsed);
 }
 
 /**
@@ -729,9 +605,9 @@ export async function runWebhook(db: SupabaseClient, secret: string, readJson: (
   const input = b.command !== undefined ? b.command : b.text;
   if (typeof input !== "string" || !input.trim() || input.length > 2000) return { status: 400, body: { error: 'send {"text": "…"} or {"command": "…"}' } };
   const parsed: Parsed = b.command !== undefined ? parseCommand(input) ?? { cmd: "help", arg: "" } : { cmd: "add", arg: input.trim() };
-  const link: Link = { id: "", account_id: hook.account_id as string, source: "telegram", external_id: "", permission: hook.permission === "full" ? "full" : "add", scopes: hook.scopes, confirm_delete: hook.confirm_delete };
+  const link: Link = { account_id: hook.account_id as string, permission: hook.permission === "full" ? "full" : "add", scopes: hook.scopes, confirm_delete: hook.confirm_delete };
   const missing = core.missingScope(grantOf(link).scopes, core.CHAT_COMMAND_SCOPE[parsed.cmd]);
   if (missing) return { status: 403, body: { error: core.denyMessage(missing) } };
-  const c = await context(db, link, "webhook");
+  const c = await context(db, link);
   return { status: 200, body: { ok: true, reply: await run(c, parsed) } };
 }

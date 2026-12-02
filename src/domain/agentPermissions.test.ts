@@ -148,7 +148,7 @@ describe("filtered tool list", () => {
 describe("chat commands", () => {
   it("match D288's add-only set: only add and the chat's own commands without read", () => {
     const free = Object.entries(CHAT_COMMAND_SCOPE).filter(([, s]) => s === null || s === "add").map(([c]) => c).sort();
-    expect(free).toEqual(["add", "help", "link", "start", "unlink"]);
+    expect(free).toEqual(["add", "help", "start"]);
     expect(CHAT_COMMAND_SCOPE.delete).toBe("delete");
     expect(CHAT_COMMAND_SCOPE.done).toBe("write");
     expect(CHAT_COMMAND_SCOPE.today).toBe("read");
@@ -162,7 +162,7 @@ describe("the access picker (D379)", () => {
     expect(withLevel(["read"], "edit", "remote")).toEqual(["read", "add", "write"]);
     expect(withLevel(normaliseScopes(["delete", "calendar"]), "add", "local")).toEqual(["read", "add", "calendar"]);
     // A chat or webhook that adds reads nothing (D370).
-    expect(withLevel(["read"], "add", "chat")).toEqual(["add"]);
+    expect(withLevel(["read"], "add", "webhook")).toEqual(["add"]);
     expect(withLevel(["read"], "add", "webhook")).toEqual(["add"]);
     expect(levelOf(["add"])).toBe("add");
     expect(levelOf(normaliseScopes(["delete"]))).toBe("edit");

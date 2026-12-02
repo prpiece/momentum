@@ -1,41 +1,22 @@
-# Setting up Connections (v1.4)
+# Setting up the webhook
 
-The bots and the webhook all run through one Edge Function, `inbound` (ADR 0008). Everything here is free-tier (D259). The app registrations belong to the project owner: create them yourself and keep the tokens out of the repo.
-
+The personal webhook runs through one Edge Function, `inbound` (ADR 0008). Everything here is free-tier (D259). 
 `<project>` below is the Supabase project ref (`tfuljwzkeylzwwzppdtv`). The function's base URL is `https://<project>.supabase.co/functions/v1/inbound`.
 
 ## 1. Deploy the database and the function
 
 1. `supabase link --project-ref <project>`, then `supabase db push` to apply the v1.4 and v1.2.1 migrations (the owner runs this; it changes the live server).
-2. `supabase functions deploy inbound` (`config.toml` already sets `verify_jwt = false` for it: the platforms don't send Supabase tokens, and each adapter checks its own caller).
-3. Pick a random Digest secret, e.g. `openssl rand -hex 24`. Then, in the SQL editor:
-   ```sql
-   insert into public.server_secrets (key, value) values
-     ('inbound_url', 'https://<project>.supabase.co/functions/v1/inbound'),
-     ('digest_secret', '<the digest secret>');
-   ```
-4. Copy `supabase/functions/.env.example` to a file outside the repo, fill it in as you go through step 2 below, and load it with `supabase secrets set --env-file <that file>`.
+2. `supabase functions deploy inbound` (`config.toml` already sets `verify_jwt = false` for it: callers don't send Supabase tokens, and each route checks its own caller).
 
-
-## 2. Telegram
-
-1. Message [@BotFather](https://t.me/BotFather): `/newbot`, name it, copy the token (`TELEGRAM_BOT_TOKEN`).
-2. Pick a random secret (`TELEGRAM_SECRET`, letters, digits, `_` and `-` only).
-3. Point the bot at the function:
-   ```bash
-   curl "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" -d "url=<base>/telegram" -d "secret_token=$TELEGRAM_SECRET" -d 'allowed_updates=["message"]'
-   ```
-4. In BotFather, `/setprivacy` → Enable (the bot only answers in private chats anyway).
-
-## 3. Keep-alive
+## 2. Keep-alive
 
 In GitHub → Settings → Secrets and variables → Actions → **Variables**, add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (the same public values as `.env`). `.github/workflows/keepalive.yml` reads `server_meta` twice a week so the free project never pauses.
 
 ## Using it
 
-Settings → Connections → **Link a chat** shows an 8-digit code for 10 minutes. A newly linked chat can only add tasks until you set it to Full access. Send `link <code>` to the Telegram bot, then `help`. **Webhook** gives a secret URL that takes `POST {"text": "buy milk tomorrow"}` (adds a task) or `POST {"command": "today"}` (runs a command; the reply is in `{"ok": true, "reply": "…"}`).
+Settings → Connections → **Webhook** gives a secret URL that takes `POST {"text": "buy milk tomorrow"}` (adds a task) or `POST {"command": "today"}` (runs a command; the reply is in `{"ok": true, "reply": "…"}`).
 
-Every connection has the same commands (D288), the same ones the CLI has:
+The webhook runs the same commands (D288) the CLI has:
 
 | Command | Does |
 |---|---|
@@ -47,14 +28,13 @@ Every connection has the same commands (D288), the same ones the CLI has:
 | `delete N` · `delete N with subtasks` · `restore N` | moves one task to the Trash, or brings it back (with its trashed parent) |
 | `habits` · `habit <name>` | today's habits, or a check-in |
 | `send @friend <text>` · `focus` | |
-| `digest on <time>` · `digest off` · `unlink` | chats only |
 
-`N` is a number from the connection's last listing (kept for an hour) or a task's full id (`view` shows it). Delete takes one task at a time, never a list of them, and refuses a task with subtasks unless you add `with subtasks`.
+`N` is a number from the webhook's last listing (kept for an hour) or a task's full id (`view` shows it). Delete takes one task at a time, never a list of them, and refuses a task with subtasks unless you add `with subtasks`.
 
-Each connection is **Add only** or **Full access**. Add only runs `add` (and `help`, `link`, `unlink`) and nothing that reads or changes other tasks; switching a chat to Add only turns its Digest off. Chats start with full access, the webhook starts add-only: anyone holding its secret can then only add tasks. The secret goes in the `X-Webhook-Secret` header of a POST to `<base>/webhook` (kept out of request logs); `<base>/webhook/<secret>` still works for one release (SOC-21). The app sets this with `set_connection_permission(id, 'add' | 'full')` and `set_webhook_permission('add' | 'full')`, and reads it from `my_connections()` and `webhook_permission()`.
+The webhook is **Add only** by default: anyone holding its secret can then only add tasks (`add` and `help`). Settings → Connections can widen it. The secret goes in the `X-Webhook-Secret` header of a POST to `<base>/webhook` (kept out of request logs); `<base>/webhook/<secret>` still works for one release (SOC-21).
 
 The server's `server_meta.schema_version` (D289) is 1 from the v1.2.1 migration on; every later migration bumps it.
 
 ## Local testing
 
-`supabase start`, then copy `supabase/functions/.env.example` to `supabase/functions/.env` (git-ignored) with test values and run `supabase functions serve`. `npm run test:server` runs the function in-process with signed fake requests and never calls the real platforms. To reach the local function from a real bot, expose port 54321 with a tunnel (for example `cloudflared tunnel --url http://127.0.0.1:54321`) and use that URL as `<base>`'s host.
+`supabase start`, then `supabase functions serve`. `npm run test:server` runs the function in-process against the local stack.

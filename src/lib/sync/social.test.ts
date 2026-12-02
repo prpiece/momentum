@@ -8,35 +8,23 @@ import * as api from "./social";
 
 beforeEach(() => rpc.mockReset());
 
-describe("connections", () => {
-  it("reads scopes, falling back to the permission on an older server", async () => {
-    rpc.mockResolvedValue({ data: [{ id: "1", source: "telegram", permission: "full", scopes: ["read"], confirm_delete: false }, { id: "2", source: "telegram", permission: "full" }], error: null });
-    expect((await api.myConnections()).map((c) => [c.scopes, c.confirmDelete])).toEqual([[["read"], false], [["read", "add", "write", "delete"], true]]);
-  });
-  it("sets chat and webhook access, and remote agents, through the server calls", async () => {
+describe("webhook and agents", () => {
+  it("sets webhook access, and remote agents, through the server calls", async () => {
     rpc.mockResolvedValue({ data: null, error: null });
-    await api.setConnectionScopes("1", { scopes: ["add"], confirmDelete: true });
     await api.setWebhookScopes({ scopes: ["read"], confirmDelete: false });
     await api.narrowAgent("a", ["read"]);
     await api.answerApproval("x", true);
-    expect(rpc).toHaveBeenNthCalledWith(1, "set_connection_scopes", { p_id: "1", p_scopes: ["add"], p_confirm_delete: true });
-    expect(rpc).toHaveBeenNthCalledWith(2, "set_webhook_scopes", { p_scopes: ["read"], p_confirm_delete: false });
-    expect(rpc).toHaveBeenNthCalledWith(3, "narrow_agent", { p_id: "a", p_scopes: ["read"] });
-    expect(rpc).toHaveBeenNthCalledWith(4, "answer_approval", { p_id: "x", p_approve: true });
+    expect(rpc).toHaveBeenNthCalledWith(1, "set_webhook_scopes", { p_scopes: ["read"], p_confirm_delete: false });
+    expect(rpc).toHaveBeenNthCalledWith(2, "narrow_agent", { p_id: "a", p_scopes: ["read"] });
+    expect(rpc).toHaveBeenNthCalledWith(3, "answer_approval", { p_id: "x", p_approve: true });
   });
   it("lists agents and approvals; an older server without approvals has none", async () => {
     rpc.mockResolvedValue({ data: [{ id: "a", name: "Claude", client_name: "Claude", scopes: ["write", "x"], confirm_delete: true, created_at: "c", last_used_at: null }], error: null });
     expect(await api.myAgents()).toEqual([{ id: "a", name: "Claude", clientName: "Claude", scopes: ["read", "add", "write"], confirmDelete: true, createdAt: "c", lastUsedAt: null }]);
-    rpc.mockResolvedValue({ data: [{ id: "p", source: "chat", name: "Slack", summary: "Delete “x”", created_at: "c", expires_at: "e" }, { id: "q", source: "nope" }], error: null });
-    expect(await api.myApprovals()).toEqual([{ id: "p", source: "chat", name: "Slack", summary: "Delete “x”", createdAt: "c", expiresAt: "e" }]);
+    rpc.mockResolvedValue({ data: [{ id: "p", source: "webhook", name: "Webhook", summary: "Delete “x”", created_at: "c", expires_at: "e" }, { id: "q", source: "nope" }], error: null });
+    expect(await api.myApprovals()).toEqual([{ id: "p", source: "webhook", name: "Webhook", summary: "Delete “x”", createdAt: "c", expiresAt: "e" }]);
     rpc.mockResolvedValue({ data: null, error: { code: "PGRST202", message: "Could not find the function" } });
     expect(await api.myApprovals()).toEqual([]);
-  });
-  it("link codes are 8 digits", async () => {
-    rpc.mockResolvedValue({ data: "12345678", error: null });
-    expect(await api.createLinkCode()).toBe("12345678");
-    rpc.mockResolvedValue({ data: "123456", error: null });
-    await expect(api.createLinkCode()).rejects.toThrow();
   });
 });
 
