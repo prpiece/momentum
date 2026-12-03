@@ -5,6 +5,15 @@ Each top-level bullet is one item. For a bigger release, give items a screenshot
 `  ![Alt text](whats-new/0.5.0/name.png)`, with the image in `public/whats-new/`. "What's new" then becomes a
 step-by-step tour. Screenshot lines are left out of the GitHub notes.
 
+## v1.6.1
+
+- **Task details, all in view.** Every property is shown at once, in tidy boxes two to a row, with no More properties to open. The Comments tab now explains that comments are for tasks in a shared list.
+- **The sidebar in small windows.** The full sidebar stays in smaller windows instead of shrinking to icons, and hiding it now slides it away smoothly.
+- **Add a profile picture.** Settings → Account → Add picture. It shows next to your name in the sidebar.
+- **Updates have their own page.** Settings → Updates has Check now, and the update message appears at the bottom centre of the window.
+- **Simpler settings.** Advanced settings such as Agents are hidden until you turn on Developer mode in Settings → Help.
+- **Tidier screens.** The filter is a small search button beside each view's controls, Today's tasks line up with the add bar, the Lists heading matches the rest of the sidebar, the Focus cycles row lines up, and the calendar panel no longer says "Everything fits".
+
 ## v1.6.0
 
 - **Make the sidebar yours.** Choose which views sit at the top and in what order, and pin anything from More into the main group. Home now comes first. Rename the Courses or Lists group, fold it away, and hide the whole sidebar when you want more room.
