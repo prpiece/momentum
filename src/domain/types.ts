@@ -361,6 +361,10 @@ export type Settings = {
   launchAtStartup: boolean;
   /** Look for a new release on GitHub at launch (D59). */
   checkUpdates: boolean;
+  /** Shows the advanced settings pages (Agents). Per device. */
+  developerMode: boolean;
+  /** Profile picture: a small JPEG data URL, or null for initials. */
+  avatar: string | null;
   notify: NotifySettings;
   /** Evening nudge for habits whose running streak is about to break (D232 batch); `time` is `HH:MM`. */
   streakReminder: { on: boolean; time: string };

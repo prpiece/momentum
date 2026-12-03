@@ -9,9 +9,10 @@ import {
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { Tip } from "../../components/ui/Tip";
 import { Logo } from "../../components/Logo";
+import { Avatar } from "../../components/ui/Avatar";
 import { Collapse } from "../../components/ui/Collapse";
 import { addDaysLocal, moveToDate, todayLocal } from "../../domain/dates";
 import { accountName } from "../../lib/sync/account";
@@ -30,7 +31,7 @@ import { RequestBadge } from "../friends/RequestBadge";
 import { splitNav } from "./nav";
 import { NavEditRow } from "./SidebarCustomise";
 import { ListsSection } from "./SidebarLists";
-import { dragged, icon, iconBtn, InlineName, NavItem, SectionHeader, SmartNavRow, type Side } from "./SidebarParts";
+import { dragged, iconBtn, InlineName, NavItem, SectionHeader, SmartNavRow, type Side } from "./SidebarParts";
 
 onDrop("smart", (drag, drop) => {
   if (drag.type !== "task") return;
@@ -60,17 +61,8 @@ onDrop("smart", (drag, drop) => {
   );
 });
 
-const narrowQuery = window.matchMedia("(max-width: 959px)");
-
 export function Sidebar() {
   const { sidebarCollapsed, sidebarSide: side, navMain } = useSettings((s) => s.settings);
-  // Narrow windows get the icon rail, so the page and its toolbar keep their room (D203).
-  const narrow = useSyncExternalStore(
-    (cb) => (narrowQuery.addEventListener("change", cb), () => narrowQuery.removeEventListener("change", cb)),
-    () => narrowQuery.matches,
-  );
-  // `sidebarCollapsed` hides the sidebar; a narrow window shows the icon rail instead of the full one.
-  const collapsed = narrow;
   const savedFilters = useSettings((s) => s.settings.savedFilters);
   const update = useSettings((s) => s.update);
   const counts = useCounts();
@@ -111,8 +103,6 @@ export function Sidebar() {
         id={`filter:${f.id}`}
         label={f.name}
         icon={<ListFilter size={15} className="text-muted" />}
-        collapsed={false}
-        side={side}
         menu={() => [
           { label: "Rename", icon: <Pencil size={14} />, run: () => setEditingFilter({ id: f.id, field: "name" }) },
           { label: "Edit filter…", icon: <ListFilter size={14} />, run: () => setEditingFilter({ id: f.id, field: "query" }) },
@@ -130,15 +120,15 @@ export function Sidebar() {
       />
     );
 
-  if (sidebarCollapsed) return null;
-
+  // Hiding slides the sidebar shut to the 8px window margin, so the content panel keeps its inset (D394). The inner column keeps its width, so nothing reflows while it moves.
   return (
-    <aside aria-label="Sidebar" className={`shell-bg flex shrink-0 flex-col pb-3 pt-4 transition-[width] duration-[var(--dur)] ease-[var(--ease-out)] ${collapsed ? "w-14 px-2" : "w-[var(--sidebar)] px-3"}`}>
+    <aside aria-label="Sidebar" inert={sidebarCollapsed} className={`shell-bg flex shrink-0 overflow-hidden transition-[width] duration-[var(--dur-slow)] ease-[var(--ease-move)] ${sidebarCollapsed ? "w-2" : "w-[var(--sidebar)]"} ${side === "right" ? "justify-end" : ""}`}>
+    <div className={`flex w-[var(--sidebar)] shrink-0 flex-col px-3 pb-3 pt-4 transition-opacity duration-[var(--dur)] ${sidebarCollapsed ? "opacity-0" : ""}`}>
       {/* The mark and wordmark; the toggle hides the sidebar ([ also toggles it, and the title bar brings it back). */}
-      <div data-tauri-drag-region className={`flex select-none items-center ${collapsed ? "flex-col gap-2 pb-3" : "justify-between pb-3.5 pl-1.5 pr-0.5"}`}>
+      <div data-tauri-drag-region className="flex select-none items-center justify-between pb-3.5 pl-1.5 pr-0.5">
         <div className="pointer-events-none flex items-center gap-2.5">
           <Logo size={24} />
-          {!collapsed && <span className="text-[0.9375rem] font-[650] tracking-[-0.01em] text-fg">Momentum</span>}
+          <span className="text-[0.9375rem] font-[650] tracking-[-0.01em] text-fg">Momentum</span>
         </div>
         <Tip label={`Hide sidebar (${keyLabel("[")})`} side={side === "left" ? "right" : "left"}>
           <button type="button" aria-label="Hide sidebar" onClick={() => update({ sidebarCollapsed: true })} className={`${iconBtn} size-7`}>
@@ -147,33 +137,23 @@ export function Sidebar() {
         </Tip>
       </div>
       <div data-tour="search" className="mb-3.5">
-        {collapsed ? (
-          <ul>
-            <NavItem id="search" label="Search" icon={icon(Search)} collapsed side={side} onClick={() => setPalette(true)} />
-          </ul>
-        ) : (
-          <button type="button" onClick={() => setPalette(true)} className="flex h-8 w-full items-center gap-2 rounded-[9px] border border-border bg-surface px-2.5 text-[0.84375rem] text-fg-2 hover:border-border-strong">
-            <Search size={15} strokeWidth={1.75} className="text-muted" />
-            <span className="flex-1 text-left">Search</span>
-            <span className="kbd">{keyLabel("Ctrl K")}</span>
-          </button>
-        )}
+        <button type="button" onClick={() => setPalette(true)} className="flex h-8 w-full items-center gap-2 rounded-[9px] border border-border bg-surface px-2.5 text-[0.84375rem] text-fg-2 hover:border-border-strong">
+          <Search size={15} strokeWidth={1.75} className="text-muted" />
+          <span className="flex-1 text-left">Search</span>
+          <span className="kbd">{keyLabel("Ctrl K")}</span>
+        </button>
       </div>
 
-      <nav aria-label="Views and lists" className={`flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden ${collapsed ? "-mx-2 px-2" : "-mx-3 px-3"}`}>
+      <nav aria-label="Views and lists" className="-mx-3 flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-3">
         <ul data-tour="nav" className="space-y-0.5">
-          {mainItems.map((n, i) => (customising ? editRow(n, true, i) : <SmartNavRow key={n.id} n={n} counts={counts} collapsed={collapsed} side={side} drop={smartDrop[n.id]} badge={n.id === "friends" ? <RequestBadge /> : n.id === "focus" ? <FocusBadge /> : undefined} />))}
+          {mainItems.map((n, i) => (customising ? editRow(n, true, i) : <SmartNavRow key={n.id} n={n} counts={counts} drop={smartDrop[n.id]} badge={n.id === "friends" ? <RequestBadge /> : n.id === "focus" ? <FocusBadge /> : undefined} />))}
         </ul>
 
-        <ListsSection collapsed={collapsed} side={side} counts={counts} />
+        <ListsSection counts={counts} />
 
         <div className="min-h-4 flex-1" />
 
         {/* More (D385): a section heading like Lists. Habits and the social views first, then the rest; the view you're in keeps it open. */}
-        {collapsed ? (
-          <ul className="space-y-0.5">{moreItems.map((n) => <SmartNavRow key={n.id} n={n} counts={counts} collapsed side={side} />)}</ul>
-        ) : (
-          <>
             <SectionHeader
               label="More"
               open={moreOpen}
@@ -186,21 +166,20 @@ export function Sidebar() {
             />
             <Collapse open={moreOpen}>
               <ul className="space-y-0.5">
-                {moreItems.map((n) => (customising ? editRow(n, false) : <SmartNavRow key={n.id} n={n} counts={counts} collapsed={false} side={side} badge={n.id === "focus" ? <FocusBadge /> : n.id === "friends" ? <RequestBadge /> : undefined} />))}
+                {moreItems.map((n) => (customising ? editRow(n, false) : <SmartNavRow key={n.id} n={n} counts={counts} badge={n.id === "focus" ? <FocusBadge /> : n.id === "friends" ? <RequestBadge /> : undefined} />))}
                 {savedFilters.map(filterItem)}
               </ul>
             </Collapse>
-          </>
-        )}
       </nav>
 
-      <AccountRow collapsed={collapsed} side={side} />
+      <AccountRow side={side} />
+    </div>
     </aside>
   );
 }
 
 /** The account and sync row at the bottom (D385): who is signed in, whether it synced, and Settings. */
-function AccountRow({ collapsed, side }: { collapsed: boolean; side: Side }) {
+function AccountRow({ side }: { side: Side }) {
   const account = useSync((s) => s.account);
   const status = useSync((s) => s.status);
   const pending = useSync((s) => s.health.pending);
@@ -211,8 +190,6 @@ function AccountRow({ collapsed, side }: { collapsed: boolean; side: Side }) {
     if (account) void accountName(account, setKnown);
   }, [account]);
   const name = account ? (known ?? "Signed in") : "Not signed in";
-  const words = name.replace(/^@/, "").split(/[\s._-]+/).filter(Boolean);
-  const initials = (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "M").slice(0, 2)).toUpperCase();
   const line =
     status.kind === "off" ? "On this device"
     : status.kind === "offline" ? (pending ? `Offline · ${pending} ${pending === 1 ? "change" : "changes"} waiting` : "Offline")
@@ -228,11 +205,10 @@ function AccountRow({ collapsed, side }: { collapsed: boolean; side: Side }) {
       </button>
     </Tip>
   );
-  if (collapsed) return <div className="mt-2 flex flex-col items-center gap-1 border-t border-border pt-2.5">{settingsBtn}</div>;
   return (
     <div className="mt-2 flex items-center gap-2.5 border-t border-border px-2 pt-2.5">
       <button type="button" onClick={openAccount} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-control text-left">
-        <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-fg text-[0.71875rem] font-semibold text-surface">{initials}</span>
+        <Avatar name={name} />
         <span className="flex min-w-0 flex-col leading-tight">
           <span className="truncate text-[0.84375rem] font-[550] text-fg">{name}</span>
           <span className="flex items-center gap-1 text-[0.71875rem] text-muted">

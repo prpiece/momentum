@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 /**
  * A page's title block (D385): the title (26px 650, slight negative tracking), a grey line under it, and the
- * view's controls at the right, bottom-aligned. The right side is also the slot `ToolbarActions` renders into.
+ * view's controls at the right, bottom-aligned, with the page's own (the filter) after the toolbar's. The right side is also the slot `ToolbarActions` renders into.
  */
 export function PageHead({ title, lead, sub, children }: { title: ReactNode; lead?: ReactNode; sub?: ReactNode; children?: ReactNode }) {
   return (
@@ -15,8 +15,8 @@ export function PageHead({ title, lead, sub, children }: { title: ReactNode; lea
         {sub && <p className="text-[length:var(--fs-base)] leading-[var(--lh-base)] text-fg-2 tabular-nums">{sub}</p>}
       </div>
       <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
-        {children}
         <div data-toolbar-slot className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 empty:hidden" />
+        {children}
       </div>
     </header>
   );

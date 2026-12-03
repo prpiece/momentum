@@ -87,7 +87,8 @@ onDrop("task", (drag, drop) => {
   reorderSiblings(a.id, b.id);
 });
 
-export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived: Derived; options: ViewOptions }) {
+/** `flush`: the parent already pads by the gutter (Today's column), so the list adds none of its own. */
+export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived: Derived; options: ViewOptions; flush?: boolean }) {
   const { spec, vms, derived, options } = props;
   const lists = useData((s) => s.lists);
   const tags = useData((s) => s.tags);
@@ -230,7 +231,7 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto pb-24" role="list" onKeyDown={onKeyDown} aria-label={spec.title}>
       <SortableContext items={taskIds.map((id) => `${container}:${id}`)} strategy={verticalListSortingStrategy}>
         {/* Centred page column; the scrollbar stays at the window edge. */}
-        <div className="mx-auto max-w-[var(--content-max)] px-[calc(var(--gutter)-8px)]">
+        <div className={props.flush ? "" : "mx-auto max-w-[var(--content-max)] px-[calc(var(--gutter)-8px)]"}>
         <div style={{ height: virtual.getTotalSize(), position: "relative" }}>
           {virtual.getVirtualItems().map((vi) => {
             const r = rows[vi.index];

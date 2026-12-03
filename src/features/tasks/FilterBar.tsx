@@ -1,7 +1,7 @@
 import { Pin, Search, UserCheck, X } from "lucide-react";
 import { MenuItem, Popover, useMenu } from "../../components/ui/Popover";
 import { useSocial } from "../../stores/social";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { parseFilter } from "../../domain/filter";
 import type { ViewId } from "../../domain/types";
 import { uid } from "../../stores/data";
@@ -24,9 +24,12 @@ export function FilterBar({ view }: { view: ViewId }) {
   const who = useMenu();
   const inShare = useSocial((s) => s.shares.length > 0);
   const words = query.split(/\s+/).filter(Boolean);
+  // A search button until used, so it sits in the controls row; it stays a field while it holds a filter.
+  const [opened, setOpened] = useState(false);
+  const open = opened || query !== "";
 
   useEffect(() => {
-    const focus = () => input.current?.focus();
+    const focus = () => (setOpened(true), requestAnimationFrame(() => input.current?.focus()));
     window.addEventListener(FOCUS_FILTER_EVENT, focus);
     return () => window.removeEventListener(FOCUS_FILTER_EVENT, focus);
   }, []);
@@ -38,8 +41,18 @@ export function FilterBar({ view }: { view: ViewId }) {
     go(`filter:${f.id}`);
   };
 
+  if (!open)
+    return (
+      <button type="button" aria-label="Filter tasks" title="Filter" onClick={focusFilter} className="btn btn-ghost btn-sm icon-btn text-muted">
+        <Search size={15} strokeWidth={1.75} />
+      </button>
+    );
+
   return (
-    <div className={`input-wrap h-8 min-w-0 border-transparent bg-surface-2 w-52 max-[719px]:w-32`}>
+    <div
+      onBlur={(e) => !query && !(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) && setOpened(false)}
+      className="input-wrap anim-rise h-8 w-52 min-w-0 border-transparent bg-surface-2 max-[719px]:w-40"
+    >
       <Search size={14} className="shrink-0 text-muted" />
       <input
         ref={input}
@@ -49,7 +62,7 @@ export function FilterBar({ view }: { view: ViewId }) {
           if (e.key === "Escape") {
             e.stopPropagation();
             if (query) setFilter(view, "");
-            else e.currentTarget.blur();
+            else setOpened(false);
           }
         }}
         placeholder="Filter"

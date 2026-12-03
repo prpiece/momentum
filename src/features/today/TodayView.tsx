@@ -187,7 +187,10 @@ export function TodayView({ spec }: { spec: TaskViewSpec }) {
                 {anytime.length > 0 && (
                   <div className={entries.length ? "mt-4" : ""}>
                     {entries.length > 0 && <h2 className="t-label px-1 pb-1 text-muted">Anytime today</h2>}
-                    <TaskListView spec={spec} vms={anytime} derived={derived} options={options} />
+                    {/* Rows reach 8px past the column so their checkboxes line up with the add bar, as on the other lists. */}
+                    <div className="-mx-2">
+                      <TaskListView spec={spec} vms={anytime} derived={derived} options={options} flush />
+                    </div>
                   </div>
                 )}
                 {filtered && !entries.length && !anytime.length && <p className="py-10 text-center text-fg-2">No task today matches the filter.</p>}

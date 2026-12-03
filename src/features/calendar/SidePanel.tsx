@@ -33,9 +33,8 @@ export function SidePanel({ weekStart, visible, onClose }: { weekStart: WeekStar
         <MiniMonth weekStart={weekStart} visible={visible} />
       </div>
       <ArrangeTasks />
-      <div className="max-h-[30%] shrink-0 overflow-y-auto border-t border-border px-3 py-1">
+      <div className="max-h-[30%] shrink-0 overflow-y-auto border-t border-border px-3 py-1 empty:hidden">
         <DoesntFit />
-        <p className="hidden text-[length:var(--fs-sm)] text-muted only:block py-1.5">Everything fits</p>
       </div>
     </aside>
   );

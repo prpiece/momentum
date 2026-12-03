@@ -27,11 +27,12 @@ try {
     const { useSettings } = await import("/src/stores/settings.ts");
     const ui = await import("/src/stores/ui.ts");
     const { useData } = await import("/src/stores/data.ts");
+    const { SETUP_VERSION } = await import("/src/domain/settings.ts");
     const set = useSettings.getState().update;
     const s = () => useSettings.getState().settings;
   `;
   const view = (theme, v, extra = "") =>
-    new Function(`return (async () => { ${app} set({ onboarded: true, theme: "${theme}" }); ui.go(${v}); ${extra} ui.useUi.setState({ toasts: [] }); })()`);
+    new Function(`return (async () => { ${app} set({ onboarded: true, setupVersion: SETUP_VERSION, theme: "${theme}" }); ui.go(${v}); ${extra} ui.useUi.setState({ toasts: [] }); })()`);
 
   // Light by default: easier to read (D97). One dark shot shows dark mode exists.
   await shot("today", view("light", '"today"'));

@@ -89,6 +89,8 @@ export const DEFAULT_SETTINGS: Settings = {
   launchAtStartup: true,
   cliOnPath: false,
   checkUpdates: true,
+  developerMode: false,
+  avatar: null,
   notify: {
     enabled: true,
     style: "both",
@@ -446,6 +448,8 @@ export function parseSettings(raw: unknown): Settings {
     launchAtStartup: typeof r.launchAtStartup === "boolean" ? r.launchAtStartup : d.launchAtStartup,
     cliOnPath: typeof r.cliOnPath === "boolean" ? r.cliOnPath : d.cliOnPath,
     checkUpdates: typeof r.checkUpdates === "boolean" ? r.checkUpdates : d.checkUpdates,
+    developerMode: typeof r.developerMode === "boolean" ? r.developerMode : d.developerMode,
+    avatar: typeof r.avatar === "string" && r.avatar.startsWith("data:image/") && r.avatar.length < 200_000 ? r.avatar : null,
     notify: parseNotify(r.notify, r.notifications),
     streakReminder: parseStreakReminder(r.streakReminder),
     autoFocus: typeof r.autoFocus === "boolean" ? r.autoFocus : d.autoFocus,
@@ -478,14 +482,14 @@ export function parseSettings(raw: unknown): Settings {
 export const USER_SETTING_KEYS = [
   "theme", "accent", "taskOpen", "defaultView", "navMain", "weekStart", "timeFormat", "dateFormat", "contrast", "smartParse", "showCompleted", "viewOptions",
   "savedFilters", "calendar", "matrix", "matrixColors", "pomodoro", "streakReminder", "sounds", "onboarded", "gettingStarted",
-  "dayEndHour", "manualOrder", "templates", "taskDefaults", "autoPlan", "learn", "study", "weekFill", "listsLabel", "setupVersion",
+  "dayEndHour", "manualOrder", "templates", "taskDefaults", "autoPlan", "learn", "study", "weekFill", "listsLabel", "setupVersion", "avatar",
 ] as const satisfies readonly (keyof Settings)[];
 
 /** Settings that stay on this device: hardware, window and OS integration, and the local background image. */
 export const DEVICE_SETTING_KEYS = [
   "density", "motion", "scale", "layout", "barPosition", "barStyle", "background", "sidebarSide", "sidebarCollapsed",
   "closeToTray", "launchAtStartup", "cliOnPath", "checkUpdates", "notify", "autoFocus", "quickAddShortcut", "miniShortcut", "voiceShortcut", "voiceMic",
-  "oneThing",
+  "oneThing", "developerMode",
 ] as const satisfies readonly (keyof Settings)[];
 
 /** The user settings that differ between two snapshots: the synced patch for a settings save. */

@@ -197,8 +197,8 @@ export function FocusView() {
                 </label>
               ))}
               <span className="text-fg-2">Cycles</span>
-              <span className="col-span-2 flex items-center justify-end gap-2">
-                {cfg.cycles.kind === "finite" && <NumField label="Number of cycles" lo={1} hi={24} def={4} value={cfg.cycles.count} onCommit={(n) => update({ pomodoro: { ...cfg, cycles: { kind: "finite", count: n } } })} />}
+              {/* Same columns as the rows above: the count under theirs, the repeat toggle under their unit. */}
+              {cfg.cycles.kind === "finite" ? <NumField label="Number of cycles" lo={1} hi={24} def={4} value={cfg.cycles.count} onCommit={(n) => update({ pomodoro: { ...cfg, cycles: { kind: "finite", count: n } } })} /> : <span />}
                 <button
                   type="button"
                   role="switch"
@@ -209,7 +209,6 @@ export function FocusView() {
                 >
                   ∞
                 </button>
-              </span>
             </div>
           )}
           {t.status === "done" && (

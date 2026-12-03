@@ -115,8 +115,6 @@
   .nav-item:hover { background: color-mix(in srgb, var(--surface) 55%, transparent); color: var(--fg); }
   .nav-item[aria-current] { background: var(--surface); font-weight: 600; color: var(--fg); }
   .nav-item[aria-current] > .ni-icon { color: var(--fg); }
-  .nav-item.is-rail { justify-content: center; padding: 0; gap: 0; }
-  .nav-item.is-rail > .ni-label, .nav-item.is-rail > .ni-n { display: none; }
   .nav-item.is-drop { background: var(--accent); color: var(--accent-fg); }
   .nav-item.is-drop > .ni-icon, .nav-item.is-drop > .ni-n { color: inherit; }
 }

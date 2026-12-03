@@ -43,22 +43,20 @@ export async function moveListToFolder(listId: string, folderId: string | null) 
 /**
  * Dropping list `listId` on `targetId`: the target's folder and the order that puts it at that spot, or null
  * when nothing should change. Refused: archived rows (hidden from the tree), a different pinned state
- * (pinning is its own menu action and pinned lists sort first, so the drop would be a visible no-op), and in
- * the rail (folders flattened) a different folder, which would move the list without showing it.
+ * (pinning is its own menu action and pinned lists sort first, so the drop would be a visible no-op).
  */
-export function planListDrop(lists: Record<string, TaskList>, folders: Record<string, unknown>, listId: string, targetId: string, rail = false) {
+export function planListDrop(lists: Record<string, TaskList>, folders: Record<string, unknown>, listId: string, targetId: string) {
   const l = lists[listId];
   const target = lists[targetId];
   if (!l || !target || listId === targetId || l.archived || target.archived || !!l.pinned !== !!target.pinned) return null;
   const home = homeOf(target, folders);
-  if (rail && homeOf(l, folders) !== home) return null;
   return { folderId: home, changes: moveNear(siblingsIn(lists, folders, target), listId, targetId) };
 }
 
 /** Dropping a list row on another puts it at that spot, in that row's folder. */
-export async function dropListOn(listId: string, targetId: string, rail = false) {
+export async function dropListOn(listId: string, targetId: string) {
   const { lists, folders } = useData.getState();
-  const plan = planListDrop(lists, folders, listId, targetId, rail);
+  const plan = planListDrop(lists, folders, listId, targetId);
   if (!plan) return;
   const { folderId: home, changes } = plan;
   if (homeOf(lists[listId], folders) !== home && home && !(await confirmShareMove("folder", home, "this list"))) return;

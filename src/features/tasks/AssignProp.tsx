@@ -5,7 +5,7 @@ import { assignable } from "../../domain/assignee";
 import { useSync } from "../../lib/sync/engine";
 import { canEdit } from "../../stores/data";
 import { useAssigneeLabel, useListPeople } from "../../stores/members";
-import { Prop } from "./DrawerProp";
+import { Prop, PROP_BOX, PROP_LABEL } from "./DrawerProp";
 
 /** "Assign to" (D366): only for a task in a shared list; editors and the owner can be picked, viewers only read it. */
 export function AssignProp({ task: t }: { task: Task }) {
@@ -16,10 +16,10 @@ export function AssignProp({ task: t }: { task: Task }) {
   const text = !t.assigneeId ? "Unassigned" : label === "You" ? "You" : label ? `@${label}` : "Someone";
   if (!canEdit(t.listId))
     return t.assigneeId ? (
-      <>
-        <dt className="text-[length:var(--fs-sm)] text-muted">Assign to</dt>
-        <dd className="m-0 px-2 py-1.5 font-medium" aria-label={`Assigned to: ${text}`}>{text}</dd>
-      </>
+      <div className={PROP_BOX}>
+        <dt className={PROP_LABEL}>Assign to</dt>
+        <dd className="m-0 font-medium" aria-label={`Assigned to: ${text}`}>{text}</dd>
+      </div>
     ) : null;
   return (
     <Prop label="Assign to" text={text} value={t.assigneeId ? text : null}>

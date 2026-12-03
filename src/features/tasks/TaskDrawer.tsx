@@ -110,7 +110,6 @@ function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: str
       />
     </div>
   );
-  const extraSet = !!t.waiting || t.tags.length > 0 || !!t.assigneeId;
   const checklistDone = t.checklist.filter((c) => c.done).length;
   const tabs: { id: DrawerTab; label: string }[] = [
     { id: "checklist", label: t.checklist.length ? `Checklist · ${checklistDone} of ${t.checklist.length}` : kids.length ? `Subtasks · ${kids.filter((k) => k.task.status !== "open").length} of ${kids.length}` : "Checklist" },
@@ -179,75 +178,70 @@ function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: str
           <TitleInput task={t} occurrenceKey={key} />
         </div>
 
-        {/* Properties (v2): one calm column of rows; each opens its editor. Rarely used ones sit under More. */}
-        <dl className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-y-1">
-          {!parent && (
-            <Prop label="Course" text={list?.name ?? "None"} value={list ? <><span aria-hidden className="size-[7px] rounded-[2px]" style={{ background: list.color ?? "var(--border-strong)" }} />{list.name}</> : null}>
+        {/* Properties: every one shown, in boxes two to a row when the panel is wide enough; each opens its editor. */}
+        <div className="@container">
+          <dl className="m-0 grid grid-cols-1 gap-2 @[480px]:grid-cols-2">
+            {!parent && (
+              <Prop label="Course" text={list?.name ?? "None"} value={list ? <><span aria-hidden className="size-[7px] rounded-[2px]" style={{ background: list.color ?? "var(--border-strong)" }} />{list.name}</> : null}>
+                {(close) => (
+                  <div role="menu" className="max-h-64 min-w-44 overflow-y-auto">
+                    {Object.values(lists)
+                      .filter((l) => !l.archived || l.id === t.listId)
+                      .sort((a, b) => a.sortOrder - b.sortOrder)
+                      .map((l) => (
+                        <MenuItem key={l.id} active={l.id === t.listId} onSelect={() => (close(), l.id === t.listId ? undefined : void confirmShareMove("list", l.id, "this task", t.listId).then((ok) => ok && set({ listId: l.id })))}>
+                          {l.name}
+                        </MenuItem>
+                      ))}
+                  </div>
+                )}
+              </Prop>
+            )}
+            <Prop
+              label="Due"
+              text={t.deadline ? `by ${relativeDayLabel(t.deadline, today)}` : "None"}
+              value={t.deadline ? <span className={deadlinePassed(t, today) ? "text-danger" : ""}>{relativeDayLabel(t.deadline, today)}</span> : null}
+              hint={t.deadline ? dueIn(t.deadline, today) : undefined}
+            >
               {(close) => (
-                <div role="menu" className="max-h-64 min-w-44 overflow-y-auto">
-                  {Object.values(lists)
-                    .filter((l) => !l.archived || l.id === t.listId)
-                    .sort((a, b) => a.sortOrder - b.sortOrder)
-                    .map((l) => (
-                      <MenuItem key={l.id} active={l.id === t.listId} onSelect={() => (close(), l.id === t.listId ? undefined : void confirmShareMove("list", l.id, "this task", t.listId).then((ok) => ok && set({ listId: l.id })))}>
-                        {l.name}
-                      </MenuItem>
-                    ))}
+                <div className="p-3">
+                  <DeadlineEditor value={t.deadline} onChange={(deadline) => (set({ deadline }), close())} />
                 </div>
               )}
             </Prop>
-          )}
-          <Prop
-            label="Due"
-            text={t.deadline ? `by ${relativeDayLabel(t.deadline, today)}` : "None"}
-            value={t.deadline ? <span className={deadlinePassed(t, today) ? "text-danger" : ""}>{relativeDayLabel(t.deadline, today)}</span> : null}
-            hint={t.deadline ? dueIn(t.deadline, today) : undefined}
-          >
-            {(close) => (
-              <div className="p-3">
-                <DeadlineEditor value={t.deadline} onChange={(deadline) => (set({ deadline }), close())} />
-              </div>
-            )}
-          </Prop>
-          <Prop
-            label="Length"
-            text={minutes ? formatMinutes(minutes) : "None"}
-            value={minutes ? <span className="tabular-nums">{formatMinutes(minutes)}</span> : null}
-            hint={<ActualTime taskId={t.id} estimate={minutes} />}
-          >
-            {() => (
-              <div className="p-3">
-                <DurationEditor value={t.durationMin} timedMinutes={durationMinutes(shown)} onChange={(durationMin) => set({ durationMin })} />
-              </div>
-            )}
-          </Prop>
-          <Prop label="Scheduled" text={summarizeSchedule(shown, null)} value={shown.kind !== "none" ? summarizeSchedule(shown, null) : null}>
-            {schedulePop}
-          </Prop>
-          <Prop
-            label="Priority"
-            text={PRIORITY_LABEL[t.priority]}
-            value={t.priority ? <><span aria-hidden className="size-2 rounded-full" style={{ background: PRIORITY_VAR[t.priority] }} />{PRIORITY_LABEL[t.priority]}</> : null}
-          >
-            {(close) => (
-              <div role="menu" aria-label="Priority">
-                {[...PRIORITIES].reverse().map((p) => (
-                  <MenuItem key={p} active={t.priority === p} icon={<span aria-hidden className="size-2 rounded-full" style={{ background: p ? PRIORITY_VAR[p] : "var(--border-strong)" }} />} onSelect={() => (set({ priority: p }), close())}>
-                    {PRIORITY_LABEL[p]}
-                  </MenuItem>
-                ))}
-              </div>
-            )}
-          </Prop>
-          <Prop label="Repeats" text={t.recurrence ? summarizeSchedule(shown, t.recurrence.rule) : "No"} value={t.recurrence ? summarizeSchedule(shown, t.recurrence.rule) : <span className="text-fg-2">No</span>}>
-            {schedulePop}
-          </Prop>
-        </dl>
-        <details open={extraSet} className="group/more -mt-1">
-          <summary className="flex h-7 cursor-pointer list-none items-center gap-1 rounded-control px-2 text-[length:var(--fs-sm)] text-muted hover:text-fg">
-            <ChevronRight size={14} className="transition-transform group-open/more:rotate-90" aria-hidden /> More properties
-          </summary>
-          <dl className="mt-1 grid grid-cols-[96px_minmax(0,1fr)] items-center gap-y-1 min-[560px]:grid-cols-[96px_minmax(0,1fr)_96px_minmax(0,1fr)]">
+            <Prop
+              label="Length"
+              text={minutes ? formatMinutes(minutes) : "None"}
+              value={minutes ? <span className="tabular-nums">{formatMinutes(minutes)}</span> : null}
+              hint={<ActualTime taskId={t.id} estimate={minutes} />}
+            >
+              {() => (
+                <div className="p-3">
+                  <DurationEditor value={t.durationMin} timedMinutes={durationMinutes(shown)} onChange={(durationMin) => set({ durationMin })} />
+                </div>
+              )}
+            </Prop>
+            <Prop label="Scheduled" text={summarizeSchedule(shown, null)} value={shown.kind !== "none" ? summarizeSchedule(shown, null) : null}>
+              {schedulePop}
+            </Prop>
+            <Prop
+              label="Priority"
+              text={PRIORITY_LABEL[t.priority]}
+              value={t.priority ? <><span aria-hidden className="size-2 rounded-full" style={{ background: PRIORITY_VAR[t.priority] }} />{PRIORITY_LABEL[t.priority]}</> : null}
+            >
+              {(close) => (
+                <div role="menu" aria-label="Priority">
+                  {[...PRIORITIES].reverse().map((p) => (
+                    <MenuItem key={p} active={t.priority === p} icon={<span aria-hidden className="size-2 rounded-full" style={{ background: p ? PRIORITY_VAR[p] : "var(--border-strong)" }} />} onSelect={() => (set({ priority: p }), close())}>
+                      {PRIORITY_LABEL[p]}
+                    </MenuItem>
+                  ))}
+                </div>
+              )}
+            </Prop>
+            <Prop label="Repeats" text={t.recurrence ? summarizeSchedule(shown, t.recurrence.rule) : "No"} value={t.recurrence ? summarizeSchedule(shown, t.recurrence.rule) : <span className="text-fg-2">No</span>}>
+              {schedulePop}
+            </Prop>
             <Prop
               label="Waiting for"
               text={t.waiting ? waitingText(t, tasksById) : "None"}
@@ -272,7 +266,7 @@ function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: str
               )}
             </Prop>
           </dl>
-        </details>
+        </div>
 
         <DrawerPlan task={t} shown={shown} occurrenceKey={key} />
         <StudyControl task={t} />

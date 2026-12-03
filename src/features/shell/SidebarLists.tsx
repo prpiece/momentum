@@ -16,10 +16,10 @@ import { confirmShareMove } from "../friends/moveGuard";
 import { openShare } from "../friends/friendsUi";
 import { SharedMark } from "../friends/SharedMark";
 import { dropListOn, listSiblings, moveListToFolder, stepFolder, stepList } from "./sidebarMoves";
-import { dragged, iconBtn, InlineName, listIcon, NavItem, SectionHeader, type Side } from "./SidebarParts";
+import { dragged, iconBtn, InlineName, listIcon, NavItem, SectionHeader } from "./SidebarParts";
 
 onDrop("list", (drag, drop) => {
-  if (drag.type === "listrow") return void dropListOn(drag.id, drop.listId, drop.rail);
+  if (drag.type === "listrow") return void dropListOn(drag.id, drop.listId);
   if (drag.type !== "task") return;
   const ids = dragged(drag.id);
   const name = useData.getState().lists[drop.listId]?.name ?? "list";
@@ -37,8 +37,8 @@ onDrop("folder", (drag, drop) => {
 
 type Open = { lists: boolean; archived: boolean };
 
-/** The Lists section: the rail's dots when collapsed, otherwise folders, lists and the archive. */
-export function ListsSection({ collapsed, side, counts }: { collapsed: boolean; side: Side; counts: ReturnType<typeof useCounts> }) {
+/** The Lists section: folders, lists and the archive. */
+export function ListsSection({ counts }: { counts: ReturnType<typeof useCounts> }) {
   const lists = useData((s) => s.lists);
   const folders = useData((s) => s.folders);
   const words = vocab(useSettings((s) => s.settings.weekFill));
@@ -83,10 +83,8 @@ export function ListsSection({ collapsed, side, counts }: { collapsed: boolean; 
       id={`list:${l.id}`}
       label={l.name}
       icon={listIcon(l)}
-      collapsed={collapsed}
-      side={side}
       count={counts.lists[l.id]}
-      drop={l.archived ? undefined : { type: "list", listId: l.id, rail: collapsed }}
+      drop={l.archived ? undefined : { type: "list", listId: l.id }}
       indent={indent}
       dragList={l.archived ? undefined : l.id}
       badge={<SharedMark kind="list" id={l.id} />}
@@ -146,19 +144,9 @@ export function ListsSection({ collapsed, side, counts }: { collapsed: boolean; 
 
   return (
     <>
-      {/* The rail shows each list as its dot (tooltip, click, and drop target), folders flattened (UI-14). */}
-      {collapsed && activeLists.length > 0 && (
-        <ul className="mt-3 space-y-0.5 border-t border-border pt-3" aria-label={heading}>
-          {activeLists.map((l) => listItem(l))}
-        </ul>
-      )}
-
-      {!collapsed && (
-        <>
           <SectionHeader
             tour="lists"
             label={heading}
-            count={activeLists.length}
             open={openSec.lists}
             onToggle={() => setOpenSec({ ...openSec, lists: !openSec.lists })}
             actions={
@@ -199,8 +187,6 @@ export function ListsSection({ collapsed, side, counts }: { collapsed: boolean; 
               )}
             </ul>
           </Collapse>
-        </>
-      )}
       {editList && <ListDialog list={editList} onClose={() => setEditList(null)} />}
     </>
   );

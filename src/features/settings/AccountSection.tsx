@@ -8,6 +8,7 @@ import { progressText } from "../../domain/sync";
 import { useOnline } from "../../lib/useOnline";
 import { useResendWait } from "../../lib/useResendWait";
 import { SiteLink } from "./SiteLink";
+import { AvatarPicker } from "./AvatarPicker";
 import { confirm, toast } from "../../stores/ui";
 
 const btn = "btn btn-secondary";
@@ -15,8 +16,12 @@ const btn = "btn btn-secondary";
 /** Settings → Account (v1.1): email-code sign-in, handle, sync status, devices, sign-out. */
 export function AccountSection() {
   const account = useSync((s) => s.account);
-  if (!syncConfigured) return <p className="text-muted">Accounts and sync work in the desktop app.</p>;
-  return account ? <SignedIn account={account} /> : <SignIn />;
+  return (
+    <div className="space-y-6">
+      <AvatarPicker name={account ? "Me" : "Momentum"} />
+      {!syncConfigured ? <p className="text-muted">Accounts and sync work in the desktop app.</p> : account ? <SignedIn account={account} /> : <SignIn />}
+    </div>
+  );
 }
 
 function SignIn() {

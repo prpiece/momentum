@@ -17,12 +17,15 @@ import { openSettingsPage, useSettingsPage } from "../../stores/settings";
 import { discardDraft, draftIsDirty, saveDraft, useSettingsDraft } from "../../stores/settingsDraft";
 import { askSave, go, setLeaveGuard, toast, useUi } from "../../stores/ui";
 import { Card } from "./SettingsCard";
+import { Row } from "./Row";
+import { Switch } from "../../components/ui/Switch";
 import { GeneralPage } from "./GeneralPage";
 import { AppearancePage } from "./AppearancePage";
 import { PlanningPage } from "./PlanningPage";
 import { DataPage } from "./DataPage";
 
-type Page = { id: string; title: string };
+/** `dev`: shown only with Developer mode on (Help page). */
+type Page = { id: string; title: string; dev?: boolean };
 const PAGES: Page[] = [
   { id: "settings-general", title: "General" },
   { id: "settings-planning", title: "Planning" },
@@ -30,9 +33,10 @@ const PAGES: Page[] = [
   { id: "settings-appearance", title: "Appearance" },
   { id: "settings-notifications", title: "Notifications" },
   { id: "settings-friends", title: "Friends and sharing" },
-  { id: "settings-agents", title: "Agents" },
+  { id: "settings-agents", title: "Agents", dev: true },
   { id: "settings-data", title: "Data" },
   { id: "settings-account", title: "Account" },
+  { id: "settings-updates", title: "Updates" },
   { id: HELP_SECTION_ID, title: "Help" },
 ];
 /** Page ids from before the regrouping (and the voice link in other files) land on the page that now holds them. */
@@ -56,7 +60,7 @@ const INDEX: [string, string][] = [
   ["settings-agents", "Agents"], ["settings-agents", "Add an agent on this computer"], ["settings-agents", "Webhook"],
   ["settings-friends", "Friends"],
   ["settings-data", "Export backup"], ["settings-data", "Restore from backup"], ["settings-data", "Import calendar"],
-  [HELP_SECTION_ID, "Check at launch"], [HELP_SECTION_ID, "Check now"],
+  ["settings-updates", "Check at launch"], ["settings-updates", "Check now"], [HELP_SECTION_ID, "Developer mode"],
 ];
 
 /** The row whose label is `label`: the smallest element starting with that text, and the flex row around it. */
@@ -122,11 +126,12 @@ export function SettingsView() {
   }, [page, target]);
 
   const q = query.trim().toLowerCase();
+  const pages = PAGES.filter((p) => !p.dev || s.developerMode || p.id === current?.id);
   const pageOf = (id: string) => pageFor(id);
   const results = q
     ? [
-        ...PAGES.filter((p) => p.title.toLowerCase().includes(q)).map((p) => ({ page: p.id, label: p.title, jump: null as string | null })),
-        ...INDEX.filter(([id, label]) => label.toLowerCase().includes(q) && pageOf(id)).map(([id, label]) => ({ page: id, label, jump: label })),
+        ...pages.filter((p) => p.title.toLowerCase().includes(q)).map((p) => ({ page: p.id, label: p.title, jump: null as string | null })),
+        ...INDEX.filter(([id, label]) => label.toLowerCase().includes(q) && pages.some((p) => p.id === pageOf(id)?.id)).map(([id, label]) => ({ page: id, label, jump: label })),
       ]
     : [];
 
@@ -165,11 +170,18 @@ export function SettingsView() {
       </div>
     ),
     "settings-data": <DataPage />,
+    "settings-updates": (
+      <div className="py-4">
+        <UpdatesSection />
+      </div>
+    ),
     [HELP_SECTION_ID]: (
       <div className="space-y-6 py-4">
         <HelpSection />
-        <UpdatesSection />
         <AboutSection />
+        <Row label="Developer mode" hint="Shows advanced settings, such as connecting AI agents.">
+          <Switch checked={s.developerMode} onChange={set("developerMode")} label="Developer mode" />
+        </Row>
       </div>
     ),
   };
@@ -183,7 +195,7 @@ export function SettingsView() {
             <Search size={14} aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search settings" aria-label="Search settings" className="input pl-8" />
           </label>
-          {PAGES.map((p) => (
+          {pages.map((p) => (
             <button key={p.id} type="button" onClick={() => open(p.id)} aria-current={!q && p.id === shown.id ? "page" : undefined} className="nav-item max-[719px]:h-11">
               {p.title}
             </button>

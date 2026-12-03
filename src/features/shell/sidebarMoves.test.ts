@@ -24,10 +24,8 @@ describe("planListDrop", () => {
     expect(planListDrop(ls, F, "a", "a")).toBeNull();
     expect(planListDrop(ls, F, "a", "nope")).toBeNull();
   });
-  it("in the rail, refuses a drop that would change the folder", () => {
-    const ls = lists(l("a"), l("b", { folderId: "f" }), l("c", {}, 1));
-    expect(planListDrop(ls, F, "a", "b", true)).toBeNull();
-    expect(planListDrop(ls, F, "a", "c", true)).not.toBeNull();
-    expect(planListDrop(ls, F, "a", "b", false)!.folderId).toBe("f");
+  it("takes the target's folder", () => {
+    const ls = lists(l("a"), l("b", { folderId: "f" }));
+    expect(planListDrop(ls, F, "a", "b")!.folderId).toBe("f");
   });
 });

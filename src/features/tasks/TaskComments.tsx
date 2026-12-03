@@ -9,7 +9,7 @@ import { useSocial } from "../../stores/social";
 import { toast } from "../../stores/ui";
 import type { Task } from "../../domain/types";
 
-/** The thread on a task in a shared list (FEAT-14). Online only; nothing renders for a private task or a signed-out account. */
+/** The thread on a task in a shared list (FEAT-14). Online only; otherwise a line says why there is no thread. */
 export function TaskComments({ task }: { task: Task }) {
   const account = useSync((s) => s.account);
   const lists = useData((s) => s.lists);
@@ -18,7 +18,8 @@ export function TaskComments({ task }: { task: Task }) {
   const behind = useServerVersion((s) => s.state === "behind");
   const list = lists[task.listId];
   const role = list ? bestRole(sharesCoveringList(shares, folders, list)) : null;
-  if (!account || !role || behind) return null;
+  const why = !role ? "Comments are for tasks in a shared list. Share this list with a friend to talk a task over here; for your own notes, use Notes." : !account ? "Sign in to read and write comments." : behind ? "Update Momentum to read and write comments." : null;
+  if (why) return <p className="py-2 text-[length:var(--fs-sm)] text-muted">{why}</p>;
   return <Thread taskId={task.id} canWrite={role !== "viewer"} />;
 }
 
