@@ -5,6 +5,21 @@ Each top-level bullet is one item. For a bigger release, give items a screenshot
 `  ![Alt text](whats-new/0.5.0/name.png)`, with the image in `public/whats-new/`. "What's new" then becomes a
 step-by-step tour. Screenshot lines are left out of the GitHub notes.
 
+## v1.6.0
+
+- **Make the sidebar yours.** Choose which views sit at the top and in what order, and pin anything from More into the main group. Home now comes first. Rename the Courses or Lists group, fold it away, and hide the whole sidebar when you want more room.
+- **A tidier calendar.** The mini calendar stays at the top of the side panel, with tasks that aren't planned yet below it. Blocks show the task name first. A small drag that doesn't move anything no longer pops up a message.
+- **Drag on Today.** Items on Today's timeline can be dragged to a new time.
+- **Sections stay put.** A section keeps its place after its last task is done or deleted, and you can rename or delete it from its menu in list view.
+- **Task details, cleaned up.** Comments have their own tab, the extra properties sit in two columns, and large images fit in the viewer.
+- **Calmer Focus.** Choosing a task no longer starts the timer. The timer settings are in one place, the mini window has a new look, and the timer no longer runs past 25:00.
+- **Habits.** Click a habit to open its details, and fix a check-in on an earlier day (with undo).
+- **Start over.** Settings → Data can move every task to the Trash, or delete all data on this computer. Type DELETE to confirm.
+- **Agents can do more.** Claude and other connected agents, and your personal webhook, can now manage lists, folders, tags, habits and calendar events too, and the webhook runs the same actions as agents.
+- **Slack, Discord and Telegram are gone.** Those chat connections have been removed. The personal webhook still works.
+- **Safer by default.** Many security fixes across sync, sharing, agent access and imports. Links that aren't https ask before they open.
+- **Fixes.** The window controls no longer cover page content, the voice button in the add bar works again, and your account name no longer shows as a code.
+
 ## v1.5.0
 
 - **A calmer Momentum.** A new, quieter look on desktop and phone: grey and white, one blue button for the main thing on each screen, and red only when you're behind. Lists show their colour as a small dot. Your lists, tasks and settings are all still here.
