@@ -41,9 +41,11 @@ const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const rows = (v: unknown): Raw[] => (Array.isArray(v) ? v.filter(rec) : []);
 const oneOf = <T extends string>(v: unknown, all: readonly T[]): v is T => typeof v === "string" && (all as readonly string[]).includes(v);
 
+/** Only an image data URL may reach an `<img src>`; anything else (an old server's short value) is no picture. */
+const avatarUrl = (v: unknown): string | null => (typeof v === "string" && v.startsWith("data:image/") ? v : null);
 const profile = (r: Raw, id = "id"): Profile | null => {
   const pid = str(r[id]);
-  return pid ? { id: pid, handle: str(r.handle) ?? "", displayName: str(r.display_name), avatar: str(r.avatar) } : null;
+  return pid ? { id: pid, handle: str(r.handle) ?? "", displayName: str(r.display_name), avatar: avatarUrl(r.avatar) } : null;
 };
 const all = <T>(v: unknown, f: (r: Raw) => T | null): T[] => rows(v).map(f).filter((x): x is T => x !== null);
 
@@ -245,6 +247,12 @@ export async function allowRequests(me: string): Promise<boolean> {
 export async function setAllowRequests(on: boolean, me: string) {
   const { error } = await supabase.from("profiles").update({ allow_requests: on ? "everyone" : "none" }).eq("id", me);
   if (error) fail(error.message, "change who can send you requests", error);
+}
+
+/** Puts the profile picture (a data URL, or null) on the profile, where friends read it (D398). */
+export async function setProfileAvatar(avatar: string | null, me: string) {
+  const { error } = await supabase.from("profiles").update({ avatar }).eq("id", me);
+  if (error) fail(error.message, "share your profile picture", error);
 }
 
 // ---------- Focus together ----------

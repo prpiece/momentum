@@ -44,8 +44,9 @@ export function FriendRow({ friend: f, focusEnds, shared }: { friend: api.Friend
     <li className="group flex flex-col gap-3 rounded-card border border-border bg-surface px-4 py-3.5">
       <div className="flex items-center gap-3">
         <span aria-hidden className="relative grid size-[38px] shrink-0 place-items-center rounded-full bg-bg text-[length:var(--fs-base)] font-semibold uppercase">
-          {(f.displayName || f.handle).slice(0, 1)}
-          <span className={`absolute -bottom-px -right-px size-2.5 rounded-full border-2 border-surface ${focusEnds ? "bg-success" : "bg-border-strong"}`} />
+          {f.avatar ? <img src={f.avatar} alt="" className="size-full rounded-full object-cover" /> : (f.displayName || f.handle).slice(0, 1)}
+          {/* Focusing only: the app has no online status, so a grey dot read as "offline". */}
+          {focusEnds && <span className="absolute -bottom-px -right-px size-2.5 rounded-full border-2 border-surface bg-success" />}
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate font-semibold">

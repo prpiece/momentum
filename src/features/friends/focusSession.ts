@@ -4,7 +4,7 @@
  */
 import { phaseMs } from "../../domain/focus";
 import { useSync } from "../../lib/sync/engine";
-import { setFocus } from "../../lib/sync/social";
+import { setFocus, setProfileAvatar } from "../../lib/sync/social";
 import { startFocus, stopFocus, useFocus } from "../../stores/focus";
 import { useSettings } from "../../stores/settings";
 import { toast } from "../../stores/toast";
@@ -37,6 +37,22 @@ export function publishFocus(force = false) {
 export function watchFocus() {
   useFocus.subscribe(() => publishFocus());
   useSync.subscribe(() => publishFocus());
+  useSync.subscribe(publishAvatar);
+  useSettings.subscribe(publishAvatar);
+}
+
+let lastAvatar: string | undefined;
+/** Puts the profile picture on the profile on sign-in and whenever it changes, so friends see it (D398). */
+function publishAvatar() {
+  const account = useSync.getState().account;
+  const avatar = useSettings.getState().settings.avatar;
+  const key = account ? `${account}:${avatar ?? ""}` : undefined;
+  if (!account || key === lastAvatar) return;
+  lastAvatar = key;
+  setProfileAvatar(avatar, account).catch((e) => {
+    lastAvatar = undefined; // try again on the next change or sign-in
+    console.warn("Profile picture didn't reach the server", e);
+  });
 }
 
 /** Starts your own session ending when theirs does. */
