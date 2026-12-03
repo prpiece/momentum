@@ -255,6 +255,27 @@ export async function setProfileAvatar(avatar: string | null, me: string) {
   if (error) fail(error.message, "share your profile picture", error);
 }
 
+// ---------- online status (D399) ----------
+
+/** A friend is online while their last touch is this recent; apps touch every minute. */
+export const ONLINE_MS = 120_000;
+/** Marks this account online. Best effort: an old server without it just shows no one online. */
+export const touchPresence = () => supabase.rpc("touch_presence").then(() => undefined, () => undefined);
+/** Friends' last touch: id → ISO time. Empty on an old server, so Friends still loads. */
+export async function friendsSeen(me: string): Promise<Record<string, string>> {
+  const { data, error } = await supabase.from("presence").select("account_id, seen_at").neq("account_id", me).gt("seen_at", new Date(Date.now() - ONLINE_MS).toISOString());
+  if (error) return {};
+  return Object.fromEntries(all(data, (r) => (typeof r.account_id === "string" && typeof r.seen_at === "string" ? [r.account_id, r.seen_at] as const : null)));
+}
+export async function sharePresence(me: string): Promise<boolean> {
+  const { data } = await supabase.from("profiles").select("share_presence").eq("id", me).maybeSingle();
+  return data?.share_presence !== false;
+}
+export async function setSharePresence(on: boolean, me: string) {
+  const { error } = await supabase.from("profiles").update({ share_presence: on }).eq("id", me);
+  if (error) fail(error.message, "change who sees you online", error);
+}
+
 // ---------- Focus together ----------
 
 export async function setShareFocus(on: boolean, me: string) {

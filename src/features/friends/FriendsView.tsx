@@ -9,7 +9,7 @@ import { useServerVersion } from "../../lib/sync/serverVersion";
 import * as api from "../../lib/sync/social";
 import { useData } from "../../stores/data";
 import { useHabits } from "../../stores/habits";
-import { openInvite, refreshSocial, useSocial } from "../../stores/social";
+import { isOnline, openInvite, refreshSocial, useSocial } from "../../stores/social";
 import { toast } from "../../stores/toast";
 import { openSettingsPage } from "../../stores/settings";
 import { go } from "../../stores/ui";
@@ -90,6 +90,31 @@ function AddFriend() {
   );
 }
 
+/** Whether friends see when your app is open (D399, on by default). */
+function ShareOnline() {
+  const me = useSync((s) => s.account);
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (me) api.sharePresence(me).then(setOn, () => setOn(null));
+  }, [me]);
+  if (!me || on === null) return null;
+  const change = async (next: boolean) => {
+    try {
+      await api.setSharePresence(next, me);
+      setOn(next);
+      if (next) void api.touchPresence();
+    } catch (e) {
+      toast(e instanceof api.SocialError ? e.message : "Couldn't change that.");
+    }
+  };
+  return (
+    <label className="flex items-center gap-2 text-[length:var(--fs-sm)] text-fg-2">
+      <input type="checkbox" checked={on} onChange={(e) => void change(e.target.checked)} />
+      Show friends when I'm online
+    </label>
+  );
+}
+
 /** Whether strangers can send you friend requests by handle (SOC-12). Invite links still work. */
 function AllowRequests() {
   const me = useSync((s) => s.account);
@@ -123,6 +148,8 @@ function Signed() {
   const shares = useSocial((s) => s.shares);
   const myBuddies = useSocial((s) => s.myBuddies);
   const focusing = useSocial((s) => s.focusing);
+  const seen = useSocial((s) => s.seen);
+  useSocial((s) => s.tick); // re-render each minute so "online" lapses
   const habits = useHabits((s) => s.habits);
   const lists = useData((s) => s.lists);
   const folders = useData((s) => s.folders);
@@ -179,12 +206,13 @@ function Signed() {
           {friends.length ? (
             <ul className="flex flex-col gap-2.5">
               {friends.map((f) => (
-                <FriendRow key={f.id} friend={f} focusEnds={focusing[f.id]} shared={sharedWith(f.id)} />
+                <FriendRow key={f.id} friend={f} focusEnds={focusing[f.id]} online={isOnline(seen, f.id)} shared={sharedWith(f.id)} />
               ))}
             </ul>
           ) : (
             <p className="text-muted">{loaded ? "No friends yet. Add one by handle, or copy your invite link and send it." : "Loading…"}</p>
           )}
+          <ShareOnline />
         </section>
         <div className="flex flex-col gap-[22px]">
           <SharedLists members={members} meId={me} />

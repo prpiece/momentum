@@ -26,12 +26,22 @@ export type Social = {
   focusing: Record<string, string>;
   /** Remote agents' and chats' requests waiting for the user (D379). */
   approvals: api.Approval[];
+  /** Friends' last sign of life: id → ISO time (D399). Read it through `isOnline`. */
+  seen: Record<string, string>;
+  /** Bumped every minute so "online" lapses without an event. */
+  tick: number;
 };
 
-const empty: Social = { loaded: false, friends: [], incomingTasks: [], outgoingTasks: [], shares: [], buddyHabits: [], myBuddies: [], focusing: {}, approvals: [] };
+const empty: Social = { loaded: false, friends: [], incomingTasks: [], outgoingTasks: [], shares: [], buddyHabits: [], myBuddies: [], focusing: {}, approvals: [], seen: {}, tick: 0 };
 export const useSocial = create<Social>(() => empty);
 
 /** Requests waiting on you: the badge on Friends. */
+/** Whether a friend's app touched its presence within `ONLINE_MS` (D399). */
+export const isOnline = (seen: Social["seen"], id: string) => {
+  const t = seen[id];
+  return !!t && Date.now() - Date.parse(t) < api.ONLINE_MS;
+};
+
 export const requestCount = (s: Social) =>
   s.friends.filter((f) => f.status === "pending" && f.incoming).length + s.incomingTasks.length + s.shares.filter((x) => x.status === "invited").length;
 
@@ -53,10 +63,10 @@ export function refreshSocial(): Promise<void> {
     // An old server lacks these calls: say so once (Friends, Connections) rather than fail each one (D289).
     await checkServerVersion().catch(() => undefined);
     if (serverBehind()) return void useSocial.setState({ ...empty, loaded: true });
-    const [friends, incomingTasks, outgoingTasks, shares, buddyHabits, myBuddies, focus, approvals] = await Promise.all([
-      api.myFriends(), api.incomingTasks(), api.outgoingTasks(), api.myShares(), api.buddyHabits(), api.myBuddies(), api.friendsFocusing(me), api.myApprovals(),
+    const [friends, incomingTasks, outgoingTasks, shares, buddyHabits, myBuddies, focus, approvals, seen] = await Promise.all([
+      api.myFriends(), api.incomingTasks(), api.outgoingTasks(), api.myShares(), api.buddyHabits(), api.myBuddies(), api.friendsFocusing(me), api.myApprovals(), api.friendsSeen(me),
     ]);
-    useSocial.setState({ loaded: true, friends, incomingTasks, outgoingTasks, shares, buddyHabits, myBuddies, focusing: Object.fromEntries(focus.map((f) => [f.id, f.endsAt])), approvals });
+    useSocial.setState({ loaded: true, friends, incomingTasks, outgoingTasks, shares, buddyHabits, myBuddies, focusing: Object.fromEntries(focus.map((f) => [f.id, f.endsAt])), approvals, seen });
   };
   refreshing = (async () => {
     do {
@@ -106,6 +116,7 @@ async function applyPendingInvite() {
 
 let channel: RealtimeChannel | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
+let heartbeat: ReturnType<typeof setInterval> | null = null;
 
 function start(me: string) {
   stop();
@@ -130,7 +141,17 @@ function start(me: string) {
       else delete focusing[r.account_id];
       useSocial.setState({ focusing });
     })
+    .on("postgres_changes", { event: "*", schema: "public", table: "presence" }, (e) => {
+      const r = e.new as { account_id?: string; seen_at?: string };
+      if (r.account_id && r.seen_at && r.account_id !== me) useSocial.setState({ seen: { ...useSocial.getState().seen, [r.account_id]: r.seen_at } });
+    })
     .subscribe();
+  // Online while the app runs (D399). ponytail: quitting isn't announced, so a friend shows online up to ONLINE_MS after.
+  void api.touchPresence();
+  heartbeat = setInterval(() => {
+    void api.touchPresence();
+    useSocial.setState((s) => ({ tick: s.tick + 1 }));
+  }, 60_000);
   // A safety net for a dropped Realtime connection, or a server without social_pings (schema < 3).
   timer = setInterval(() => void refreshSocial(), 180_000);
 }
@@ -138,8 +159,10 @@ function start(me: string) {
 function stop() {
   if (channel) void supabase.removeChannel(channel);
   if (timer) clearInterval(timer);
+  if (heartbeat) clearInterval(heartbeat);
   channel = null;
   timer = null;
+  heartbeat = null;
 }
 
 /** Call once at startup (each app's boot): follows sign-in and sign-out. */

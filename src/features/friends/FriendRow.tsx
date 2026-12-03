@@ -11,7 +11,7 @@ import { attempt } from "./attempt";
 import { joinFocus } from "./focusSession";
 
 /** One friend (or a request you sent) as a card: status line, what you share with them, and their menu (invite, remove, block, report). */
-export function FriendRow({ friend: f, focusEnds, shared }: { friend: api.Friend; /** ISO end of their running focus session, if they share one. */ focusEnds?: string; /** Names of what you share with them. */ shared: string[] }) {
+export function FriendRow({ friend: f, focusEnds, online, shared }: { friend: api.Friend; /** ISO end of their running focus session, if they share one. */ focusEnds?: string; /** Their app is open and they share that (D399). */ online: boolean; /** Names of what you share with them. */ shared: string[] }) {
   const [dialog, setDialog] = useState<"invite" | "report" | null>(null);
   const fmt = useSettings((s) => s.settings.timeFormat);
   const name = f.displayName || `@${f.handle}`;
@@ -45,15 +45,14 @@ export function FriendRow({ friend: f, focusEnds, shared }: { friend: api.Friend
       <div className="flex items-center gap-3">
         <span aria-hidden className="relative grid size-[38px] shrink-0 place-items-center rounded-full bg-bg text-[length:var(--fs-base)] font-semibold uppercase">
           {f.avatar ? <img src={f.avatar} alt="" className="size-full rounded-full object-cover" /> : (f.displayName || f.handle).slice(0, 1)}
-          {/* Focusing only: the app has no online status, so a grey dot read as "offline". */}
-          {focusEnds && <span className="absolute -bottom-px -right-px size-2.5 rounded-full border-2 border-surface bg-success" />}
+          {(online || focusEnds) && <span className="absolute -bottom-px -right-px size-2.5 rounded-full border-2 border-surface bg-success" />}
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate font-semibold">
             {f.displayName || `@${f.handle}`}
             {f.displayName && <span className="ml-2 font-normal text-muted">@{f.handle}</span>}
           </span>
-          <span className="truncate text-[length:var(--fs-sm)] tabular-nums text-fg-2">{waiting ? "Requested" : focusEnds ? `Focusing until ${formatTime(new Date(focusEnds), fmt)}` : "Not focusing right now"}</span>
+          <span className="truncate text-[length:var(--fs-sm)] tabular-nums text-fg-2">{waiting ? "Requested" : focusEnds ? `Focusing until ${formatTime(new Date(focusEnds), fmt)}` : online ? "Online" : "Offline"}</span>
         </span>
         {focusEnds && (
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => joinFocus(focusEnds)}>
