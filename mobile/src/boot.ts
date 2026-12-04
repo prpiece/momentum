@@ -22,6 +22,7 @@ import { setScopeAsker } from "@core/stores/ask";
 import { setTaskOpener } from "@core/stores/quickAddSubmit";
 import { setNudgeHandler, startSocial } from "@core/stores/social";
 import { setToast } from "@core/stores/toast";
+import { configureAnalytics } from "@core/stores/analytics";
 import * as Notifications from "expo-notifications";
 import { startFocusPublishing } from "./social/focusTogether";
 import { showToast } from "./ui/Toast";
@@ -52,6 +53,9 @@ setScopeAsker(
 
 setDriver(openDatabase);
 setSnapshot((reason) => write(["VACUUM INTO $1", [`${databasePath()}.${reason}-${Date.now()}.db`]]));
+
+// Usage counts never come from dev builds (D400).
+if (!__DEV__) configureAnalytics(process.env.EXPO_PUBLIC_POSTHOG_KEY, Platform.OS === "ios" ? "ios" : "android");
 
 // The refresh token lives in the Keychain / Android Keystore; the session stays in memory (D226).
 const TOKEN = "refresh_token";

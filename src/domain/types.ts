@@ -1,3 +1,4 @@
+import type { Analytics } from "./analytics";
 import type { AllDay, AutoPlanSettings } from "./autoPlan";
 import type { WeekFill } from "./weekFill";
 import type { Study, StudyPrefs } from "./study";
@@ -316,6 +317,8 @@ export type Cycles = { kind: "infinite" } | { kind: "finite"; count: number };
 export type QuadrantColors = [QuadrantColor | null, QuadrantColor | null, QuadrantColor | null, QuadrantColor | null];
 
 export type Settings = {
+  /** Opt-in activation counts (D400). */
+  analytics: Analytics;
   /** "What fills your week?" (D385): names, default planning hours and sample data only. null until answered. */
   weekFill: WeekFill | null;
   /** The sidebar group heading the user typed; "" keeps the vocab default (Courses / Lists). */

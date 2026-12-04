@@ -10,6 +10,7 @@ import type { ImportSource } from "../domain/importExternal";
 import type { ImportPlan } from "../domain/importPlan";
 import type { ViewId } from "../domain/types";
 import type { Scope } from "./data";
+import { trackView } from "./analytics";
 
 type ScopeAsk = { verb: "edit" | "delete"; resolve: (s: Scope | null) => void };
 /** A right-click menu entry: an item, a labelled row of icon choices (dates, priority), or "sep" for a divider. */
@@ -79,6 +80,7 @@ export const setFilter = (view: ViewId, query: string) => set((s) => ({ filters:
 let leaveGuard: (() => Promise<boolean>) | null = null;
 export const setLeaveGuard = (g: (() => Promise<boolean>) | null) => (leaveGuard = g);
 export const go = (view: ViewId) => {
+  trackView(view);
   const change = () => set((s) => ({ view, selection: [], drawer: null, contextMenu: null, activityLink: view === "activity" ? s.activityLink : null }));
   if (!leaveGuard || view === "settings") return change();
   void leaveGuard().then((ok) => ok && change());

@@ -8,6 +8,7 @@ import * as repo from "../db/repo";
 import { diffSubscription, feedHost, normalizeFeedUrl, subscriptionEvents, type CalendarSubscription } from "../domain/subscriptions";
 import { ACCENT_PRESETS } from "../domain/color";
 import { commitEvents, deleteEvents, uid, useData } from "./data";
+import { trackFirst } from "./analytics";
 
 export type RefreshStatus = { busy: boolean; at: string | null; error: string | null };
 type State = { subs: Record<string, CalendarSubscription>; status: Record<string, RefreshStatus> };
@@ -88,6 +89,7 @@ export async function addSubscription(input: string, name: string, color: string
   set((s) => ({ subs: { ...s.subs, [sub.id]: sub } }));
   patchStatus(sub.id, { at: new Date().toISOString() });
   void repo.saveSubscription(sub);
+  trackFirst({ name: "calendar_first_connected", provider: "subscription" });
   return null;
 }
 

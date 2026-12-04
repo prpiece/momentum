@@ -1,6 +1,7 @@
 import { defaultViewOptions } from "../../domain/settings";
 import { SMART_LISTS, type ViewId, type ViewOptions } from "../../domain/types";
-import { trackDone, useSettings } from "../../stores/settings";
+import { useSettings } from "../../stores/settings";
+import { trackDone } from "../../stores/analytics";
 import { go, useUi } from "../../stores/ui";
 
 const isTaskView = (v: ViewId) => (SMART_LISTS as readonly string[]).includes(v) || /^(list|tag|filter):/.test(v);

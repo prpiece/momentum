@@ -8,7 +8,7 @@ import { after, reorder } from "../domain/order";
 import type { LocalDate } from "../domain/types";
 import { uid } from "./data";
 import { keepEdited, serially } from "./keepEdited";
-import { trackDone } from "./settings";
+import { trackDone } from "./analytics";
 import { toast } from "./toast";
 
 type ById<T> = Record<string, T>;

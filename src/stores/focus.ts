@@ -8,7 +8,8 @@ import type { TaskVM } from "../domain/taskViews";
 import { formatMinutes } from "../domain/dates";
 import { uid } from "./data";
 import { keepEdited, serially } from "./keepEdited";
-import { trackDone, useSettings } from "./settings";
+import { useSettings } from "./settings";
+import { trackDone } from "./analytics";
 import { toast } from "./toast";
 
 type State = { timer: TimerState; sessions: Record<string, FocusSession>; /** The task chosen in Focus before the timer starts. */ pick: timer.FocusPick };

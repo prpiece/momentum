@@ -2847,9 +2847,42 @@ const AUTO_PLAN_DEFAULTS = {
 	dailyCapMin: null,
 	planLate: false
 };
+// src/domain/features.ts
+/** Getting started ticks an item when its event fires in the app. */
+const DONE_EVENTS = [
+	"task:created-quickadd",
+	"task:token-used",
+	"view:matrix",
+	"habit:checked",
+	"focus:completed",
+	"palette:opened"
+];
 // src/domain/types.ts
+/** Finished tasks show in each view with Show completed, and the `done` search keyword finds them all (D165). */
+const SMART_LISTS = [
+	"inbox",
+	"today",
+	"upcoming",
+	"someday",
+	"waiting"
+];
+const MODULE_VIEWS = [
+	"home",
+	"calendar",
+	"habits",
+	"focus",
+	"progress",
+	"friends",
+	"trash",
+	"review",
+	"logbook",
+	"activity",
+	"settings"
+];
 const COUNTDOWN_MODES = ["until", "since"];
 const CAL_PROVIDERS = ["google", "microsoft"];
+[...SMART_LISTS, ...MODULE_VIEWS];
+[...DONE_EVENTS];
 (({ horizonDays: _, ...rest }) => ({
 	on: false,
 	...rest

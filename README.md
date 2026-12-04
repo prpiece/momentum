@@ -6,7 +6,7 @@
 
 <p align="center">
   An all-in-one planner for Windows, macOS, Linux, Android and iPhone: tasks, a drag-and-drop calendar, habits, an Eisenhower Matrix, a focus timer and your progress.<br />
-  Local-first and free. No account needed, no telemetry. Sign in only if you want sync, friends and shared lists.
+  Local-first and free. No account needed, no tracking. Sign in only if you want sync, friends and shared lists.
 </p>
 
 <p align="center">
@@ -88,7 +88,7 @@
 
 ## Privacy promise
 
-- **No telemetry.** No analytics, tracking or crash reports.
+- **No tracking.** No crash reports or tracking. Anonymous usage counts (first steps reached, and which screens and features you use each day, never their content) only if you say yes.
 - **No clipboard reading.** The app only writes to the clipboard (copy buttons); the only thing it reads is a paste you make.
 - **A full export.** Settings → Data → Export saves every task, list, event, calendar subscription, habit and focus session as JSON (with attachments as a zip).
 - **No account needed.** Everything works offline. Sync is optional.

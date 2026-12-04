@@ -6,11 +6,15 @@ import { invoke } from "@tauri-apps/api/core";
 import { isTauri, setDriver } from "./db/client";
 import { configureSync } from "./lib/sync/supabase";
 import { installLinkGuard } from "./lib/links";
+import { configureAnalytics } from "./stores/analytics";
+import { isMac } from "./lib/platform";
 
 // Opening the database runs the migrations registered in src-tauri/src/lib.rs.
 if (isTauri) {
   setDriver(async () => (await import("@tauri-apps/plugin-sql")).default.load("sqlite:momentum.db"));
   // The refresh token lives in the OS keychain behind three Rust commands limited to this one key (D226).
+  // Usage counts come from the main window of release builds only (D400).
+  if (!import.meta.env.DEV && !location.search.includes("window=")) configureAnalytics(import.meta.env.VITE_POSTHOG_KEY as string | undefined, isMac ? "macos" : /Linux/.test(navigator.userAgent) ? "linux" : "windows");
   configureSync(import.meta.env.VITE_SUPABASE_URL as string | undefined, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined, {
     get: () => invoke<string | null>("secret_get", { key: "refresh_token" }),
     set: (value) => invoke("secret_set", { key: "refresh_token", value }),

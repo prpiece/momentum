@@ -3,7 +3,8 @@ import { nameKey } from "../domain/fuzzy";
 import { defaultReminders, parseQuickAdd, withDefaults, type InputOrigin } from "../domain/quickAdd";
 import type { Task } from "../domain/types";
 import { addTask, ensureTags, mayEdit, useData, type NewTask } from "./data";
-import { trackDone, useSettings } from "./settings";
+import { useSettings } from "./settings";
+import { trackDone } from "./analytics";
 import { planStudying } from "./study";
 import { toast } from "./toast";
 

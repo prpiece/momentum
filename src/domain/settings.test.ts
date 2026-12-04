@@ -47,6 +47,7 @@ describe("parseSettings", () => {
 
   it("round-trips every non-default setting through save and load", () => {
     const s: Settings = {
+      analytics: { consent: "granted", id: "a1b2c3d4-0000", seen: ["task_first_added"] },
       weekFill: "studying", listsLabel: "", setupVersion: 2, theme: "dark", accent: "teal", density: "compact", motion: "on", scale: 1.25, layout: "bar", barPosition: "bottom", barStyle: "floating", background: { kind: "image", file: "a1-b2.webp", dim: 55, blur: false }, sidebarSide: "right", taskOpen: "center",
       sidebarCollapsed: true, defaultView: "inbox", navMain: ["inbox", "friends"], weekStart: 0, timeFormat: "12h", dateFormat: "dmy", contrast: "high", smartParse: false, showCompleted: false,
       viewOptions: { inbox: { groupBy: "priority", sortBy: "date", mode: "timeline" } }, savedFilters: [{ id: "f", name: "Work", query: "#work" }],

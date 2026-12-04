@@ -6,6 +6,7 @@ import { FEATURES, type GettingStarted } from "./features";
 import { DAY_END_MAX, isLocalDate } from "./dates";
 import { LEARN_DEFAULTS, LEARN_MODES } from "./learnDurations";
 import { parseTemplates } from "./templates";
+import { ANALYTICS_DEFAULTS, parseAnalytics } from "./analytics";
 import {
   ENERGIES,
   BAR_POSITIONS,
@@ -48,6 +49,7 @@ import {
 export const SETUP_VERSION = 2;
 
 export const DEFAULT_SETTINGS: Settings = {
+  analytics: ANALYTICS_DEFAULTS,
   weekFill: null,
   listsLabel: "",
   setupVersion: 0,
@@ -416,6 +418,7 @@ export function parseSettings(raw: unknown): Settings {
   const r = isRecord(raw) ? raw : {};
   const d = DEFAULT_SETTINGS;
   return {
+    analytics: parseAnalytics(r.analytics),
     // Settings saved before v2 have no weekFill key: those people set up already, so they start on Both (D387).
     weekFill: oneOf(WEEK_FILLS, r.weekFill) ? r.weekFill : !("weekFill" in r) && r.onboarded === true ? "both" : null,
     listsLabel: typeof r.listsLabel === "string" ? r.listsLabel.trim().slice(0, 40) : "",
@@ -482,7 +485,7 @@ export function parseSettings(raw: unknown): Settings {
 export const USER_SETTING_KEYS = [
   "theme", "accent", "taskOpen", "defaultView", "navMain", "weekStart", "timeFormat", "dateFormat", "contrast", "smartParse", "showCompleted", "viewOptions",
   "savedFilters", "calendar", "matrix", "matrixColors", "pomodoro", "streakReminder", "sounds", "onboarded", "gettingStarted",
-  "dayEndHour", "manualOrder", "templates", "taskDefaults", "autoPlan", "learn", "study", "weekFill", "listsLabel", "setupVersion", "avatar",
+  "dayEndHour", "manualOrder", "templates", "taskDefaults", "autoPlan", "learn", "study", "weekFill", "listsLabel", "setupVersion", "avatar", "analytics",
 ] as const satisfies readonly (keyof Settings)[];
 
 /** Settings that stay on this device: hardware, window and OS integration, and the local background image. */

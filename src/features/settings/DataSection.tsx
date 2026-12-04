@@ -283,17 +283,17 @@ export function DataSection() {
 
 /**
  * The privacy promise (D268), also in the README. Each line was checked against the code for v1.3:
- * no analytics or crash reporting; the clipboard is only written (copy buttons) or read from a paste
+ * no crash reporting, and analytics only if you opt in (D400); the clipboard is only written (copy buttons) or read from a paste
  * you make; Settings → Data → Export holds every task, list, event, subscription, habit and focus
  * session; nothing needs an account; there is no built-in AI, agents come in through `momentum mcp`.
  */
 const PRIVACY_PROMISE = [
-  "No telemetry: no analytics, no tracking, no crash reports.",
+  "No tracking or crash reports. Anonymous usage counts only if you say yes (below), never your tasks.",
   "Never reads your clipboard. Only a paste you make goes in.",
   "A full export of everything, any time, in Settings → Data.",
   "Works without an account. Sync is optional.",
   "No AI built in. If you want one, connect your own agent (AI agents).",
-  "Works offline. It goes online only to check for updates, to download the voice model if you ask, to fetch calendars you subscribe to, to send a problem report you write, and, once you sign in, for sync, sharing, note images, cloud backups, connected calendars and the webhook you set up.",
+  "Works offline. It goes online only to check for updates, to download the voice model if you ask, to fetch calendars you subscribe to, to send a problem report you write, to send usage counts if you turned them on, and, once you sign in, for sync, sharing, note images, cloud backups, connected calendars and the webhook you set up.",
 ];
 
 export function AboutSection() {

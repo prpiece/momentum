@@ -16,7 +16,7 @@
   <div class="summary">
     <p><strong>The short version.</strong> Without an account, everything stays on your device and we never see it, apart from a problem report if you choose to send one.</p>
     <p>If you sign in, we store your email and the things you create in Momentum so they can sync between your devices.</p>
-    <p>We don't sell your data, show ads or run analytics.</p>
+    <p>We don't sell your data or show ads. Anonymous usage counts are sent only if you say yes.</p>
   </div>
 
   <h2>Who we are</h2>
@@ -30,6 +30,7 @@
     <li>to download the voice model, if you turn on voice input. Voice is processed on your device, and your recordings are never sent anywhere;</li>
     <li>to fetch the calendar subscriptions you add, refreshed every 30 minutes;</li>
     <li>to send a problem report, when you write one and send it. A report includes the name and email address you enter, your description, an optional screenshot (up to 5 MB), the app version and your platform. It goes to Supabase and only we can read it. If you're signed in, it's also linked to your account. Reports sent while you're signed in, and their screenshots, are deleted with your account. Reports sent without an account are kept until we delete them: there is no automatic expiry. Anyone can email us to have their reports deleted.</li>
+    <li>to send anonymous usage counts, only if you say yes when asked or turn on "Share anonymous usage counts" under Settings → Help. They go to PostHog's EU servers with a random ID that isn't linked to your email or account, and say only: that you reached these first steps, once each (your first task, your first connected calendar: Google, Outlook or a subscription, nothing else about it, and your first planned day: how many tasks); that you opened the app that day and on which system; which screens you opened that day (a list, tag or filter only as "a list", never its name); which features you used that day (such as quick add, Matrix, habits, focus or Plan my day); and that you turned sharing on. Never task, list or calendar names, notes or event details. Turning it off stops it at once and deletes the random ID on your devices.</li>
   </ul>
 
   <h2>What we collect when you sign in</h2>
@@ -62,6 +63,7 @@
     <li><strong>Google (Gmail):</strong> delivers sign-in code emails.</li>
     <li><strong>GitHub:</strong> hosts these pages and the app's update downloads.</li>
     <li><strong>Google and Microsoft:</strong> only if you connect Google Calendar or Outlook, to read and update the calendars you chose.</li>
+    <li><strong>PostHog (EU):</strong> only if you turn on anonymous usage counts, to count them. It doesn't keep your IP address.</li>
   </ul>
   <p>Their servers may be outside Australia, including in the United States, and they protect your data under their own security and privacy terms. We will also disclose information if the law requires it.</p>
   <p>We never sell or rent your information.</p>

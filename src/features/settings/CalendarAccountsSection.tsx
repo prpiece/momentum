@@ -4,6 +4,7 @@ import type { CalProvider } from "../../domain/types";
 import { openExternal } from "../../lib/links";
 import * as api from "../../lib/sync/calendar";
 import { toast } from "../../stores/toast";
+import { trackFirst } from "../../stores/analytics";
 import { confirm } from "../../stores/ui";
 
 const NAME: Record<CalProvider, string> = { google: "Google Calendar", microsoft: "Outlook" };
@@ -145,7 +146,10 @@ export function CalendarAccountsSection() {
     return () => (window.removeEventListener("focus", load), clearTimeout(stop));
   }, [connecting, load]);
   useEffect(() => {
-    if (connecting && accounts && accounts.length > before.current) setConnecting(false);
+    if (!connecting || !accounts || accounts.length <= before.current) return;
+    setConnecting(false);
+    const p = accounts[accounts.length - 1].provider;
+    trackFirst({ name: "calendar_first_connected", provider: p === "microsoft" ? "outlook" : p });
   }, [connecting, accounts]);
 
   return (

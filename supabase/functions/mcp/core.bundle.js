@@ -5870,6 +5870,15 @@ function parseQuadrantColor(v) {
 	return parseAccent(v) ?? (isHex(v) ? v.toLowerCase() : null);
 }
 // src/domain/features.ts
+/** Getting started ticks an item when its event fires in the app. */
+const DONE_EVENTS = [
+	"task:created-quickadd",
+	"task:token-used",
+	"view:matrix",
+	"habit:checked",
+	"focus:completed",
+	"palette:opened"
+];
 const OLD = "0.9.0";
 const palette = (id, text, hint) => ({
 	kind: "palette",
@@ -7041,8 +7050,45 @@ function parseTemplates(raw) {
 	}
 	return out;
 }
+// src/domain/analytics.ts
+/**
+* Opt-in activation counts (PLAN D400, spec docs/specs/2026-11-27-roadmap/onboarding-posthog.md).
+* The events are a closed union: values are enums or counts, so a title or note cannot be sent.
+*/
+const CONSENTS = [
+	"unset",
+	"granted",
+	"declined"
+];
+[...SMART_LISTS, ...MODULE_VIEWS];
+[...DONE_EVENTS];
+const NAMES = Object.keys({
+	task_first_added: "You added your first task",
+	calendar_first_connected: "You connected your first calendar (which kind only)",
+	day_first_scheduled: "You planned your first day (how many tasks)",
+	consent_granted: "You turned this on",
+	app_opened: "You opened the app (once a day; which system)",
+	view_opened: "Which screens you open (once a day each; lists, tags and filters only as \"a list\", never by name)",
+	feature_used: "Which features you use (once a day each, such as quick add, Matrix, habits, focus, Plan my day)"
+});
+const ANALYTICS_DEFAULTS = {
+	consent: "unset",
+	id: null,
+	seen: []
+};
+function parseAnalytics(raw) {
+	if (typeof raw !== "object" || raw === null) return ANALYTICS_DEFAULTS;
+	const r = raw;
+	const consent = CONSENTS.find((c) => c === r.consent) ?? "unset";
+	return {
+		consent,
+		id: consent === "granted" && typeof r.id === "string" && /^[\w-]{8,64}$/.test(r.id) ? r.id : null,
+		seen: ((s) => Array.isArray(s) ? NAMES.filter((n) => s.includes(n)) : [])(r.seen)
+	};
+}
 // src/domain/settings.ts
 const DEFAULT_SETTINGS = {
+	analytics: ANALYTICS_DEFAULTS,
 	weekFill: null,
 	listsLabel: "",
 	setupVersion: 0,
@@ -7098,6 +7144,8 @@ const DEFAULT_SETTINGS = {
 	launchAtStartup: true,
 	cliOnPath: false,
 	checkUpdates: true,
+	developerMode: false,
+	avatar: null,
 	notify: {
 		enabled: true,
 		style: "both",
@@ -7486,6 +7534,7 @@ function parseSettings(raw) {
 	const r = isRecord(raw) ? raw : {};
 	const d = DEFAULT_SETTINGS;
 	return {
+		analytics: parseAnalytics(r.analytics),
 		weekFill: oneOf(WEEK_FILLS, r.weekFill) ? r.weekFill : !("weekFill" in r) && r.onboarded === true ? "both" : null,
 		listsLabel: typeof r.listsLabel === "string" ? r.listsLabel.trim().slice(0, 40) : "",
 		setupVersion: typeof r.setupVersion === "number" && Number.isInteger(r.setupVersion) && r.setupVersion >= 0 ? r.setupVersion : 0,
@@ -7516,6 +7565,8 @@ function parseSettings(raw) {
 		launchAtStartup: typeof r.launchAtStartup === "boolean" ? r.launchAtStartup : d.launchAtStartup,
 		cliOnPath: typeof r.cliOnPath === "boolean" ? r.cliOnPath : d.cliOnPath,
 		checkUpdates: typeof r.checkUpdates === "boolean" ? r.checkUpdates : d.checkUpdates,
+		developerMode: typeof r.developerMode === "boolean" ? r.developerMode : d.developerMode,
+		avatar: typeof r.avatar === "string" && r.avatar.startsWith("data:image/") && r.avatar.length < 2e5 ? r.avatar : null,
 		notify: parseNotify(r.notify, r.notifications),
 		streakReminder: parseStreakReminder(r.streakReminder),
 		autoFocus: typeof r.autoFocus === "boolean" ? r.autoFocus : d.autoFocus,

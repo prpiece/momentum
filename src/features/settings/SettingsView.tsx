@@ -4,6 +4,8 @@ import { AccountSection } from "./AccountSection";
 import { AgentsSection } from "./AgentsSection";
 import { CalendarsSection, ChatsSection } from "./ConnectionsSection";
 import { AboutSection } from "./DataSection";
+import { ANALYTICS_EVENT_LABELS } from "../../domain/analytics";
+import { setConsent } from "../../stores/analytics";
 import { NotificationSection } from "./NotificationSection";
 import { SoundsSection } from "./SoundsSection";
 import { UpdatesSection } from "./UpdatesSection";
@@ -179,6 +181,9 @@ export function SettingsView() {
       <div className="space-y-6 py-4">
         <HelpSection />
         <AboutSection />
+        <Row label="Share anonymous usage counts" hint={`Off unless you turn it on. Sends only these, once each, to PostHog in the EU with a random id: ${Object.values(ANALYTICS_EVENT_LABELS).join("; ")}. Never task, list or calendar names.`}>
+          <Switch checked={s.analytics.consent === "granted"} onChange={setConsent} label="Share anonymous usage counts" />
+        </Row>
         <Row label="Developer mode" hint="Shows advanced settings, such as connecting AI agents.">
           <Switch checked={s.developerMode} onChange={set("developerMode")} label="Developer mode" />
         </Row>

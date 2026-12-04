@@ -18,6 +18,7 @@ import { go, openPlanning, openTask, useUi } from "../../stores/ui";
 import { useCalendarItems } from "../calendar/useCalendarItems";
 import { useDerived } from "../tasks/selectors";
 import { TriageList } from "./TriageList";
+import { trackFeature, trackFirst } from "../../stores/analytics";
 
 const ESTIMATES = [15, 30, 60, 90];
 const PLAN_OPTIONS = ["keep", "tomorrow", "someday", "drop"] as const;
@@ -114,6 +115,8 @@ function Plan() {
   // Leftovers you didn't touch go to Today.
   const start = () => {
     for (const vm of overdue) if (!choices.has(vm.task.id)) applyTriage(vm, "keep", today);
+    if (count) trackFirst({ name: "day_first_scheduled", tasks_placed: count });
+    trackFeature("plan:day");
     openPlanning(null);
   };
   const shown = new Map(overdue.map((vm) => [vm.task.id, choices.get(vm.task.id) ?? "keep"] as const));

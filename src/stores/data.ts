@@ -9,6 +9,7 @@ import { waitLoops } from "../domain/waiting";
 import { taskToRow } from "../db/rows";
 import { keepEdited, serially } from "./keepEdited";
 import { toast } from "./toast";
+import { trackFirst } from "./analytics";
 import {
   INBOX_ID,
   type CalendarEvent,
@@ -296,6 +297,10 @@ export function addTask(input: NewTask, position: "top" | "bottom" = "top"): Tas
   if (t.schedule.kind === "none" || t.schedule.kind === "someday") t.recurrence = null;
   if (parentId && input.tags) t.tags = [...new Set([...(get().tasks[parentId]?.tags ?? []), ...input.tags])];
   commit([t]);
+  // The account's first own task: sample tasks (the "Sample data" folder, lib/sampleData.ts, which imports this store) don't count.
+  const { lists, folders, tasks } = get();
+  const sample = (id: string) => folders[lists[id]?.folderId ?? ""]?.name === "Sample data";
+  if (!sample(listId) && Object.values(tasks).every((x) => x.id === t.id || sample(x.listId))) trackFirst({ name: "task_first_added" });
   return t;
 }
 
