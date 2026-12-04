@@ -26,6 +26,7 @@ import { InboxCards, useInboxOrigins } from "./InboxView";
 import { originSummary } from "../../domain/inboxOrigin";
 import { openPlanStudying } from "./studyHook";
 import { FilterBar } from "./FilterBar";
+import { ListPresence } from "../together/ListPresence";
 import { KanbanView } from "./KanbanView";
 import { ListDialogButton } from "./ListDialog";
 import { OneThing } from "./OneThing";
@@ -141,6 +142,7 @@ export function TaskView({ spec }: { spec: TaskViewSpec }) {
             </span>
           }
         >
+          {list && list.id !== "inbox" && <ListPresence listId={list.id} />}
           <FilterBar view={spec.id} />
         </PageHead>
       </div>

@@ -17,6 +17,7 @@ import { usePlan } from "../../stores/plan";
 import { useSettings } from "../../stores/settings";
 import { openContextMenu, openTask, setFilter, toggleCollapsed, useUi } from "../../stores/ui";
 import { toggleDone } from "./actions";
+import { useTaskPeers } from "../together/ListPresence";
 import { taskMenu } from "./taskMenu";
 
 export type RowClick = (id: string, e: React.MouseEvent) => void;
@@ -48,6 +49,8 @@ export const TaskRow = memo(function TaskRow(props: {
   const blocker = useData((s) => (vm.blocked && t.waiting?.kind === "task" ? s.tasks[t.waiting.taskId]?.title : undefined));
   const blocking = useData((s) => blockingCount(t.id, s.tasks));
   const assignee = useAssigneeLabel(t.assigneeId);
+  // Someone else in this shared list has the task open (D401): their colour as a ring, their name as a tag.
+  const peer = useTaskPeers(t.id);
   const timeFormat = useSettings((s) => s.settings.timeFormat);
   // Where auto-plan put it (D376): the first plan block still ahead, for a task without a time of its own.
   const blocks = usePlan((s) => s.blocks);
@@ -84,6 +87,7 @@ export const TaskRow = memo(function TaskRow(props: {
       role="listitem"
       aria-current={selected ? "true" : undefined}
       data-task-id={t.id}
+      data-peer={peer ? "" : undefined}
       onClick={(e) => props.onClick(t.id, e)}
       onContextMenu={(e) => openContextMenu(e, taskMenu(t.id, vm.key))}
       onKeyDown={(e) => {
@@ -105,6 +109,14 @@ export const TaskRow = memo(function TaskRow(props: {
             : null
         }
       />
+      {peer && (
+        <>
+          <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit]" style={{ boxShadow: `inset 0 0 0 1.5px ${peer.color}` }} />
+          <span className="pointer-events-none absolute -top-2 right-2 z-10 rounded-xs px-1.5 text-[11px] font-semibold leading-4 text-on-strong" style={{ background: peer.color }}>
+            {peer.label}
+          </span>
+        </>
+      )}
       {/* Top-level rows start at the page gutter; their toggle hangs in the margin. Subtasks indent by a 20px step. */}
       {depth > 0 && <div style={{ width: depth * 20 }} className="-mr-1.5 flex shrink-0 items-center justify-end self-stretch max-[719px]:mt-0.5 max-[719px]:h-[var(--checkbox)] max-[719px]:self-start" />}
       {shownKids > 0 && (

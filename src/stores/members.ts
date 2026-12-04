@@ -31,7 +31,7 @@ export function peopleOf(listId: string): Person[] {
 }
 
 /** Whether a list is under an active share, and who it lists (everyone, viewers included). Loads the people once when shared. */
-export function useListPeople(listId: string): { shared: boolean; people: Person[] } {
+export function useListPeople(listId: string): { shared: boolean; people: Member[] } {
   const shares = useSocial((s) => s.shares);
   const lists = useData((s) => s.lists);
   const folders = useData((s) => s.folders);
