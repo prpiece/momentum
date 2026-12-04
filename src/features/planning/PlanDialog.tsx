@@ -1,3 +1,4 @@
+import { useMyTasks } from "../../stores/members";
 import { addDays, format } from "date-fns";
 import { type ReactNode, useMemo, useState } from "react";
 import { Dialog } from "../../components/ui/Dialog";
@@ -239,7 +240,7 @@ function Plan() {
 
 function Shutdown() {
   const derived = useDerived();
-  const tasks = useData((s) => s.tasks);
+  const tasks = useMyTasks();
   const lists = useData((s) => s.lists);
   const sessions = useFocus((s) => s.sessions);
   const blocks = usePlan((s) => s.blocks);

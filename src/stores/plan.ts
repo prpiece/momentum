@@ -4,6 +4,8 @@
  * `replan` rebuilds on demand; `startAutoReplan` adds the automatic triggers (PLAN D376): on launch and after a
  * task's Duration, Deadline, status or Planned date changes, coalesced, at most 6 a day, and never within 2 hours.
  */
+import { inMyViews } from "../domain/assignee";
+import { currentScope } from "./members";
 import { create } from "zustand";
 import * as repo from "../db/repo";
 import { AUTO_PLAN_DEFAULTS, asPlanBlocks, autoPlan, currentBlocks, planInputs, splitKey, toRecords, type Plan, type PlanBlockRecord, type PlanInput, type PlanWarning, type Unplaced } from "../domain/autoPlan";
@@ -40,8 +42,10 @@ export function currentPlanInput(now = new Date().toISOString(), zone = Intl.Dat
   const { on: _on, ...rest } = prefs;
   const settings = { ...rest, horizonDays: AUTO_PLAN_DEFAULTS.horizonDays };
   const { tasks, events } = useData.getState();
+  // Only what reaches my own views gets planned or blocks my time (D411).
+  const scope = currentScope();
   const previous = currentBlocks(Object.values(usePlan.getState().blocks));
-  const sources = planInputs({ tasks: Object.values(tasks), events: Object.values(events), now, zone, horizonDays: settings.horizonDays, allDay: calendar.allDay, minutes: plannerMinutes(Object.values(tasks), Object.values(useFocus.getState().sessions), learn) });
+  const sources = planInputs({ tasks: Object.values(tasks).filter((t) => inMyViews(t, scope)), events: Object.values(events), now, zone, horizonDays: settings.horizonDays, allDay: calendar.allDay, minutes: plannerMinutes(Object.values(tasks), Object.values(useFocus.getState().sessions), learn) });
   return { now, zone, settings, ...sources, previous: asPlanBlocks(previous), groupCaps: { [STUDY_GROUP]: study.dailyCapMin }, freezeMin: FREEZE_MIN };
 }
 

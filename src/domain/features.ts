@@ -231,6 +231,7 @@ export const FEATURES: Feature[] = [
   // ---- Task details (UI pass for D366, D368, D373, D374, D371)
   { id: "assign-task", title: "Assign a task", howTo: "In a shared list, open a task and choose Assign to. Type @me in the filter to see your own, or @unassigned for tasks nobody has.", icon: "users", group: "Friends & sharing", since: "1.4.0", core: false,
     commands: [token("@me", "Filter to tasks assigned to you"), token("@unassigned", "Filter to tasks nobody has")] },
+  { id: "shared-in-my-views", title: "Choose which shared tasks reach your views", howTo: "Tasks from a list someone shares with you show in Today, Upcoming, Calendar and stats only when they're assigned to you. Change it in Settings → General → Tasks from shared lists, or for one list from its menu → In my views. The list itself always shows everything.", icon: "users", group: "Friends & sharing", since: "1.7.0", core: false, commands: [] },
   { id: "plan-studying", title: "Plan studying", howTo: "Open an exam or assignment and choose Plan studying. It adds study sessions as subtasks and the auto-plan places them.", icon: "target", group: "Tasks", since: "1.4.0", core: false, commands: [] },
   { id: "task-history", title: "See who changed a task", howTo: "Open a task and expand Activity. Each change shows who made it, and Undo where it can be undone.", icon: "undo", group: "Tasks", since: "1.4.0", core: false, commands: [] },
 ];

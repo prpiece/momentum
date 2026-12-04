@@ -16,7 +16,7 @@ import { assignable } from "@core/domain/assignee";
 import { currentBlocks } from "@core/domain/autoPlan";
 import { learnDurations, learnedFor, learnedLine } from "@core/domain/learnDurations";
 import { planLine } from "@core/domain/planLine";
-import { useAssigneeLabel, useListPeople } from "@core/stores/members";
+import { useAssigneeLabel, useListPeople, useScope } from "@core/stores/members";
 import { usePlan } from "@core/stores/plan";
 import { useSync } from "@core/lib/sync/engine";
 import { useSettings } from "@core/stores/settings";
@@ -44,10 +44,11 @@ export default function TaskSheet() {
   const occurrence = key || null;
   const tasks = useData((s) => s.tasks);
   const lists = useData((s) => s.lists);
+  const scope = useScope();
   const tagsById = useData((s) => s.tags);
   const timeFormat = useSettings((s) => s.settings.timeFormat);
   const t = tasks[id];
-  const d = useMemo(() => derive(tasks, lists), [tasks, lists]);
+  const d = useMemo(() => derive(tasks, lists, scope), [tasks, lists, scope]);
   const vm = d.byId.get(id);
   const kids = useMemo(() => (vm ? sortVMs(d.childrenOf(id), "manual") : []), [d, id, vm]);
   const [title, setTitle] = useState(t?.title ?? "");
@@ -157,7 +158,7 @@ export default function TaskSheet() {
     }
     const other = await choose<string>(
       "Waiting on",
-      d.active
+      d.all
         .filter((v) => v.task.id !== t.id && v.task.status === "open" && !waitLoops(t.id, { kind: "task", taskId: v.task.id }, tasks))
         .slice(0, 30)
         .map((v) => ({ value: v.task.id, label: v.task.title, selected: t.waiting?.kind === "task" && t.waiting.taskId === v.task.id })),

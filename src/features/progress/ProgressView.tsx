@@ -1,3 +1,4 @@
+import { useMyTasks } from "../../stores/members";
 import { format } from "date-fns";
 import { type ReactNode, useMemo, useState } from "react";
 import { AppIcon } from "../../components/ui/AppIcon";
@@ -31,7 +32,7 @@ const STREAK_DAYS = 120;
 
 /** Progress (D166, D256): plain statistics. Deadlines, completions, focus and perfect days for a week or month; no scores. */
 export function ProgressView() {
-  const tasks = useData((s) => s.tasks);
+  const tasks = useMyTasks();
   const lists = useData((s) => s.lists);
   const habits = useHabits((s) => s.habits);
   const checkins = useHabits((s) => s.checkins);

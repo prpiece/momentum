@@ -1,3 +1,4 @@
+import { useScope } from "@core/stores/members";
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from "react-native-reanimated";
@@ -54,18 +55,19 @@ export default function Calendar() {
   const weekStart = useSettings((s) => s.settings.weekStart);
   const tasks = useData((s) => s.tasks);
   const lists = useData((s) => s.lists);
+  const scope = useScope();
   const events = useData((s) => s.events);
   const days = useMemo(() => daysOf(view, anchor, weekStart), [view, anchor, weekStart]);
   const planOn = useSettings((s) => s.settings.autoPlan.on);
   const blocks = usePlan((s) => s.blocks);
   const items = useMemo(() => {
     const colorOf = (t: Task) => lists[t.listId]?.color ?? "var(--accent)";
-    const active = derive(tasks, lists).active;
+    const active = derive(tasks, lists, scope).active;
     const out = calendarItems({ tasks: active, events: Object.values(events), colorOf, showCompleted: true }, days[0], days[days.length - 1]);
     // Plan blocks (D376): dashed outlines; dragging one places its task by hand.
     if (planOn) out.push(...planItems(currentBlocks(Object.values(blocks)), Object.fromEntries(active.map((v) => [v.task.id, v.task])), colorOf).filter((i) => i.endDate >= days[0] && i.startDate <= days[days.length - 1]));
     return out;
-  }, [tasks, lists, events, days, planOn, blocks]);
+  }, [tasks, lists, scope, events, days, planOn, blocks]);
 
   const title =
     view === "3day"

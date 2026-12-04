@@ -1,3 +1,4 @@
+import { useScope } from "@core/stores/members";
 import { useToday } from "@/ui/useToday";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
@@ -25,6 +26,7 @@ export default function Today() {
   const c = useColors();
   const tasks = useData((s) => s.tasks);
   const lists = useData((s) => s.lists);
+  const scope = useScope();
   const today = useToday();
   const insets = useSafeAreaInsets();
   const timeFormat = useSettings((s) => s.settings.timeFormat);
@@ -33,7 +35,7 @@ export default function Today() {
   useQuickAddContext({ schedule: { kind: "day", date: today } });
 
   const { overdue, due, done } = useMemo(() => {
-    const active = derive(tasks, lists).active;
+    const active = derive(tasks, lists, scope).active;
     const open = sortVMs(active.filter((vm) => inSmartList("today", vm, today)), "date");
     return {
       // Overdue: a planned date or deadline that has passed; the rest (planned today, deadline today, a follow-up) is Today.
@@ -41,7 +43,7 @@ export default function Today() {
       due: open.filter((vm) => !((vm.date !== null && vm.date < today) || (vm.task.deadline !== null && vm.task.deadline < today))),
       done: active.filter((vm) => vm.task.status !== "open" && inSmartScope("today", vm, today)).sort((a, b) => (b.task.completedAt ?? "").localeCompare(a.task.completedAt ?? "")),
     };
-  }, [tasks, lists, today]);
+  }, [tasks, lists, scope, today]);
 
   const rows: Row[] = [
     ...(overdue.length ? [{ kind: "group", id: "overdue", count: overdue.length } as const, ...overdue.map((vm) => ({ kind: "task", vm }) as const)] : []),

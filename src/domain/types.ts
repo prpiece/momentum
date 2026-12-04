@@ -316,9 +316,16 @@ export type Cycles = { kind: "infinite" } | { kind: "finite"; count: number };
 
 export type QuadrantColors = [QuadrantColor | null, QuadrantColor | null, QuadrantColor | null, QuadrantColor | null];
 
+/** Which tasks from lists other people share with me reach my own views (D411). */
+export const SHARED_TASKS_MODES = ["assigned", "all", "none"] as const;
+export type SharedTasksMode = (typeof SHARED_TASKS_MODES)[number];
+export const SHARED_TASKS_LABEL: Record<SharedTasksMode, string> = { assigned: "Assigned to me", all: "All", none: "None" };
+
 export type Settings = {
   /** Opt-in activation counts (D400). */
   analytics: Analytics;
+  /** Tasks from others' shared lists in Today, Upcoming, Calendar, stats and reminders (D411): a default, and per-list overrides by list id. */
+  sharedTasks: { mode: SharedTasksMode; lists: Record<string, SharedTasksMode> };
   /** "What fills your week?" (D385): names, default planning hours and sample data only. null until answered. */
   weekFill: WeekFill | null;
   /** The sidebar group heading the user typed; "" keeps the vocab default (Courses / Lists). */

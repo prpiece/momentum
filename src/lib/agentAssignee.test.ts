@@ -5,7 +5,10 @@ import { runAgentRequest as run } from "./agentApi";
 import { useSync } from "./sync/engine";
 
 const team = vi.hoisted(() => ({ people: {} as Record<string, unknown[]> }));
-vi.mock("../stores/members", () => ({ loadMembers: async () => undefined, peopleOf: (id: string) => team.people[id] ?? [] }));
+vi.mock("../stores/members", async () => {
+  const { EVERYTHING } = await import("../domain/assignee");
+  return { loadMembers: async () => undefined, peopleOf: (id: string) => team.people[id] ?? [], currentScope: () => EVERYTHING };
+});
 
 type A = { task: { assignee: string | null } };
 const ME = "acct-me";

@@ -3,6 +3,7 @@
  * and voice shortcuts, close-to-tray, launch at login and the focus ticker. The main window is the
  * only writer; the popup windows send it events ("quickadd:create", "voice:toggle", "reminder:action").
  */
+import { currentScope } from "../stores/members";
 import { isTauri } from "../db/client";
 import { focusPhaseLabel } from "../features/focus/FocusView";
 import { contextForView, parseQuickAddCreate, patchForContext, type QuickAddContext } from "../domain/quickAddContext";
@@ -98,7 +99,7 @@ export async function initOs() {
     tickFocus();
     const due = autoStartFocus(() => {
       const { tasks, lists } = useData.getState();
-      return derive(tasks, lists).active;
+      return derive(tasks, lists, currentScope()).active;
     });
     if (!due) return;
     toast(`Focus started · ${due.title}`, { label: "Stop", run: stopFocus });
@@ -273,7 +274,7 @@ export async function initOs() {
   const completeCandidates = (query: string): CompleteCandidate[] => {
     const { tasks, lists } = useData.getState();
     const today = todayLocal();
-    const open = derive(tasks, lists).roots.filter((vm) => vm.task.status === "open").map((vm) => ({ id: vm.task.id, title: vm.task.title, today: inSmartList("today", vm, today) }));
+    const open = derive(tasks, lists, currentScope()).roots.filter((vm) => vm.task.status === "open").map((vm) => ({ id: vm.task.id, title: vm.task.title, today: inSmartList("today", vm, today) }));
     return matchTasks(query, open).map(({ id, title }) => ({ id, title }));
   };
   const startVoice = async (fromPopup: boolean) => {
@@ -342,7 +343,7 @@ export async function initOs() {
   // The popup confirmed a spoken "complete ..." (D95); the main window owns the data, so it re-checks the id.
   await listen<unknown>("quickadd:complete", (e) => {
     const id = isRecord(e.payload) ? e.payload.id : null;
-    const vm = typeof id === "string" ? derive(useData.getState().tasks, useData.getState().lists).byId.get(id) : undefined;
+    const vm = typeof id === "string" ? derive(useData.getState().tasks, useData.getState().lists, currentScope()).byId.get(id) : undefined;
     if (vm?.task.status === "open") toggleDone(vm.task.id, vm.key);
   });
   // The inline add-bar mic has no popup open yet, so it asks for one (`inline`); the popup's own mic does not.
@@ -355,7 +356,7 @@ export async function initOs() {
   // It reads a compact snapshot and sends actions back; this window applies them like in-app clicks.
   const publishMini = () => {
     const { tasks, lists } = useData.getState();
-    const d = derive(tasks, lists);
+    const d = derive(tasks, lists, currentScope());
     const s = settings();
     void emit("mini:state", buildSnapshot(d.roots, d.byId, useFocus.getState().timer, s.pomodoro, s.matrix, todayLocal(), Date.now())).catch(failed("Mini window state"));
   };
@@ -399,7 +400,7 @@ export async function initOs() {
   const popViews = new Set<string>();
   const publishPops = () => {
     const { tasks, lists } = useData.getState();
-    const d = derive(tasks, lists);
+    const d = derive(tasks, lists, currentScope());
     const today = todayLocal();
     for (const view of popViews) {
       const title = view.startsWith("list:") ? (lists[view.slice(5)]?.name ?? "List") : view[0].toUpperCase() + view.slice(1);

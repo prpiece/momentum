@@ -1,3 +1,4 @@
+import { useMyTasks } from "../../stores/members";
 import { addDays, format } from "date-fns";
 import { type ReactNode, useMemo } from "react";
 import { PageHead } from "../../components/ui/PageHead";
@@ -21,7 +22,7 @@ const SHOWN = 8;
 /** Weekly review (FEAT-04): the week just done as numbers, then checklist sections that are plain selectors over live tasks. Nothing here is stored. */
 export function ReviewView() {
   const derived = useDerived();
-  const tasks = useData((s) => s.tasks);
+  const tasks = useMyTasks();
   const lists = useData((s) => s.lists);
   const sessions = useFocus((s) => s.sessions);
   const blocks = usePlan((s) => s.blocks);

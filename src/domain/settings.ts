@@ -35,6 +35,8 @@ import {
   SCALE_MIN,
   SCALE_STEP,
   SORT_BYS,
+  SHARED_TASKS_MODES,
+  type SharedTasksMode,
   THEMES,
   TIME_FORMATS,
   VIEW_MODES,
@@ -50,6 +52,7 @@ export const SETUP_VERSION = 2;
 
 export const DEFAULT_SETTINGS: Settings = {
   analytics: ANALYTICS_DEFAULTS,
+  sharedTasks: { mode: "assigned", lists: {} },
   weekFill: null,
   listsLabel: "",
   setupVersion: 0,
@@ -413,12 +416,19 @@ function parseScale(r: Record<string, unknown>): Settings["scale"] {
 
 const accelerator = (v: unknown, fallback: string) => (typeof v === "string" && /^[\w+]+$/.test(v) ? v : fallback);
 
+function parseSharedTasks(v: unknown): Settings["sharedTasks"] {
+  const r = isRecord(v) ? v : {};
+  const lists = isRecord(r.lists) ? Object.entries(r.lists).filter((e): e is [string, SharedTasksMode] => oneOf(SHARED_TASKS_MODES, e[1])) : [];
+  return { mode: oneOf(SHARED_TASKS_MODES, r.mode) ? r.mode : DEFAULT_SETTINGS.sharedTasks.mode, lists: Object.fromEntries(lists) };
+}
+
 /** Boundary parser: anything from disk or an import file becomes a valid Settings, field by field. */
 export function parseSettings(raw: unknown): Settings {
   const r = isRecord(raw) ? raw : {};
   const d = DEFAULT_SETTINGS;
   return {
     analytics: parseAnalytics(r.analytics),
+    sharedTasks: parseSharedTasks(r.sharedTasks),
     // Settings saved before v2 have no weekFill key: those people set up already, so they start on Both (D387).
     weekFill: oneOf(WEEK_FILLS, r.weekFill) ? r.weekFill : !("weekFill" in r) && r.onboarded === true ? "both" : null,
     listsLabel: typeof r.listsLabel === "string" ? r.listsLabel.trim().slice(0, 40) : "",
@@ -485,7 +495,7 @@ export function parseSettings(raw: unknown): Settings {
 export const USER_SETTING_KEYS = [
   "theme", "accent", "taskOpen", "defaultView", "navMain", "weekStart", "timeFormat", "dateFormat", "contrast", "smartParse", "showCompleted", "viewOptions",
   "savedFilters", "calendar", "matrix", "matrixColors", "pomodoro", "streakReminder", "sounds", "onboarded", "gettingStarted",
-  "dayEndHour", "manualOrder", "templates", "taskDefaults", "autoPlan", "learn", "study", "weekFill", "listsLabel", "setupVersion", "avatar", "analytics",
+  "dayEndHour", "manualOrder", "templates", "taskDefaults", "autoPlan", "learn", "study", "weekFill", "listsLabel", "setupVersion", "avatar", "analytics", "sharedTasks",
 ] as const satisfies readonly (keyof Settings)[];
 
 /** Settings that stay on this device: hardware, window and OS integration, and the local background image. */

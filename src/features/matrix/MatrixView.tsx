@@ -1,3 +1,4 @@
+import { currentScope } from "../../stores/members";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { ArrowRightLeft, Check, ListTree, Settings2 } from "lucide-react";
 import { type CSSProperties, useMemo, useState } from "react";
@@ -34,7 +35,7 @@ function moveToQuadrant(ids: string[], q: Quadrant) {
   const { tasks, lists } = useData.getState();
   const rules = useSettings.getState().settings.matrix;
   const today = todayLocal();
-  const d = derive(tasks, lists);
+  const d = derive(tasks, lists, currentScope());
   const vms = ids.map((id) => d.byId.get(id)).filter((v): v is TaskVM => !!v);
   const series = vms.filter((v) => v.task.recurrence && "schedule" in patchForQuadrant(v, q, today, rules));
   const plain = vms.filter((v) => !series.includes(v));

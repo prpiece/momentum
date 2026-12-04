@@ -1,3 +1,4 @@
+import { EVERYTHING } from "./assignee";
 import { describe, expect, it } from "vitest";
 import { addDaysLocal, atLocalTime, setDayEndHour, timed } from "./dates";
 import { derive, doneWindowDays, hiddenAsOld, flattenTree, groupBySection, groupVMs, topLevelIn, inSmartList, inSmartScope, isOverdue, matchScore, plannedMinutes, sortVMs, toVM, type TaskVM } from "./taskViews";
@@ -260,10 +261,17 @@ describe("planning fields in smart lists (D267)", () => {
     expect(inSmartList("waiting", vmOf(t), later)).toBe(false);
     expect(inSmartList("today", vmOf(mk({ waiting: { kind: "person", who: "Sam", followUp: TODAY } })), TODAY)).toBe(true);
   });
+  it("keeps other people's shared-list tasks out of active, not out of all (D411)", () => {
+    const theirs = mk({ listId: "shared" });
+    const mineThere = mk({ listId: "shared", assigneeId: "me" });
+    const d = derive({ [theirs.id]: theirs, [mineThere.id]: mineThere }, {}, { me: "me", foreign: new Map([["shared", "assigned"]]) });
+    expect(d.all.map((v) => v.task.id)).toEqual([theirs.id, mineThere.id]);
+    expect(d.active.map((v) => v.task.id)).toEqual([mineThere.id]);
+  });
   it("a wait on a task ends when that task is completed", () => {
     const blocker = mk();
     const waiting = mk({ schedule: { kind: "day", date: TODAY }, waiting: { kind: "task", taskId: blocker.id } });
-    const vms = (b: Task) => derive({ [b.id]: b, [waiting.id]: waiting }, {}).byId.get(waiting.id)!;
+    const vms = (b: Task) => derive({ [b.id]: b, [waiting.id]: waiting }, {}, EVERYTHING).byId.get(waiting.id)!;
     expect(inSmartList("waiting", vms(blocker), TODAY)).toBe(true);
     expect(inSmartList("today", vms(blocker), TODAY)).toBe(false);
     const done = { ...blocker, status: "done" as const };

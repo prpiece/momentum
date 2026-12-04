@@ -5,6 +5,10 @@ Each top-level bullet is one item. For a bigger release, give items a screenshot
 `  ![Alt text](whats-new/0.5.0/name.png)`, with the image in `public/whats-new/`. "What's new" then becomes a
 step-by-step tour. Screenshot lines are left out of the GitHub notes.
 
+## v1.7.0
+
+- **Shared lists stay out of your day.** Tasks from a list someone shares with you now show in Today, Upcoming, Calendar, stats and reminders only when they're assigned to you. Want all of them, or none? Settings → General → Tasks from shared lists, or a list's menu → In my views. The list itself still shows everything.
+
 ## v1.6.2
 
 - **See when friends are online.** Each friend's card shows Online, Offline, or Focusing until a time. Rather not show it? Untick "Show friends when I'm online" on the Friends page.

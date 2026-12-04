@@ -1,3 +1,4 @@
+import { useMyTasks } from "@core/stores/members";
 import { router } from "expo-router";
 import { useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -87,7 +88,7 @@ export function NowCard({ now }: { now: Now }) {
 /** "Deadlines" (or "Due soon") summary: "2 on track · History essay behind by 1". Hidden when nothing has a deadline. */
 export function DeadlinesCard({ now }: { now: Date }) {
   const c = useColors();
-  const tasks = useData((s) => s.tasks);
+  const tasks = useMyTasks();
   const blocks = usePlan((s) => s.blocks);
   const fill = useSettings((s) => s.settings.weekFill);
   const { on, behind } = useMemo(() => {

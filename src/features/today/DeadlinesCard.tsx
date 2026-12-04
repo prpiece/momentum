@@ -1,3 +1,4 @@
+import { useMyTasks } from "../../stores/members";
 import { Hourglass, Plus } from "lucide-react";
 import { useMemo } from "react";
 import { countdownDays, eventCountdown } from "../../domain/countdown";
@@ -18,7 +19,7 @@ const SHOWN = 3;
 
 /** Today's Deadlines (or Due soon) card: each deadline's track, a catch-up when behind, a passed one's choices, and pinned countdowns. */
 export function DeadlinesCard() {
-  const tasks = useData((s) => s.tasks);
+  const tasks = useMyTasks();
   const events = useData((s) => s.events);
   const blocks = usePlan((s) => s.blocks);
   const fill = useSettings((s) => s.settings.weekFill);

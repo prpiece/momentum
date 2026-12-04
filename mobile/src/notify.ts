@@ -1,3 +1,4 @@
+import { currentScope } from "@core/stores/members";
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
 import * as SecureStore from "expo-secure-store";
@@ -108,7 +109,7 @@ async function apply() {
   const { tasks, lists, events } = useData.getState();
   const { habits, checkins } = useHabits.getState();
   const settings = useSettings.getState().settings;
-  const active = derive(tasks, lists).active;
+  const active = derive(tasks, lists, currentScope()).active;
   // Time blocks that auto-start focus: their own notification replaces the plain "starting now" one.
   const focusNotices = settings.notify.enabled && settings.notify.focus;
   const blocks = settings.autoFocus && focusNotices
@@ -222,7 +223,7 @@ export function startReminders(): () => void {
   for (const store of [useData, useHabits, useSettings, useFocus] as const) subs.push({ remove: store.subscribe(reschedule) });
   subs.push(AppState.addEventListener("change", (s) => s === "active" && reschedule()));
   // While the app is open, a time block that just began starts focus itself (the OS can't do it when closed).
-  const openTasks = () => derive(useData.getState().tasks, useData.getState().lists).active;
+  const openTasks = () => derive(useData.getState().tasks, useData.getState().lists, currentScope()).active;
   const tick = () => AppState.currentState === "active" && autoStartFocus(openTasks);
   tick();
   const interval = setInterval(tick, 5000);

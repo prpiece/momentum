@@ -1,3 +1,4 @@
+import { useScope } from "@core/stores/members";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { FlatList, StyleSheet, TextInput, View } from "react-native";
@@ -16,16 +17,17 @@ export default function Search() {
   const [q, setQ] = useState("");
   const tasks = useData((s) => s.tasks);
   const lists = useData((s) => s.lists);
+  const scope = useScope();
   const words = useMemo(() => q.toLowerCase().split(/\s+/).filter(Boolean), [q]);
   const hits = useMemo(
     () =>
       words.length
-        ? derive(tasks, lists)
-            .active.filter((vm) => matchesAll(words, `${vm.task.title}\n${vm.task.description}`))
+        ? derive(tasks, lists, scope)
+            .all.filter((vm) => matchesAll(words, `${vm.task.title}\n${vm.task.description}`))
             .sort((a, b) => Number(a.task.status !== "open") - Number(b.task.status !== "open"))
             .slice(0, 100)
         : [],
-    [words, tasks, lists],
+    [words, tasks, lists, scope],
   );
   const listHits = words.length ? Object.values(lists).filter((l) => !l.archived && matchesAll(words, l.name)) : [];
   return (

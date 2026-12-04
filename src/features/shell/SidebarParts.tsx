@@ -54,7 +54,7 @@ export function NavItem(props: {
       >
         <span className="ni-icon">{props.icon}</span>
         <span className="ni-label">{props.label}</span>
-        {props.badge}
+        {props.badge && (props.menu ? <span className="flex items-center group-hover/nav:opacity-0 group-focus-within/nav:opacity-0 [@media(hover:none)]:hidden">{props.badge}</span> : props.badge)}
         {props.hint && <span className="ni-n">{props.hint}</span>}
         {props.count ? (
           <span key={props.count} className={`ni-n anim-count ${props.menu ? "group-hover/nav:opacity-0 group-focus-within/nav:opacity-0 [@media(hover:none)]:hidden" : ""}`}>

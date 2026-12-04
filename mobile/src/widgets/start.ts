@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 import { todayLocal } from "@core/domain/dates";
 import { todayWidgetProps } from "@core/domain/todayWidget";
 import { useData } from "@core/stores/data";
+import { currentScope } from "@core/stores/members";
 import { useSettings } from "@core/stores/settings";
 
 let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -15,7 +16,7 @@ const now = () => {
   const next = new Date(at);
   next.setHours(useSettings.getState().settings.dayEndHour, 0, 0, 0);
   if (next <= at) next.setDate(next.getDate() + 1);
-  update(todayWidgetProps(tasks, lists, todayLocal(at)), { date: next, props: todayWidgetProps(tasks, lists, todayLocal(new Date(next.getTime() + 60_000))) });
+  update(todayWidgetProps(tasks, lists, todayLocal(at), currentScope()), { date: next, props: todayWidgetProps(tasks, lists, todayLocal(new Date(next.getTime() + 60_000)), currentScope()) });
 };
 const push = () => {
   clearTimeout(timeout);

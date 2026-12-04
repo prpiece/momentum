@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assignable, findAssignee, handleOf, matchesAssignee, mineToSchedule, type Person } from "./assignee";
+import { assignable, findAssignee, handleOf, inMyViews, matchesAssignee, mineToSchedule, myScope, type Person } from "./assignee";
 
 const p = (id: string, role: Person["role"], extra: Partial<Person> = {}): Person => ({ id, handle: id, displayName: null, role, status: "active", ...extra });
 const people = [p("owen", "owner"), p("eve", "editor"), p("vic", "viewer"), p("ivy", "editor", { status: "invited" })];
@@ -46,4 +46,34 @@ it("schedules a task for its assignee, or for the planner when nobody has it", (
   expect(mineToSchedule({ assigneeId: "eve" }, "me")).toBe(false);
   expect(mineToSchedule({ assigneeId: null }, "me")).toBe(true);
   expect(mineToSchedule({ assigneeId: null }, null)).toBe(true);
+});
+
+describe("inMyViews (D411)", () => {
+  const share = (containerId: string, ownerId: string, kind: "list" | "folder" = "list") => ({ kind, containerId, ownerId, role: "editor" as const, status: "active" as const });
+  const lists = { mine: { id: "mine", folderId: null }, theirs: { id: "theirs", folderId: null }, inFolder: { id: "inFolder", folderId: "f" }, solo: { id: "solo", folderId: null } };
+  const folders = { f: { id: "f", parentId: null } };
+  const shares = [share("mine", "me"), share("theirs", "ann"), share("f", "ann", "folder")];
+  const t = (listId: string, assigneeId: string | null = null) => ({ listId, assigneeId });
+
+  it("keeps my own lists, shared or not, whatever the mode", () => {
+    const s = myScope("me", shares, lists, folders, { mode: "none", lists: {} });
+    expect([t("mine"), t("solo")].every((x) => inMyViews(x, s))).toBe(true);
+  });
+  it("shows only what is assigned to me from someone else's list, folder shares included, by default", () => {
+    const s = myScope("me", shares, lists, folders, { mode: "assigned", lists: {} });
+    expect(inMyViews(t("theirs", "me"), s)).toBe(true);
+    expect(inMyViews(t("theirs"), s)).toBe(false);
+    expect(inMyViews(t("theirs", "ann"), s)).toBe(false);
+    expect(inMyViews(t("inFolder", "me"), s)).toBe(true);
+    expect(inMyViews(t("inFolder"), s)).toBe(false);
+  });
+  it("follows All and None, and a list's own override beats the default", () => {
+    const all = myScope("me", shares, lists, folders, { mode: "all", lists: { inFolder: "none" } });
+    expect(inMyViews(t("theirs"), all)).toBe(true);
+    expect(inMyViews(t("inFolder", "me"), all)).toBe(false);
+  });
+  it("ignores shares that aren't active yet", () => {
+    const s = myScope("me", [{ ...share("theirs", "ann"), status: "invited" as const }], lists, folders, { mode: "none", lists: {} });
+    expect(inMyViews(t("theirs"), s)).toBe(true);
+  });
 });

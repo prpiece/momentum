@@ -1,3 +1,4 @@
+import { EVERYTHING } from "../domain/assignee";
 import { beforeEach, describe, expect, it } from "vitest";
 import { atLocalTime, timed, wallKey } from "../domain/dates";
 import { toVM } from "../domain/taskViews";
@@ -138,8 +139,8 @@ describe("subtasks", () => {
     const c = addTask({ title: "C", parentId: p.id, schedule: { kind: "day", date: "2026-10-31" } });
     const g = addTask({ title: "G", parentId: c.id });
     const { tasks, lists } = useData.getState();
-    expect(derive(tasks, lists).roots.map((v) => v.task.id)).toEqual([p.id]);
-    expect(derive(tasks, lists).childrenOf(c.id).map((v) => v.task.id)).toEqual([g.id]);
+    expect(derive(tasks, lists, EVERYTHING).roots.map((v) => v.task.id)).toEqual([p.id]);
+    expect(derive(tasks, lists, EVERYTHING).childrenOf(c.id).map((v) => v.task.id)).toEqual([g.id]);
   });
 });
 

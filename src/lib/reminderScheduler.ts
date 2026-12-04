@@ -1,3 +1,4 @@
+import { currentScope } from "../stores/members";
 import { select, write } from "../db/client";
 import type { Row } from "../db/rows";
 import { upcomingFires, type Fire, type ReminderTarget } from "../domain/reminders";
@@ -77,7 +78,7 @@ export async function startReminders(notify: (r: ReminderDTO) => void) {
     const from = new Date(Math.max(last, now - CATCH_UP_MS));
     last = now;
     const due = upcomingFires(
-      { active: derive(tasks, lists).active, events: Object.values(events), habits: Object.values(habits), habitValues: (id) => valuesOf(checkins[id]), settings: useSettings.getState().settings },
+      { active: derive(tasks, lists, currentScope()).active, events: Object.values(events), habits: Object.values(habits), habitValues: (id) => valuesOf(checkins[id]), settings: useSettings.getState().settings },
       from,
       new Date(now),
       new Date(Math.max(from.getTime(), now - START_GRACE_MS)),

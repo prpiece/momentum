@@ -1,3 +1,4 @@
+import { useScope } from "@core/stores/members";
 import { router } from "expo-router";
 import { useMemo, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -22,17 +23,18 @@ export default function Browse() {
   const fill = useSettings((s) => s.settings.weekFill);
   const tasks = useData((s) => s.tasks);
   const lists = useData((s) => s.lists);
+  const scope = useScope();
   const folders = useData((s) => s.folders);
   const shares = useSocial((s) => s.shares);
   useQuickAddContext({});
   const { counts, inbox, upcoming, someday, waiting } = useMemo(() => {
     const today = todayLocal();
-    const active = derive(tasks, lists).active;
+    const d = derive(tasks, lists, scope);
     const counts = new Map<string, number>();
-    for (const vm of active) if (vm.task.status === "open") counts.set(vm.task.listId, (counts.get(vm.task.listId) ?? 0) + 1);
-    const count = (id: "inbox" | "upcoming" | "someday" | "waiting") => active.filter((vm) => inSmartList(id, vm, today)).length;
+    for (const vm of d.all) if (vm.task.status === "open") counts.set(vm.task.listId, (counts.get(vm.task.listId) ?? 0) + 1);
+    const count = (id: "inbox" | "upcoming" | "someday" | "waiting") => d.active.filter((vm) => inSmartList(id, vm, today)).length;
     return { counts, inbox: count("inbox"), upcoming: count("upcoming"), someday: count("someday"), waiting: count("waiting") };
-  }, [tasks, lists]);
+  }, [tasks, lists, scope]);
   const n = (k: number | undefined) => (k ? String(k) : undefined);
   const colorOf = (v: string) => resolveColor(c, v, c.muted);
   const archivedCount = Object.values(lists).filter((l) => l.archived).length;

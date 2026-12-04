@@ -28,7 +28,7 @@ import { replanNow, usePlan } from "../stores/plan";
 import { addHabit, setCheckin, updateHabit, useHabits, valuesOf } from "../stores/habits";
 import { createFromText, listByName } from "../stores/quickAddSubmit";
 import { useSettings } from "../stores/settings";
-import { loadMembers, peopleOf } from "../stores/members";
+import { loadMembers, peopleOf, currentScope } from "../stores/members";
 import { toast } from "../stores/toast";
 import { attachmentsOf } from "./agentAttachments";
 import { useSync } from "./sync/engine";
@@ -37,7 +37,7 @@ const today = () => todayLocal();
 
 function view() {
   const { tasks, lists, tags } = useData.getState();
-  const d = derive(tasks, lists);
+  const d = derive(tasks, lists, currentScope());
   const shape = (vm: TaskVM): AgentTask => agentTask(vm.task, vm.schedule, { lists, tags, subtasks: d.childrenOf(vm.task.id).length, assignee: handleOf(vm.task.assigneeId, peopleOf(vm.task.listId)) });
   return { d, lists, shape };
 }
@@ -69,7 +69,7 @@ const sortedList = (vms: TaskVM[], limit: number) => {
 
 function list(view_: string, limit: number, includeArchived: boolean) {
   const { d, lists, shape } = view();
-  const pool = includeArchived ? d.vms : d.active;
+  const pool = includeArchived ? d.vms : d.all;
   const key = view_.toLowerCase();
   let vms: TaskVM[];
   if ((SMART_LISTS as readonly string[]).includes(key)) vms = pool.filter((v) => inSmartList(key as SmartListId, v, today()));
@@ -89,7 +89,7 @@ function list(view_: string, limit: number, includeArchived: boolean) {
 
 function search(text: string, limit: number, status: "open" | "done" | "all", includeArchived: boolean) {
   const { d, shape } = view();
-  const scored = (includeArchived ? d.vms : d.active).flatMap((v) => {
+  const scored = (includeArchived ? d.vms : d.all).flatMap((v) => {
     if (status !== "all" && (status === "open") !== (v.task.status === "open")) return [];
     const s = matchScore(v.task.title, text) ?? (matchScore(v.task.description, text) === null ? null : 9);
     return s === null ? [] : [{ v, s }];

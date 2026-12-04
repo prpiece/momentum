@@ -1,3 +1,4 @@
+import { useScope } from "@core/stores/members";
 import { useToday } from "@/ui/useToday";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
@@ -21,6 +22,7 @@ export default function ListScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const tasks = useData((s) => s.tasks);
   const lists = useData((s) => s.lists);
+  const scope = useScope();
   const sections = useData((s) => s.sections);
   const [showDone, setShowDone] = useState(false);
   const list = lists[id];
@@ -32,7 +34,7 @@ export default function ListScreen() {
   useQuickAddContext(id === "upcoming" || smart === "waiting" || viewer ? {} : smart === "someday" ? { schedule: { kind: "someday" } } : { listId: id ?? INBOX_ID });
 
   const { rows, open } = useMemo(() => {
-    const d = derive(tasks, lists);
+    const d = derive(tasks, lists, scope);
     const task = (vm: TaskVM, depth = 0): Row => ({ kind: "task", vm, depth, key: `${vm.task.id}${vm.key ?? ""}` });
     if (id === "upcoming") {
       const out: Row[] = [];
@@ -52,7 +54,7 @@ export default function ListScreen() {
     // A list (Inbox included): open top-level tasks by section, each followed by its open subtasks.
     const isOpen = (vm: TaskVM) => vm.task.status === "open";
     const withKids = (vm: TaskVM, depth: number): Row[] => [task(vm, depth), ...sortVMs(d.childrenOf(vm.task.id).filter(isOpen), "manual").flatMap((k) => withKids(k, depth + 1))];
-    const mine = d.active.filter((v) => v.task.listId === id && !v.task.parentId);
+    const mine = d.all.filter((v) => v.task.listId === id && !v.task.parentId);
     const roots = sortVMs(mine.filter(isOpen), "manual");
     const secs = Object.values(sections).filter((s) => s.listId === id).sort((a, b) => a.sortOrder - b.sortOrder);
     const out: Row[] = roots.filter((v) => !v.task.sectionId || !sections[v.task.sectionId]).flatMap((v) => withKids(v, 0));
@@ -62,8 +64,8 @@ export default function ListScreen() {
     }
     const done = mine.filter((v) => !isOpen(v)).sort((a, b) => (b.task.completedAt ?? "").localeCompare(a.task.completedAt ?? ""));
     if (done.length) out.push({ kind: "done", key: "done", count: done.length }, ...(showDone ? done.map((v) => task(v)) : []));
-    return { rows: out, open: d.active.filter((v) => v.task.listId === id && isOpen(v)).length };
-  }, [id, tasks, lists, sections, showDone, today]);
+    return { rows: out, open: d.all.filter((v) => v.task.listId === id && isOpen(v)).length };
+  }, [id, tasks, lists, scope, sections, showDone, today]);
 
   const editable = list && id !== INBOX_ID;
   return (

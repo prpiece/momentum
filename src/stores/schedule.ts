@@ -2,6 +2,7 @@
  * Rescheduling and deleting calendar items, shared by both apps (PLAN D229): recurrence scope
  * prompts, undo toasts, read-only imported events.
  */
+import { currentScope } from "./members";
 import type { CalItem } from "../domain/calendar";
 import { scheduleForKey } from "../domain/recurrence";
 import { derive } from "../domain/taskViews";
@@ -30,7 +31,7 @@ export function currentSchedule(ref: Ref): Schedule {
   const t = s.tasks[ref.id];
   if (!t) return { kind: "none" };
   if (ref.key && t.recurrence) return scheduleForKey(t.schedule, ref.key);
-  return derive(s.tasks, s.lists).byId.get(t.id)?.schedule ?? t.schedule;
+  return derive(s.tasks, s.lists, currentScope()).byId.get(t.id)?.schedule ?? t.schedule;
 }
 
 /** Reschedule a task or event (occurrence), asking for scope on recurring series. */

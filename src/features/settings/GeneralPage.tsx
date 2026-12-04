@@ -6,7 +6,7 @@ import { trayName } from "../../lib/platform";
 import { TagsSection } from "./TagsSection";
 import { followsFill, planningHoursLabel } from "../../domain/weekFill";
 import { reopenSetup } from "../onboarding/Onboarding";
-import { DATE_FORMATS, PRIORITIES, PRIORITY_LABEL, type Settings, type ViewId } from "../../domain/types";
+import { DATE_FORMATS, PRIORITIES, PRIORITY_LABEL, SHARED_TASKS_LABEL, SHARED_TASKS_MODES, type Settings, type ViewId } from "../../domain/types";
 import { useData } from "../../stores/data";
 import { HOME_NAV, MODULE_NAV, SMART_LIST_NAV } from "../shell/nav";
 import { Card, type SetFn } from "./SettingsCard";
@@ -106,6 +106,21 @@ export function GeneralPage({ s, update, set, setShortcut, open }: { s: Settings
         </Row>
         <Row label="Completed tasks">
           <Toggle checked={s.showCompleted} onChange={(v) => update({ showCompleted: v })} text="Show completed tasks" />
+        </Row>
+        <Row label="Tasks from shared lists" hint="Which tasks from lists others share with you show in Today, Upcoming, Calendar, stats and reminders. The list itself always shows everything.">
+          <select
+            aria-label="Tasks from shared lists in my views"
+            value={s.sharedTasks.mode}
+            onChange={(e) => {
+              const m = SHARED_TASKS_MODES.find((x) => x === e.target.value);
+              if (m) update({ sharedTasks: { ...s.sharedTasks, mode: m } });
+            }}
+            className="input w-auto"
+          >
+            {SHARED_TASKS_MODES.map((m) => (
+              <option key={m} value={m}>{SHARED_TASKS_LABEL[m]}</option>
+            ))}
+          </select>
         </Row>
         <Row label="New task list">
           <select aria-label="Default list for new tasks" value={s.taskDefaults.listId ?? ""} onChange={(e) => update({ taskDefaults: { ...s.taskDefaults, listId: e.target.value || null } })} className="input w-auto">

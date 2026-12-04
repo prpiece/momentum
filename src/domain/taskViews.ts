@@ -1,5 +1,6 @@
 import { format } from "date-fns";
 import { addDaysLocal, fromLocalDate, scheduleDate, taskMinutes, todayLocal, wallKey } from "./dates";
+import { inMyViews, type MyScope } from "./assignee";
 import { fold } from "./fuzzy";
 import { effective } from "./recurrence";
 import { blockerOpen, followUpDue, isWaiting } from "./waiting";
@@ -251,17 +252,19 @@ export type Derived = {
   vms: TaskVM[];
   byId: Map<string, TaskVM>;
   childrenOf: (id: string) => TaskVM[];
-  /** Live tasks in non-archived lists: what smart lists, calendar and search see. */
+  /** Live tasks in non-archived lists: what a list's own page, its badge and search see. */
+  all: TaskVM[];
+  /** `all` less the shared-list tasks the user keeps out of their own views (D411): what smart lists, calendar, planning and reminders see. */
   active: TaskVM[];
   /** Active top-level tasks: what the calendar's Arrange panel and the focus picker offer (D196). */
   roots: TaskVM[];
 };
 
-let memo: { tasks: Record<string, Task>; lists: Record<string, TaskList>; out: Derived } | null = null;
+let memo: { tasks: Record<string, Task>; lists: Record<string, TaskList>; scope: MyScope; out: Derived } | null = null;
 
-/** Derived once per store change, shared by every view. */
-export function derive(tasks: Record<string, Task>, lists: Record<string, TaskList>): Derived {
-  if (memo && memo.tasks === tasks && memo.lists === lists) return memo.out;
+/** Derived once per store change, shared by every view. `scope`: whose tasks are mine (stores/members' `currentScope`). */
+export function derive(tasks: Record<string, Task>, lists: Record<string, TaskList>, scope: MyScope): Derived {
+  if (memo && memo.tasks === tasks && memo.lists === lists && memo.scope === scope) return memo.out;
   const vms: TaskVM[] = [];
   const kids = new Map<string, TaskVM[]>();
   for (const t of Object.values(tasks)) {
@@ -282,10 +285,12 @@ export function derive(tasks: Record<string, Task>, lists: Record<string, TaskLi
     vms,
     byId: new Map(vms.map((v) => [v.task.id, v])),
     childrenOf: (id) => kids.get(id) ?? [],
-    active: vms.filter((v) => !lists[v.task.listId]?.archived),
+    all: vms.filter((v) => !lists[v.task.listId]?.archived),
+    active: [],
     roots: [],
   };
+  out.active = out.all.filter((v) => inMyViews(v.task, scope));
   out.roots = out.active.filter((v) => !v.task.parentId);
-  memo = { tasks, lists, out };
+  memo = { tasks, lists, scope, out };
   return out;
 }

@@ -1,13 +1,14 @@
 import { useDndContext, useDraggable, useDroppable } from "@dnd-kit/core";
-import { ArrowDown, ArrowUp, Archive, ArchiveRestore, ChevronRight, FolderPlus, ListPlus, MoreHorizontal, Pencil, Pin, PinOff, Plus, Share2, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { ArrowDown, ArrowUp, Archive, ArchiveRestore, ChevronRight, Eye, EyeOff, FolderPlus, ListPlus, MoreHorizontal, Pencil, Pin, PinOff, Plus, Share2, Trash2, UserCheck } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { Collapse } from "../../components/ui/Collapse";
 import { canAddChild, canNest, childFolders } from "../../domain/folders";
-import type { Folder, TaskList } from "../../domain/types";
+import { SHARED_TASKS_LABEL, SHARED_TASKS_MODES, type Folder, type SharedTasksMode, type TaskList } from "../../domain/types";
 import { vocab } from "../../domain/weekFill";
 import { justDragged, onDrop, type DragData, type DropData } from "../../lib/dnd";
 import { withStructureUndo, withUndo } from "../../stores/undo";
 import { addFolder, moveFolder, moveTasks, removeFolder, removeList, updateFolder, updateList, useData } from "../../stores/data";
+import { currentScope } from "../../stores/members";
 import { useSettings } from "../../stores/settings";
 import { confirm, go, openContextMenu, openMenuAt, useUi, type MenuEntry } from "../../stores/ui";
 import { ListDialog, ListDialogButton } from "../tasks/ListDialog";
@@ -38,6 +39,20 @@ onDrop("folder", (drag, drop) => {
 type Open = { lists: boolean; archived: boolean };
 
 /** The Lists section: folders, lists and the archive. */
+const MODE_ICON: Record<SharedTasksMode, ReactNode> = { assigned: <UserCheck size={14} />, all: <Eye size={14} />, none: <EyeOff size={14} /> };
+
+/** For a list someone else shared with me: which of its tasks reach my own views (D411). Picking the default clears the override. */
+function sharedTasksEntry(listId: string): MenuEntry[] {
+  const mode = currentScope().foreign.get(listId);
+  if (!mode) return [];
+  const { settings, update } = useSettings.getState();
+  const pick = (m: SharedTasksMode) => {
+    const lists = Object.fromEntries(Object.entries(settings.sharedTasks.lists).filter(([id]) => id !== listId));
+    update({ sharedTasks: { ...settings.sharedTasks, lists: m === settings.sharedTasks.mode ? lists : { ...lists, [listId]: m } } });
+  };
+  return [{ label: "In my views", choices: SHARED_TASKS_MODES.map((m) => ({ title: SHARED_TASKS_LABEL[m], icon: MODE_ICON[m], run: () => pick(m), active: m === mode })) }];
+}
+
 export function ListsSection({ counts }: { counts: ReturnType<typeof useCounts> }) {
   const lists = useData((s) => s.lists);
   const folders = useData((s) => s.folders);
@@ -94,6 +109,7 @@ export function ListsSection({ counts }: { counts: ReturnType<typeof useCounts> 
         { label: l.pinned ? "Unpin" : "Pin to top", icon: l.pinned ? <PinOff size={14} /> : <Pin size={14} />, run: () => updateList(l.id, { pinned: !l.pinned }) },
         { label: l.archived ? "Unarchive" : "Archive", icon: l.archived ? <ArchiveRestore size={14} /> : <Archive size={14} />, run: () => updateList(l.id, { archived: !l.archived }) },
         ...listMoveEntries(l),
+        ...sharedTasksEntry(l.id),
         "sep",
         {
           label: "Delete list",

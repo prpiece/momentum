@@ -1,3 +1,4 @@
+import { useScope } from "@core/stores/members";
 import { useKeepAwake } from "expo-keep-awake";
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -32,6 +33,7 @@ export default function Focus() {
   const timeFormat = useSettings((s) => s.settings.timeFormat);
   const tasks = useData((s) => s.tasks);
   const lists = useData((s) => s.lists);
+  const scope = useScope();
   const [mode, setMode] = useState<FocusMode>("pomodoro");
   const [taskId, setTaskId] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -52,8 +54,8 @@ export default function Focus() {
   }, []);
   const choices = useMemo(() => {
     const today = todayLocal();
-    return derive(tasks, lists).roots.filter((vm) => vm.task.status === "open" && (inSmartList("today", vm, today) || inSmartList("inbox", vm, today))).slice(0, 20);
-  }, [tasks, lists]);
+    return derive(tasks, lists, scope).roots.filter((vm) => vm.task.status === "open" && (inSmartList("today", vm, today) || inSmartList("inbox", vm, today))).slice(0, 20);
+  }, [tasks, lists, scope]);
   const focusedToday = useMemo(() => {
     const today = todayLocal();
     const sec = Object.values(sessions).filter((x) => toLocalDate(new Date(x.startAt)) === today).reduce((a, x) => a + x.seconds, 0);

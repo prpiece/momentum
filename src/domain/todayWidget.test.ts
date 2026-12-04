@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { EVERYTHING } from "./assignee";
 import { todayWidgetProps } from "./todayWidget";
 import type { Task } from "./types";
 
@@ -15,13 +16,13 @@ describe("todayWidgetProps", () => {
   it("shows the first three open tasks for today, overdue first, and counts the rest", () => {
     const late = mk({ title: "Late", schedule: { kind: "day", date: "2026-10-20" } });
     const ts = [mk(), mk(), mk(), late, mk({ status: "done" }), mk({ schedule: { kind: "day", date: "2026-10-26" } }), mk({ schedule: { kind: "none" } })];
-    const p = todayWidgetProps(byId(...ts), {}, TODAY);
+    const p = todayWidgetProps(byId(...ts), {}, TODAY, EVERYTHING);
     expect(p.items).toHaveLength(3);
     expect(p.items[0]).toEqual({ title: "Late", url: `momentum://task/${late.id}` });
     expect(p.more).toBe(1);
   });
 
   it("is empty when nothing is due", () => {
-    expect(todayWidgetProps({}, {}, TODAY)).toEqual({ items: [], more: 0 });
+    expect(todayWidgetProps({}, {}, TODAY, EVERYTHING)).toEqual({ items: [], more: 0 });
   });
 });
