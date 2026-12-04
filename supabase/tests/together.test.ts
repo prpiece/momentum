@@ -40,3 +40,32 @@ describe("live presence in shared lists (D401)", () => {
     expect(await joins(stranger.db, `list:${l}`)).toBe(false);
   }, 30_000);
 });
+
+describe("shared progress (D402)", () => {
+  const stats = { tasks: { week: 5 }, focus: { weekMin: 90 }, streak: { current: 3, best: 7 } };
+
+  it("stores and shows only the groups the owner opted into, to friends only", async () => {
+    const [a, b, stranger] = await Promise.all([user(), user(), user()]);
+    await rpc(a.db, "request_friend", { p_handle: b.handle });
+    await rpc(b.db, "respond_friend", { p_account: a.id, p_accept: true });
+
+    // Off by default: publishing keeps nothing.
+    await rpc(a.db, "publish_stats", { p_data: stats });
+    const seen = async () => {
+      const r = await rpc<{ groups: string[]; data: unknown }>(b.db, "friend_stats", { p_friend: a.id });
+      return { groups: r.groups, data: r.data };
+    };
+    expect(await seen()).toEqual({ groups: [], data: {} });
+
+    expect((await a.db.from("profiles").update({ share_stats: ["tasks", "streak"] }).eq("id", a.id)).error).toBeNull();
+    await rpc(a.db, "publish_stats", { p_data: { ...stats, extra: { secret: "x" } } });
+    expect(await seen()).toEqual({ groups: ["tasks", "streak"], data: { tasks: { week: 5 }, streak: { current: 3, best: 7 } } });
+    expect(await rpc(stranger.db, "friend_stats", { p_friend: a.id })).toBeNull();
+
+    // Turning a group off hides it at once, before the next publish.
+    await a.db.from("profiles").update({ share_stats: ["streak"] }).eq("id", a.id);
+    expect(await seen()).toEqual({ groups: ["streak"], data: { streak: { current: 3, best: 7 } } });
+    expect((await b.db.from("shared_stats").select("*")).data ?? []).toEqual([]);
+    expect((await a.db.from("profiles").update({ share_stats: ["tasks", "everything"] }).eq("id", a.id)).error).not.toBeNull();
+  }, 30_000);
+});

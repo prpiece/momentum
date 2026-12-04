@@ -3,6 +3,7 @@
  * Connections (v1.4). Shared by desktop and the phone. Every reply is checked here (the boundary);
  * the stores and screens trust these types.
  */
+import { parseFriendProgress, statGroups, type FriendProgress, type Progress, type StatGroup } from "../../domain/sharedStats";
 import { normaliseScopes, type AgentScope } from "../../domain/agentPermissions";
 import { isLocalDate } from "../../domain/dates";
 import { isInviteCode } from "../../domain/invite";
@@ -101,6 +102,7 @@ const WHAT: Record<string, string> = {
   task_comments: "load the comments", add_task_comment: "post the comment", edit_task_comment: "save the comment", delete_task_comment: "delete the comment",
   webhook_permission: "check your webhook", set_webhook_permission: "change what the webhook can do", buddy_decline: "leave as a check-in buddy", create_webhook: "make a webhook", delete_webhook: "delete the webhook",
   webhook_access: "check your webhook", set_webhook_scopes: "change what the webhook can do",
+  publish_stats: "share your progress", friend_stats: "load their progress",
   my_agents: "load your agents", rename_agent: "rename the agent", narrow_agent: "change what the agent can do", revoke_agent: "disconnect the agent", answer_approval: "answer the request",
 };
 export class SocialError extends Error {}
@@ -275,6 +277,22 @@ export async function setSharePresence(on: boolean, me: string) {
   const { error } = await supabase.from("profiles").update({ share_presence: on }).eq("id", me);
   if (error) fail(error.message, "change who sees you online", error);
 }
+
+// ---------- shared progress (D402) ----------
+
+export async function shareStats(me: string): Promise<StatGroup[]> {
+  const { data, error } = await supabase.from("profiles").select("share_stats").eq("id", me).maybeSingle();
+  if (error) fail(error.message, "check what progress you share", error);
+  return statGroups(data?.share_stats);
+}
+export async function setShareStats(groups: readonly StatGroup[], me: string) {
+  const { error } = await supabase.from("profiles").update({ share_stats: groups }).eq("id", me);
+  if (error) fail(error.message, "change what progress you share", error);
+}
+/** Sends this week's totals; the server keeps only the groups you share. */
+export const publishStats = (data: Progress) => call("publish_stats", { p_data: data }).then(() => undefined);
+/** A friend's shared progress; null when you aren't friends. */
+export const friendStats = async (id: string): Promise<FriendProgress | null> => parseFriendProgress(await call("friend_stats", { p_friend: id }));
 
 // ---------- Focus together ----------
 

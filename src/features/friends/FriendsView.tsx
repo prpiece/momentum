@@ -18,6 +18,7 @@ import { BuddiesSection } from "./BuddiesSection";
 import { FriendRow } from "./FriendRow";
 import { InviteLinks } from "./InviteLinks";
 import { SharedLists } from "./SharedLists";
+import { ShareProgress } from "./ShareProgress";
 import { RequestsSection } from "./RequestsSection";
 import { ServerUpdateNotice } from "./ServerUpdateNotice";
 import { copyText } from "./attempt";
@@ -213,6 +214,7 @@ function Signed() {
             <p className="text-muted">{loaded ? "No friends yet. Add one by handle, or copy your invite link and send it." : "Loading…"}</p>
           )}
           <ShareOnline />
+          <ShareProgress />
         </section>
         <div className="flex flex-col gap-[22px]">
           <SharedLists members={members} meId={me} />

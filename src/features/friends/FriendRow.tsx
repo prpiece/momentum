@@ -1,4 +1,4 @@
-import { Ban, Flag, MoreHorizontal, UserMinus, UserPlus, Video } from "lucide-react";
+import { Ban, ChartNoAxesColumn, Flag, MoreHorizontal, UserMinus, UserPlus, Video } from "lucide-react";
 import { useState } from "react";
 import { formatTime } from "../../domain/dates";
 import * as api from "../../lib/sync/social";
@@ -8,11 +8,13 @@ import { confirm, openMenuAt, type MenuEntry } from "../../stores/ui";
 import { InviteToShareDialog } from "./InviteToShareDialog";
 import { ReportAccountDialog } from "./ReportAccountDialog";
 import { attempt } from "./attempt";
+import { FriendProgress } from "./FriendProgress";
 import { joinFocus } from "./focusSession";
 
 /** One friend (or a request you sent) as a card: status line, what you share with them, and their menu (invite, remove, block, report). */
 export function FriendRow({ friend: f, focusEnds, online, shared }: { friend: api.Friend; /** ISO end of their running focus session, if they share one. */ focusEnds?: string; /** Their app is open and they share that (D399). */ online: boolean; /** Names of what you share with them. */ shared: string[] }) {
   const [dialog, setDialog] = useState<"invite" | "report" | null>(null);
+  const [progress, setProgress] = useState(false);
   const fmt = useSettings((s) => s.settings.timeFormat);
   const name = f.displayName || `@${f.handle}`;
   const waiting = f.status === "pending";
@@ -59,10 +61,20 @@ export function FriendRow({ friend: f, focusEnds, online, shared }: { friend: ap
             <Video size={14} strokeWidth={1.75} /> Join focus
           </button>
         )}
+        {!waiting && (
+          <button type="button" aria-expanded={progress} onClick={() => setProgress(!progress)} className={`btn btn-ghost btn-sm ${progress ? "is-on" : ""}`}>
+            <ChartNoAxesColumn size={14} strokeWidth={1.75} /> Progress
+          </button>
+        )}
         <button type="button" aria-label={`Options for ${name}`} onClick={(e) => openMenuAt(e.currentTarget, items())} className="btn btn-ghost icon-btn size-8 text-muted">
           <MoreHorizontal size={16} />
         </button>
       </div>
+      {progress && !waiting && (
+        <div className="border-t border-border pt-2.5">
+          <FriendProgress id={f.id} name={f.displayName || `@${f.handle}`} />
+        </div>
+      )}
       {!waiting && (
         <div className="flex items-center justify-between gap-2.5 border-t border-border pt-2.5 text-[length:var(--fs-sm)]">
           <span className="min-w-0 truncate text-fg-2">
