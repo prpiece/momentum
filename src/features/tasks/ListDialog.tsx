@@ -9,6 +9,7 @@ import { withStructureUndo } from "../../stores/undo";
 import { addList, removeList, updateList, useData } from "../../stores/data";
 import { confirm, go } from "../../stores/ui";
 import { confirmShareMove } from "../friends/moveGuard";
+import { ChatToggle } from "../together/ChatPanel";
 
 
 /** Create (no `list`) or edit a list. */
@@ -80,6 +81,7 @@ export function ListDialog({ list, onClose, folderId = null }: { list?: TaskList
           </label>
         </div>
 
+        {list && <ChatToggle listId={list.id} />}
         <div className="flex items-center gap-2 border-t border-border pt-4">
           {list && (
             <>

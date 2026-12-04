@@ -24,6 +24,9 @@ export type IncomingTask = { id: string; sender: Profile; payload: SentPayload; 
 export type OutgoingTask = { id: string; recipientId: string; handle: string | null; title: string; status: "pending" | "accepted" | "declined"; createdAt: string };
 export type BuddyHabit = { owner: Profile; habitId: string; name: string; today: number; canNudge: boolean };
 export type MyBuddy = { habitId: string; buddyId: string; handle: string | null; nudges: boolean };
+export type ChatMessage = Profile & { messageId: string; body: string; kind: "text" | "command"; createdAt: string; mine: boolean };
+/** A shared list's chat (D403): whether it's on, whether you own the list, and the latest messages, oldest first. */
+export type ListChat = { on: boolean; owner: boolean; messages: ChatMessage[] };
 export type TaskComment = Profile & { commentId: string; body: string; createdAt: string; editedAt: string | null; mine: boolean };
 /** What a connection may do (D370, D379). */
 export type Access = { scopes: AgentScope[]; confirmDelete: boolean };
@@ -80,6 +83,9 @@ const MESSAGES: Record<string, string> = {
   too_many_reports: "That's a lot of reports. Try again later.",
   no_such_task: "That task isn't shared with you any more.",
   too_many_comments: "That's a lot of comments. Try again later.",
+  no_such_list: "That list isn't shared with you any more.",
+  chat_off: "Chat is off for this list.",
+  too_many_messages: "That's a lot of messages. Try again later.",
   bad_value: "That change has a value the app can't use.",
   bad_subtask: "One of the subtasks has a title or note the server can't take.",
   bad_checklist: "A checklist can hold up to 100 items.",
@@ -102,6 +108,7 @@ const WHAT: Record<string, string> = {
   task_comments: "load the comments", add_task_comment: "post the comment", edit_task_comment: "save the comment", delete_task_comment: "delete the comment",
   webhook_permission: "check your webhook", set_webhook_permission: "change what the webhook can do", buddy_decline: "leave as a check-in buddy", create_webhook: "make a webhook", delete_webhook: "delete the webhook",
   webhook_access: "check your webhook", set_webhook_scopes: "change what the webhook can do",
+  list_chat: "load the chat", set_list_chat: "change the chat", post_list_message: "send the message",
   publish_stats: "share your progress", friend_stats: "load their progress",
   my_agents: "load your agents", rename_agent: "rename the agent", narrow_agent: "change what the agent can do", revoke_agent: "disconnect the agent", answer_approval: "answer the request",
 };
@@ -214,6 +221,22 @@ export const taskComments = async (taskId: string): Promise<TaskComment[]> => al
 export const addTaskComment = (taskId: string, body: string) => call("add_task_comment", { p_task: taskId, p_body: body }).then(() => undefined);
 export const editTaskComment = (id: string, body: string) => call("edit_task_comment", { p_id: id, p_body: body }).then(() => undefined);
 export const deleteTaskComment = (id: string) => call("delete_task_comment", { p_id: id }).then(() => undefined);
+
+// ---------- chat on shared lists (D403) ----------
+
+const messageRow = (r: Raw): ChatMessage | null => {
+  const p = profile(r, "author_id");
+  return p && typeof r.id === "string" && typeof r.body === "string" && typeof r.created_at === "string" && oneOf(r.kind, ["text", "command"] as const)
+    ? { ...p, messageId: r.id, body: r.body, kind: r.kind, createdAt: r.created_at, mine: r.mine === true }
+    : null;
+};
+/** Null when the list isn't shared with you (or not at all). */
+export async function listChat(listId: string): Promise<ListChat | null> {
+  const r = await call("list_chat", { p_list: listId });
+  return rec(r) ? { on: r.on === true, owner: r.owner === true, messages: all(r.messages, messageRow) } : null;
+}
+export const setListChat = (listId: string, on: boolean) => call("set_list_chat", { p_list: listId, p_on: on }).then(() => undefined);
+export const postListMessage = (listId: string, body: string, kind: "text" | "command") => call("post_list_message", { p_list: listId, p_body: body, p_kind: kind }).then(() => undefined);
 
 // ---------- sent tasks ----------
 

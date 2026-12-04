@@ -4,7 +4,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { folder, invite, list, rpc, send, uid, user } from "./helpers";
+import { folder, invite, list, refusal, rpc, send, uid, user } from "./helpers";
 
 /** Subscribes to a private channel and reports whether the server let it in. */
 async function joins(db: SupabaseClient, topic: string): Promise<boolean> {
@@ -67,5 +67,48 @@ describe("shared progress (D402)", () => {
     expect(await seen()).toEqual({ groups: ["streak"], data: { streak: { current: 3, best: 7 } } });
     expect((await b.db.from("shared_stats").select("*")).data ?? []).toEqual([]);
     expect((await a.db.from("profiles").update({ share_stats: ["tasks", "everything"] }).eq("id", a.id)).error).not.toBeNull();
+  }, 30_000);
+});
+
+describe("list chat (D403)", () => {
+  type Chat = { on: boolean; owner: boolean; messages: { body: string; kind: string; mine: boolean; handle: string }[] } | null;
+  const chat = (db: SupabaseClient, l: string) => rpc<Chat>(db, "list_chat", { p_list: l });
+
+  it("is off until the owner turns it on, then members talk and editors post commands", async () => {
+    const [o, e, v, stranger] = await Promise.all([user(), user(), user(), user()]);
+    const f = uid(), l = uid(), solo = uid();
+    await send(o.db, folder(f), list(l, f), list(solo));
+    const s = await rpc<string>(o.db, "create_share", { p_kind: "folder", p_container: f });
+    await invite(o, s, e, "editor");
+    await invite(o, s, v, "viewer");
+
+    expect(await chat(e.db, l)).toEqual({ on: false, owner: false, messages: [] });
+    expect(await refusal(e.db, "post_list_message", { p_list: l, p_body: "hi", p_kind: "text" })).toContain("chat_off");
+    expect(await refusal(e.db, "set_list_chat", { p_list: l, p_on: true })).toContain("no_such_list");
+    // A private list has no chat.
+    expect(await refusal(o.db, "set_list_chat", { p_list: solo, p_on: true })).toContain("no_such_list");
+
+    await rpc(o.db, "set_list_chat", { p_list: l, p_on: true });
+    await rpc(e.db, "post_list_message", { p_list: l, p_body: " who books flights? ", p_kind: "text" });
+    await rpc(v.db, "post_list_message", { p_list: l, p_body: "I can look", p_kind: "text" });
+    await rpc(e.db, "post_list_message", { p_list: l, p_body: "added “Book flights”", p_kind: "command" });
+    expect(await refusal(v.db, "post_list_message", { p_list: l, p_body: "completed “x”", p_kind: "command" })).toContain("no_such_list");
+
+    const seen = await chat(o.db, l);
+    expect(seen).toMatchObject({ on: true, owner: true });
+    expect(seen!.messages.map((m) => [m.body, m.kind, m.handle])).toEqual([
+      ["who books flights?", "text", e.handle],
+      ["I can look", "text", v.handle],
+      ["added “Book flights”", "command", e.handle],
+    ]);
+    expect(await chat(stranger.db, l)).toBeNull();
+    expect(await refusal(stranger.db, "post_list_message", { p_list: l, p_body: "hi", p_kind: "text" })).toContain("no_such_list");
+    expect((await stranger.db.from("list_messages").select("*")).data ?? []).toEqual([]);
+
+    // Off hides the messages and stops posting; on again brings them back.
+    await rpc(o.db, "set_list_chat", { p_list: l, p_on: false });
+    expect(await chat(v.db, l)).toEqual({ on: false, owner: false, messages: [] });
+    await rpc(o.db, "set_list_chat", { p_list: l, p_on: true });
+    expect((await chat(v.db, l))!.messages).toHaveLength(3);
   }, 30_000);
 });

@@ -27,6 +27,7 @@ import { originSummary } from "../../domain/inboxOrigin";
 import { openPlanStudying } from "./studyHook";
 import { FilterBar } from "./FilterBar";
 import { ListPresence } from "../together/ListPresence";
+import { ChatButton, ChatPanel } from "../together/ChatPanel";
 import { KanbanView } from "./KanbanView";
 import { ListDialogButton } from "./ListDialog";
 import { OneThing } from "./OneThing";
@@ -198,6 +199,7 @@ export function TaskView({ spec }: { spec: TaskViewSpec }) {
             <MenuItem onSelect={() => (setImport(true), menu.close())}>Import tasks…</MenuItem>
           </Popover>
         )}
+        {list && list.id !== "inbox" && <ChatButton listId={list.id} />}
         {list && list.id !== "inbox" && (
           <ListDialogButton list={list}>
             <Settings2 size={16} strokeWidth={1.75} />
@@ -254,6 +256,7 @@ export function TaskView({ spec }: { spec: TaskViewSpec }) {
         <TaskListView spec={spec} vms={vms} derived={derived} options={options} />
       )}
       <BulkBar />
+      {list && list.id !== "inbox" && <ChatPanel listId={list.id} />}
     </div>
   );
 }

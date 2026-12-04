@@ -3,6 +3,7 @@ import { peerColor } from "../../domain/presence";
 import { useSync } from "../../lib/sync/engine";
 import { useListPeople, useMembers } from "../../stores/members";
 import type { Member } from "../../lib/sync/social";
+import { watchChat } from "./chat";
 import { joinList, usePresence } from "./presence";
 
 const MAX = 4;
@@ -20,11 +21,12 @@ export function PeerAvatar({ person, size = 24 }: { person: Pick<Member, "id" | 
   );
 }
 
-/** Joins a shared list's live channel while it is open and shows who else is here (D401). Renders nothing for a private list. */
+/** Joins a shared list's live channel and follows its chat while it is open, and shows who else is here (D401, D403). Renders nothing for a private list. */
 export function ListPresence({ listId }: { listId: string }) {
   const me = useSync((s) => s.account);
   const { shared, people } = useListPeople(listId);
   useEffect(() => (shared && me ? joinList(listId, me) : undefined), [shared, me, listId]);
+  useEffect(() => (shared && me ? watchChat(listId) : undefined), [shared, me, listId]);
   const peers = usePresence((s) => (s.listId === listId ? s.peers : null));
   const here = useMemo(() => (peers ? people.filter((p, i) => p.id in peers && people.findIndex((q) => q.id === p.id) === i) : []), [peers, people]);
   if (here.length === 0) return null;
