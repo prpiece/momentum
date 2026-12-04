@@ -7,7 +7,11 @@ step-by-step tour. Screenshot lines are left out of the GitHub notes.
 
 ## v1.7.0
 
+- **See who's in a shared list with you.** When friends have the same shared list open, their faces show next to the list's filter, and a ring with their name marks the task each one has open.
+- **Chat in shared lists.** The list's owner turns on Chat for members in List settings. Talk with everyone on the list, and type commands to act on it: `/add essay fri`, `/done`, `/assign … @handle`. Type `/help` for the list.
+- **Share your progress with friends.** On the Friends page, tick what friends can see under "Friends see my progress": tasks done this week, focus this week, or your streak. Everything is off until you turn it on.
 - **Shared lists stay out of your day.** Tasks from a list someone shares with you now show in Today, Upcoming, Calendar, stats and reminders only when they're assigned to you. Want all of them, or none? Settings → General → Tasks from shared lists, or a list's menu → In my views. The list itself still shows everything.
+- **Optional anonymous usage counts.** After your first task, Momentum asks once whether to share anonymous counts, such as which screens and features get used. They never include your tasks, lists or calendars. It's off unless you say yes, and you can change it any time in Settings → Help.
 
 ## v1.6.2
 
