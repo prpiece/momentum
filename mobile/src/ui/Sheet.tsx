@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Dimensions, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { create } from "zustand";
@@ -11,12 +11,12 @@ import { Icon, Text, type IconName } from "./kit";
  * the back button or its own controls. For short choices and quick add; task details use the
  * native form sheet instead.
  */
-export function Sheet({ visible, onClose, children, label }: { visible: boolean; onClose: () => void; children: ReactNode; label: string }) {
+export function Sheet({ visible, onClose, onDismiss, children, label }: { visible: boolean; onClose: () => void; onDismiss?: () => void; children: ReactNode; label: string }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardHeight();
   return (
-    <Modal visible={visible} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose} onDismiss={onDismiss}>
       <View style={{ flex: 1, justifyContent: "flex-end", paddingBottom: keyboard }}>
         {visible ? (
           <>
@@ -48,7 +48,7 @@ export function useKeyboardHeight() {
   const [h, setH] = useState(0);
   useEffect(() => {
     const ios = Platform.OS === "ios";
-    const show = Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", (e) => setH(Math.max(e.endCoordinates.height, Dimensions.get("screen").height - e.endCoordinates.screenY)));
+    const show = Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", (e) => setH(Math.max(0, e.endCoordinates.height)));
     const hide = Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", () => setH(0));
     return () => (show.remove(), hide.remove());
   }, []);
@@ -57,12 +57,41 @@ export function useKeyboardHeight() {
 
 export type Choice<T> = { value: T; label: string; detail?: string; icon?: IconName; color?: string; danger?: boolean; selected?: boolean };
 type Ask =
-  | { kind: "choose"; title: string; options: Choice<unknown>[]; resolve: (v: unknown) => void }
-  | { kind: "text"; title: string; value: string; placeholder: string; confirm: string; resolve: (v: unknown) => void };
+  | { kind: "choose"; title: string; options: Choice<unknown>[]; resolve: (v: unknown) => void; settled?: boolean }
+  | { kind: "text"; title: string; value: string; placeholder: string; confirm: string; resolve: (v: unknown) => void; settled?: boolean };
 const useAsk = create<{ ask: Ask | null }>(() => ({ ask: null }));
+
+// iOS UIKit drops a second Modal presentation while AskHost's Modal is mid-dismissal.
+let modalPresented = false;
+const dismissWaiters = new Set<() => void>();
+const notifyAskDismissed = () => {
+  modalPresented = false;
+  for (const fn of dismissWaiters) fn();
+  dismissWaiters.clear();
+};
+
+/** On iOS, waits until AskHost's Modal finishes dismissing so another Modal (e.g. PickerHost) can present cleanly. */
+export function waitForAskDismiss(): Promise<void> {
+  if (Platform.OS !== "ios" || (!modalPresented && !useAsk.getState().ask)) return Promise.resolve();
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      dismissWaiters.delete(finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, 450);
+    dismissWaiters.add(finish);
+  });
+}
+
 /** A new ask replaces an open one; the replaced one resolves null so its caller doesn't hang (MOB-06). */
 const show = (ask: Ask) => {
-  useAsk.getState().ask?.resolve(null);
+  const prev = useAsk.getState().ask;
+  if (prev && !prev.settled) {
+    prev.settled = true;
+    prev.resolve(null);
+  }
+  modalPresented = true;
   useAsk.setState({ ask });
 };
 
@@ -85,13 +114,18 @@ export function AskHost() {
   const [text, setText] = useState<string | null>(null);
   useEffect(() => setText(null), [ask]);
   const close = (v: unknown) => {
-    ask?.resolve(v);
+    if (!ask || ask.settled) return;
+    ask.settled = true;
     setText(null);
-    useAsk.setState({ ask: null });
+    ask.resolve(v);
+    // Defer hiding the Modal by a microtask so chained choose()/askText() calls reuse it without iOS Modal collision.
+    queueMicrotask(() => {
+      if (useAsk.getState().ask === ask) useAsk.setState({ ask: null });
+    });
   };
   const value = ask?.kind === "text" ? (text ?? ask.value) : "";
   return (
-    <Sheet visible={!!ask} onClose={() => close(null)} label={ask?.title ?? ""}>
+    <Sheet visible={!!ask} onClose={() => close(null)} onDismiss={notifyAskDismissed} label={ask?.title ?? ""}>
       {ask ? (
         <>
           <Text variant="heading" style={s.title}>

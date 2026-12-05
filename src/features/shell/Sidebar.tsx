@@ -91,6 +91,7 @@ export function Sidebar() {
     inbox: { type: "smart", id: "inbox" },
     today: { type: "smart", id: "today" },
     upcoming: { type: "smart", id: "upcoming" },
+    someday: { type: "smart", id: "someday" },
   };
 
   const patchFilter = (id: string, patch: Partial<SavedFilter>) => update({ savedFilters: savedFilters.map((f) => (f.id === id ? { ...f, ...patch } : f)) });
@@ -166,7 +167,7 @@ export function Sidebar() {
             />
             <Collapse open={moreOpen}>
               <ul className="space-y-0.5">
-                {moreItems.map((n) => (customising ? editRow(n, false) : <SmartNavRow key={n.id} n={n} counts={counts} badge={n.id === "focus" ? <FocusBadge /> : n.id === "friends" ? <RequestBadge /> : undefined} />))}
+                {moreItems.map((n) => (customising ? editRow(n, false) : <SmartNavRow key={n.id} n={n} counts={counts} drop={smartDrop[n.id]} badge={n.id === "focus" ? <FocusBadge /> : n.id === "friends" ? <RequestBadge /> : undefined} />))}
                 {savedFilters.map(filterItem)}
               </ul>
             </Collapse>
@@ -183,11 +184,16 @@ function AccountRow({ side }: { side: Side }) {
   const account = useSync((s) => s.account);
   const status = useSync((s) => s.status);
   const pending = useSync((s) => s.health.pending);
+  const view = useUi((s) => s.view);
   // `account` is the account id: show the person's name instead (display name, @handle or email).
   const [known, setKnown] = useState<string | null>(null);
   useEffect(() => {
+    let live = true;
     setKnown(null);
-    if (account) void accountName(account, setKnown);
+    if (account) void accountName(account, (n) => live && setKnown(n));
+    return () => {
+      live = false;
+    };
   }, [account]);
   const name = account ? (known ?? "Signed in") : "Not signed in";
   const line =
@@ -200,7 +206,7 @@ function AccountRow({ side }: { side: Side }) {
   const openAccount = () => (openSettingsPage("settings-account"), go("settings"));
   const settingsBtn = (
     <Tip label={`Settings (${keyLabel("Ctrl ,")})`} side={side === "left" ? "right" : "left"}>
-      <button type="button" data-tour="settings" aria-label="Settings" onClick={() => go("settings")} aria-current={useUi.getState().view === "settings" ? "page" : undefined} className={`${iconBtn} size-7`}>
+      <button type="button" data-tour="settings" aria-label="Settings" onClick={() => go("settings")} aria-current={view === "settings" ? "page" : undefined} className={`${iconBtn} size-7`}>
         <SlidersHorizontal size={16} strokeWidth={1.75} />
       </button>
     </Tip>

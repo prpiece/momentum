@@ -81,7 +81,7 @@ export function parseHabit(r: Row): Habit | null {
     reminders: Array.isArray(reminders) ? reminders.filter((x): x is string => typeof x === "string" && /^\d{2}:\d{2}$/.test(x)) : [],
     groupId: typeof r.group_id === "string" ? r.group_id : null,
     sortOrder: typeof r.sort_order === "number" ? r.sort_order : 0,
-    archived: r.archived === 1,
+    archived: r.archived === 1 || r.archived === true,
     startDate: isLocalDate(r.start_date) ? r.start_date : todayLocal(),
     ...(pauses.length ? { pauses } : {}),
     createdAt: isInstant(r.created_at) ? r.created_at : new Date().toISOString(),

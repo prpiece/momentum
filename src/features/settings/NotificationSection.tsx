@@ -1,11 +1,14 @@
 import { trayName } from "../../lib/platform";
-import { AlarmClock, BellRing, Check, Monitor, PanelBottom, PanelTop } from "lucide-react";
-import type { ReactNode } from "react";
+import { AlarmClock, BellRing, Check, Monitor, PanelBottom, PanelTop, X } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Segmented } from "../../components/ui/Segmented";
 import { Switch } from "../../components/ui/Switch";
 import type { NotifySettings } from "../../domain/types";
 import { testNotification } from "../../lib/os";
+import type { Friend } from "../../lib/sync/social";
+import { useData } from "../../stores/data";
 import { useSettingsDraft } from "../../stores/settingsDraft";
+import { useSocial } from "../../stores/social";
 
 type Flag = { [K in keyof NotifySettings]: NotifySettings[K] extends boolean ? K : never }[keyof NotifySettings];
 
@@ -67,10 +70,46 @@ function Preview({ style }: { style: NotifySettings["style"] }) {
   );
 }
 
+const toggleId = (ids: string[], id: string) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+
+function FriendPicker({ friends, selected, onToggle, hint }: { friends: Friend[]; selected: string[]; onToggle: (id: string) => void; hint?: string }) {
+  if (friends.length === 0) return <p className="text-[length:var(--fs-xs)] text-muted">No accepted friends yet.</p>;
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap gap-1.5">
+        {friends.map((f) => {
+          const on = selected.includes(f.id);
+          const label = f.displayName || `@${f.handle}`;
+          return (
+            <button
+              key={f.id}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onToggle(f.id)}
+              className={`flex h-7 items-center gap-1.5 rounded-control border px-2.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text ${
+                on ? "border-accent bg-accent-soft text-fg" : "border-border text-fg-2 hover:bg-surface-2"
+              }`}
+            >
+              {on && <Check size={12} />}
+              <span className="max-w-[160px] truncate">{label}</span>
+            </button>
+          );
+        })}
+      </div>
+      {hint && <p className="text-[length:var(--fs-xs)] text-muted">{hint}</p>}
+    </div>
+  );
+}
+
 export function NotificationSection() {
   const { draft, update } = useSettingsDraft();
+  const friends = useSocial((s) => s.friends);
+  const lists = useData((s) => s.lists);
+  const acceptedFriends = useMemo(() => friends.filter((f) => f.status === "accepted"), [friends]);
   const n = draft.notify;
   const set = (patch: Partial<NotifySettings>) => update({ notify: { ...n, ...patch } });
+  const [chatSpecific, setChatSpecific] = useState(n.chatAllowedFrom.length > 0);
+  const showChatPicker = chatSpecific || n.chatAllowedFrom.length > 0;
   const sr = draft.streakReminder;
   const autoFocus = draft.autoFocus;
 
@@ -95,6 +134,97 @@ export function NotificationSection() {
               <input type="time" aria-label="Streak reminder time" value={sr.time} onChange={(e) => e.target.value && update({ streakReminder: { ...sr, time: e.target.value } })} className="input w-auto tabular-nums" />
             )}
             <Switch checked={sr.on} onChange={(on) => update({ streakReminder: { ...sr, on } })} label="Streak at risk" />
+          </Line>
+        </div>
+        <div className="space-y-3 border-t border-border pt-4">
+          <div className="t-label text-muted">Friends &amp; shared lists</div>
+          <Line title="Shared list chat" hint="Mentions (@handle or name) and comments in shared lists">
+            <Segmented
+              name="notify-chat"
+              label="Shared list chat notifications"
+              value={n.chatMessages}
+              onChange={(chatMessages) => set({ chatMessages })}
+              options={[
+                { value: "off", label: "Off" },
+                { value: "mentions", label: "Mentions" },
+                { value: "all", label: "All messages" },
+              ]}
+            />
+          </Line>
+          {n.chatMessages !== "off" && (
+            <div className="space-y-2 pl-3 border-l border-border">
+              <Line title="Who can notify me" hint="Limit chat notifications to specific friends">
+                <Segmented
+                  name="notify-chat-from"
+                  label="Who can notify me in chat"
+                  value={showChatPicker ? "specific" : "everyone"}
+                  onChange={(mode) => {
+                    if (mode === "everyone") {
+                      setChatSpecific(false);
+                      set({ chatAllowedFrom: [] });
+                    } else {
+                      setChatSpecific(true);
+                    }
+                  }}
+                  options={[
+                    { value: "everyone", label: "Everyone" },
+                    { value: "specific", label: "Specific friends" },
+                  ]}
+                />
+              </Line>
+              {showChatPicker && (
+                <FriendPicker
+                  friends={acceptedFriends}
+                  selected={n.chatAllowedFrom}
+                  onToggle={(id) => set({ chatAllowedFrom: toggleId(n.chatAllowedFrom, id) })}
+                  hint={n.chatAllowedFrom.length === 0 ? "Select one or more friends — leaving none selected allows everyone." : undefined}
+                />
+              )}
+            </div>
+          )}
+          {n.mutedLists.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-[length:var(--fs-sm)] font-medium">Muted lists</div>
+              <div className="flex flex-wrap gap-1.5">
+                {n.mutedLists.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => set({ mutedLists: n.mutedLists.filter((x) => x !== id) })}
+                    className="flex h-7 items-center gap-1.5 rounded-control border border-border bg-surface-2 px-2.5 text-xs text-fg-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text"
+                    title="Unmute list notifications"
+                  >
+                    <span className="max-w-[160px] truncate">{lists[id]?.name ?? "Shared list"}</span>
+                    <X size={12} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <Line title="Friend focus sessions" hint="Notify when a friend starts a focus session so you can join">
+            <Segmented
+              name="notify-friend-focus"
+              label="Friend focus session notifications"
+              value={n.friendFocus}
+              onChange={(friendFocus) => set({ friendFocus })}
+              options={[
+                { value: "off", label: "Off" },
+                { value: "selected", label: "Selected friends" },
+                { value: "all", label: "All friends" },
+              ]}
+            />
+          </Line>
+          {n.friendFocus === "selected" && (
+            <div className="pl-3 border-l border-border">
+              <FriendPicker
+                friends={acceptedFriends}
+                selected={n.friendFocusIds}
+                onToggle={(id) => set({ friendFocusIds: toggleId(n.friendFocusIds, id) })}
+              />
+            </div>
+          )}
+          <Line title="Only when away" hint="Only when Momentum isn't focused">
+            <Switch checked={n.socialOnlyWhenAway} onChange={(socialOnlyWhenAway) => set({ socialOnlyWhenAway })} label="Only when away" />
           </Line>
         </div>
         <div className="space-y-3 border-t border-border pt-4">

@@ -29,7 +29,7 @@ export async function refreshVoiceModel(): Promise<ModelStatus> {
 
 /** Failures arrive as the `error` status; the rejection itself carries nothing more. */
 export const downloadVoiceModel = () => void invoke("voice_download").catch(() => undefined);
-export const cancelVoiceModelDownload = () => void invoke("voice_cancel_download");
+export const cancelVoiceModelDownload = () => void invoke("voice_cancel_download").catch(() => undefined);
 export const removeVoiceModel = () => invoke("voice_remove").catch((e) => setStatus({ state: "error", message: errorText(e) }));
 
 export const VOICE_SECTION_ID = "settings-voice";
@@ -47,5 +47,5 @@ export async function voiceStart() {
 }
 export const voiceInputDevices = () => invoke<string[]>("voice_input_devices");
 export const voiceStop = () => invoke<string>("voice_stop");
-export const voiceCancel = () => void invoke("voice_cancel");
+export const voiceCancel = () => void invoke("voice_cancel").catch(() => undefined);
 export { errorText as voiceErrorText };

@@ -1,6 +1,6 @@
 import { useDraggable } from "@dnd-kit/core";
 import { Check, PanelRightOpen, Repeat, Trash2 } from "lucide-react";
-import { memo, useState, useSyncExternalStore } from "react";
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { minutesInDay, nudgedSchedule, resizedSchedule, type CalItem, type Placed } from "../../domain/calendar";
 import { formatTime } from "../../domain/dates";
 import type { Schedule } from "../../domain/types";
@@ -11,7 +11,7 @@ import { useSettings } from "../../stores/settings";
 import { go, openContextMenu, openEvent, openTask, type MenuEntry } from "../../stores/ui";
 import { toggleDone } from "../tasks/actions";
 import { taskMenu } from "../tasks/taskMenu";
-import { minuteAt, pxPerMinute } from "./calendarActions";
+import { HOUR_PX, minuteAt } from "./calendarActions";
 import { applySchedule, currentSchedule, deleteEvent } from "../../stores/schedule";
 import { PROVIDER_NAME, ProviderMark } from "./ProviderMark";
 
@@ -122,11 +122,14 @@ function DoneCheck({ item }: { item: CalItem }) {
 export const TimeBlock = memo(function TimeBlock({ placed, day }: { placed: Placed; day: string }) {
   const { item, col, cols } = placed;
   const timeFormat = useSettings((s) => s.settings.timeFormat);
+  const density = useSettings((s) => s.settings.calendar.density);
   const { setNodeRef, attributes, listeners, isDragging } = useBlockDrag(item, day);
   const [preview, setPreview] = useState<{ top: number; bottom: number } | null>(null);
+  const endResize = useRef<(() => void) | null>(null);
+  useEffect(() => () => endResize.current?.(), []);
   const minute = useMinute();
   const l = look(item, minute, false);
-  const px = pxPerMinute();
+  const px = HOUR_PX[density] / 60;
   const top = preview?.top ?? placed.top;
   const bottom = preview?.bottom ?? placed.bottom;
   const height = (bottom - top) * px;
@@ -135,6 +138,7 @@ export const TimeBlock = memo(function TimeBlock({ placed, day }: { placed: Plac
     e.stopPropagation();
     e.preventDefault();
     if (item.readOnly || !item.start || !item.end) return;
+    endResize.current?.();
     const el = e.currentTarget;
     el.setPointerCapture(e.pointerId);
     const schedule: Schedule = { kind: "timed", start: item.start.toISOString(), end: item.end.toISOString() };
@@ -149,24 +153,29 @@ export const TimeBlock = memo(function TimeBlock({ placed, day }: { placed: Plac
         bottom: edge === "end" ? minutesInDay(new Date(next.end), day) : placed.bottom,
       });
     };
-    // A cancelled resize drops the preview and changes nothing.
-    const cancel = () => {
+    const cleanup = () => {
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", cancel);
+      el.removeEventListener("lostpointercapture", cancel);
+      endResize.current = null;
+    };
+    // A cancelled resize drops the preview and changes nothing.
+    const cancel = () => {
+      cleanup();
       setPreview(null);
     };
     const up = () => {
       markDragged();
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", cancel);
+      cleanup();
       setPreview(null);
       if (next !== schedule) void applySchedule(item, next);
     };
+    endResize.current = cleanup;
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
     el.addEventListener("pointercancel", cancel);
+    el.addEventListener("lostpointercapture", cancel);
   };
 
   // Title first: it wraps to the block's height; the time line shows once there is room for both.
@@ -182,14 +191,14 @@ export const TimeBlock = memo(function TimeBlock({ placed, day }: { placed: Plac
       onContextMenu={onItemMenu(item)}
       onKeyDown={blockKeys(item, listeners?.onKeyDown)}
       aria-label={`${item.source === "plan" ? "Plan block, " : ""}${item.title}, ${label}${item.provider ? `, ${PROVIDER_NAME[item.provider]}` : ""}`}
-      className={`group @container absolute overflow-hidden rounded-control border px-[7px] py-[5px] text-[length:var(--fs-xs)] leading-[1.3] transition-opacity duration-[var(--dur)] hover:z-10 ${l.box} ${l.text} ${
+      className={`group @container absolute overflow-hidden rounded-control border ${cols >= 4 ? "px-1" : "px-[7px]"} py-[5px] text-[length:var(--fs-xs)] leading-[1.3] transition-opacity duration-[var(--dur)] hover:z-10 ${l.box} ${l.text} ${
         item.readOnly ? "cursor-default" : "cursor-grab"
       } ${isDragging ? "opacity-30" : ""} ${item.done ? "opacity-60" : ""} ${preview ? "z-20 ring-2 ring-accent-text" : ""}`}
       style={{
         top: top * px,
         height: Math.max(height, 14),
         left: `calc(${(col / cols) * 100}% + 1px)`,
-        width: `calc(${100 / cols}% - 4px)`,
+        width: `max(24px, calc(${100 / cols}% - ${cols >= 4 ? 2 : 4}px))`,
         ...l.style,
       }}
     >

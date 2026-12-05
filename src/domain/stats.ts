@@ -9,6 +9,8 @@ const localDay = (iso: string) => todayLocal(new Date(iso));
 /** The day a focus session counts on: same End-of-day rule as completed tasks (HAB-03). */
 export const sessionDay = localDay;
 
+const MAX_SESSION_DAYS = 366;
+
 /**
  * A session's seconds per day. One that crosses the day boundary (midnight, or the End-of-day hour) is split
  * in proportion to the time on each side, since pauses leave no timestamps (HAB-25).
@@ -22,7 +24,7 @@ export function sessionParts(s: { startAt: string; endAt?: string; seconds: numb
   const parts: { day: LocalDate; seconds: number }[] = [];
   let day = first;
   let from = start;
-  for (;;) {
+  for (let steps = 0; steps < MAX_SESSION_DAYS; steps++) {
     const edge = atLocalTime(addDaysLocal(day, 1), hh).getTime();
     if (edge >= end) break;
     parts.push({ day, seconds: (s.seconds * (edge - from)) / (end - start) });

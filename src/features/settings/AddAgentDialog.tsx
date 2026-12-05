@@ -12,16 +12,21 @@ export function AddAgentDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   const [access, setAccess] = useState<Access>({ scopes: ["read"], confirmDelete: true });
   const [made, setMade] = useState<{ name: string; token: string } | null>(null);
+  const [busy, setBusy] = useState(false);
   const { draft } = useSettingsDraft();
   const info = useCliInfo();
 
   const create = async () => {
+    if (!name.trim() || busy) return;
+    setBusy(true);
     try {
       const { grant, token } = await addLocalAgent(name, access.scopes, access.confirmDelete);
       setMade({ name: grant.name, token });
     } catch (e) {
       console.error(e);
       toast("Couldn't add the agent.");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -61,7 +66,7 @@ export function AddAgentDialog({ onClose }: { onClose: () => void }) {
               <Button variant="secondary" onClick={onClose}>
                 Cancel
               </Button>
-              <Button variant="primary" type="submit" disabled={!name.trim()}>
+              <Button variant="primary" type="submit" disabled={busy || !name.trim()}>
                 Add agent
               </Button>
             </div>

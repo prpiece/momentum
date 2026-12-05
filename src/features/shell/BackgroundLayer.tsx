@@ -9,6 +9,7 @@ import { toast } from "../../stores/ui";
  */
 export function BackgroundLayer() {
   const bg = useSettings((s) => s.settings.background);
+  const contrast = useSettings((s) => s.settings.contrast);
   const file = bg.kind === "image" ? bg.file : null;
   const [url, setUrl] = useState<{ file: string; src: string } | null>(null);
   useEffect(() => {
@@ -20,9 +21,13 @@ export function BackgroundLayer() {
     };
   }, [file]);
   const src = url?.file === file ? url?.src : null;
-  if (bg.kind === "none") return null;
+  if (bg.kind === "none" || contrast === "high" || document.documentElement.dataset.contrast === "high") return null;
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden" style={{ background: bg.kind === "color" ? bg.hex : "var(--bg)" }}>
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-0 overflow-hidden"
+      style={{ background: bg.kind === "color" ? `color-mix(in srgb, ${bg.hex} 20%, var(--bg))` : "var(--bg)" }}
+    >
       {bg.kind === "image" && src && (
         <>
           <img

@@ -40,7 +40,7 @@ export function ProgressView() {
   const blocks = usePlan((s) => s.blocks);
   const { weekStart: ws, learn } = useSettings((s) => s.settings);
   const today = todayLocal();
-  const now = useMemo(() => new Date(), []);
+  const now = useMemo(() => new Date(), [today]);
   const [kind, setKind] = useState<"week" | "month">("week");
   const [range, setRange] = useState<"days" | "weeks">("days");
   const all = useMemo(() => Object.values(tasks), [tasks]);

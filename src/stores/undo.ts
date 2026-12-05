@@ -44,10 +44,7 @@ export function pushUndo(message: string, revert: () => void, quiet = false) {
   useUndo.setState((s) => ({ entries: pushEntry(s.entries, entry) }));
   if (!quiet) toast(message, {
     label: "Undo",
-    run: () => {
-      drop(entry.id);
-      revert();
-    },
+    run: () => undoTo(entry.id),
   });
 }
 

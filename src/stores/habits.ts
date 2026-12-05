@@ -7,7 +7,7 @@ import { isBuild, isDone, type CheckinMap, type Habit, type HabitCheckin, type H
 import { after, reorder } from "../domain/order";
 import type { LocalDate } from "../domain/types";
 import { uid } from "./data";
-import { keepEdited, serially } from "./keepEdited";
+import { serially, type KeepEdited } from "./keepEdited";
 import { trackDone } from "./analytics";
 import { toast } from "./toast";
 
@@ -31,7 +31,7 @@ function nest(checkins: HabitCheckin[]): State["checkins"] {
   return out;
 }
 
-async function load() {
+async function load(keep: KeepEdited) {
   const then = get();
   const [habits, groups, checkins] = await Promise.all(["habits", "habit_groups", "habit_checkins"].map((t) => selectAfterWrites<Row>(`SELECT * FROM ${t}`)));
   const now = get();
@@ -39,12 +39,12 @@ async function load() {
   // Check-ins merge per habit and then per date, so a pulled check-in for another day of an edited habit still lands.
   for (const id of new Set([...Object.keys(then.checkins), ...Object.keys(now.checkins)])) {
     if (now.checkins[id] === then.checkins[id]) continue;
-    if (id in now.checkins) loaded[id] = keepEdited({ ...loaded[id] }, then.checkins[id] ?? {}, now.checkins[id]);
+    if (id in now.checkins) loaded[id] = keep({ ...loaded[id] }, then.checkins[id] ?? {}, now.checkins[id]);
     else delete loaded[id];
   }
   set({
-    habits: keepEdited(byId(parseAll(habits, parseHabit)), then.habits, now.habits),
-    groups: keepEdited(byId(parseAll(groups, parseGroup)), then.groups, now.groups),
+    habits: keep(byId(parseAll(habits, parseHabit)), then.habits, now.habits),
+    groups: keep(byId(parseAll(groups, parseGroup)), then.groups, now.groups),
     checkins: loaded,
   });
 }

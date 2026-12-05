@@ -1,14 +1,14 @@
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from "@expo-google-fonts/inter";
 import { useFonts } from "expo-font";
-import { router, Stack } from "expo-router";
+import { router, Stack, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { setLocalState, state as localState } from "@core/lib/sync/engine";
 import { useData } from "@core/stores/data";
 import { useHabits } from "@core/stores/habits";
-import { ready } from "@/boot";
+import { startForeground } from "@/boot";
 import { registerBackgroundRefresh } from "@/backgroundTask";
 import { startReminders } from "@/notify";
 import { updatedSinceLastRun } from "@/whatsNew";
@@ -29,24 +29,28 @@ async function firstRun(): Promise<boolean> {
 
 export default function RootLayout() {
   const c = useColors();
-  const [fonts] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold });
+  const [fonts, fontError] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold });
   const [state, setState] = useState<"loading" | "ok" | Error>("loading");
+  const pathname = usePathname();
+  const pathRef = useRef(pathname);
+  pathRef.current = pathname;
   useEffect(() => {
-    ready.then(() => setState("ok"), (e: unknown) => setState(e instanceof Error ? e : new Error(String(e))));
+    startForeground().then(() => setState("ok"), (e: unknown) => setState(e instanceof Error ? e : new Error(String(e))));
   }, []);
-  const ok = state === "ok" && fonts;
+  const ok = state === "ok" && (fonts || !!fontError);
   // After the Stack mounts, so a tapped notification can navigate.
   useEffect(() => {
     if (!ok) return;
     void registerBackgroundRefresh().catch((e: unknown) => console.warn("background refresh", e)); // unsupported in Expo Go
     return startReminders();
   }, [ok]);
-  // Onboarding on a first run; otherwise, once after an update, What's new.
+  // Onboarding on a first run; otherwise, once after an update, What's new. Skip when launched via deep link.
   useEffect(() => {
     if (!ok) return;
     void firstRun().then((first) => {
+      if (pathRef.current !== "/") return;
       if (first) router.push("/welcome");
-      else void updatedSinceLastRun().then((since) => since && router.push({ pathname: "/whats-new", params: { since } }));
+      else void updatedSinceLastRun().then((since) => since && pathRef.current === "/" && router.push({ pathname: "/whats-new", params: { since } }));
     });
   }, [ok]);
 

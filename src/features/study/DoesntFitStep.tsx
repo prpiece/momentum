@@ -2,7 +2,7 @@ import { format } from "date-fns";
 import { useMemo, useState } from "react";
 import { currentBlocks } from "../../domain/autoPlan";
 import { calendarItems } from "../../domain/calendar";
-import { addDaysLocal, formatMinutes, formatTime, fromLocalDate, todayLocal } from "../../domain/dates";
+import { addDaysLocal, formatMinutes, formatTime, fromLocalDate, todayLocal, toLocalDate } from "../../domain/dates";
 import type { FitChoice } from "../../domain/fitChoices";
 import { deadlineOf } from "../../domain/onTrack";
 import type { Study } from "../../domain/study";
@@ -45,7 +45,7 @@ export function DoesntFitStep({ task, shortMin, before }: { task: Task; shortMin
     for (const i of calendarItems({ tasks: [], events: Object.values(events), colorOf: () => "", showCompleted: false }, today, last)) if (!i.allDay) bump(i.title, null);
     for (const b of currentBlocks(Object.values(blocks))) {
       const t = tasks[b.taskId];
-      if (!t || t.generatedFrom === task.id || b.start.slice(0, 10) > last) continue;
+      if (!t || t.generatedFrom === task.id || toLocalDate(new Date(b.start)) > last) continue;
       const from = t.generatedFrom ? tasks[t.generatedFrom] : null;
       bump(from ? `${from.title} sessions` : t.title, lists[t.listId]?.color ?? null);
     }
@@ -68,16 +68,20 @@ export function DoesntFitStep({ task, shortMin, before }: { task: Task; shortMin
     : `${c.placed} of ${c.total}`;
   const count = chosen?.kind === "whatFits" ? chosen.placed : (whatFits?.kind === "whatFits" ? whatFits.total : sessions.length);
   const place = async () => {
-    if (!chosen) return;
+    if (busy || !chosen) return;
     setBusy(true);
-    if (chosen.kind === "whatFits") usePlanStudying.setState({ step: { kind: "placed", taskId: task.id, before } });
-    else await chooseFit(task.id, chosen);
+    try {
+      if (chosen.kind === "whatFits") usePlanStudying.setState({ step: { kind: "placed", taskId: task.id, before } });
+      else await chooseFit(task.id, chosen);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto p-[20px_22px]">
-        <SheetHead task={task} extra={`${formatMinutes(totalMin)} of work`} />
+        <SheetHead task={task} extra={`${formatMinutes(totalMin)} of work`} onClose={() => void undoStudyPlan(task.id, before)} />
         <div className="flex flex-col gap-2.5">
           <span className="text-[length:var(--fs-lg)] font-[650] leading-[1.35] tracking-[-0.01em]">
             {formatMinutes(fitMin)} fits before {dayLabel(day)}. {formatMinutes(shortMin)} doesn’t.

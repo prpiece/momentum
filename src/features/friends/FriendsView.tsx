@@ -28,9 +28,11 @@ const STATUS = { pending: "Waiting", accepted: "Accepted", declined: "Declined" 
 /** Paste a link someone sent you; works signed out too (the code is kept until you sign in). */
 function OpenInvite() {
   const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
   const open = async (e: FormEvent) => {
     e.preventDefault();
-    if (!text.trim()) return;
+    if (busy || !text.trim()) return;
+    setBusy(true);
     try {
       const r = await openInvite(text);
       toast(
@@ -45,6 +47,8 @@ function OpenInvite() {
       if (r !== "invalid") setText("");
     } catch (err) {
       toast(err instanceof api.SocialError ? err.message : "Couldn't open that link.");
+    } finally {
+      setBusy(false);
     }
   };
   return (
@@ -53,7 +57,7 @@ function OpenInvite() {
         <Link2 size={16} aria-hidden />
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste an invite link" aria-label="Open an invite link" />
       </div>
-      <button type="submit" className="btn btn-secondary" disabled={!text.trim()}>
+      <button type="submit" className="btn btn-secondary" disabled={busy || !text.trim()}>
         Open
       </button>
     </form>
@@ -206,9 +210,11 @@ function Signed() {
           <h2 className="text-[length:var(--fs-base)] font-semibold text-fg-2">People</h2>
           {friends.length ? (
             <ul className="flex flex-col gap-2.5">
-              {friends.map((f) => (
-                <FriendRow key={f.id} friend={f} focusEnds={focusing[f.id]} online={isOnline(seen, f.id)} shared={sharedWith(f.id)} />
-              ))}
+              {friends.map((f) => {
+                const ends = focusing[f.id];
+                const activeEnds = ends && Date.parse(ends) > Date.now() ? ends : undefined;
+                return <FriendRow key={f.id} friend={f} focusEnds={activeEnds} online={isOnline(seen, f.id)} shared={sharedWith(f.id)} />;
+              })}
             </ul>
           ) : (
             <p className="text-muted">{loaded ? "No friends yet. Add one by handle, or copy your invite link and send it." : "Loading…"}</p>

@@ -37,7 +37,7 @@ export type SyncTable = keyof typeof SYNC_TABLES;
 /** `settings`/`user` carries the user settings (domain/settings.ts USER_SETTING_KEYS). */
 export type SyncTarget = SyncTable | "settings";
 
-export const isSyncTarget = (t: unknown): t is SyncTarget => t === "settings" || (typeof t === "string" && t in SYNC_TABLES);
+export const isSyncTarget = (t: unknown): t is SyncTarget => t === "settings" || (typeof t === "string" && Object.prototype.hasOwnProperty.call(SYNC_TABLES, t));
 
 export type OutboxRow = { seq: number; tbl: string; row_id: string; fields: string };
 /** A row as the server returns it: the merged record, tombstoned when `data.deleted_at` is set. */
@@ -121,6 +121,7 @@ export function keyFromId(tbl: SyncTable, id: string): Record<string, string> {
   const cols = SYNC_TABLES[tbl];
   if (cols.length === 1) return { [cols[0]]: id };
   const cut = id.lastIndexOf("|");
+  if (cut < 0) return { [cols[0]]: id, [cols[1]]: "" };
   return { [cols[0]]: id.slice(0, cut), [cols[1]]: id.slice(cut + 1) };
 }
 
@@ -203,6 +204,7 @@ const strings = (v: unknown) => (Array.isArray(v) ? v : []);
 function mergePatch(a: Fields, atA: string, b: Fields, atB: string): Fields {
   const out: Fields = { ...a, ...b };
   if ("_delta" in a && "_delta" in b) out._delta = Number(a._delta) + Number(b._delta);
+  else if ("value" in b && !("_delta" in b)) delete out._delta;
   for (const c of SETS) {
     const [ka, kd] = [`_add_${c}`, `_del_${c}`];
     delete out[ka];

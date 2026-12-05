@@ -3,7 +3,7 @@ import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
-import { reportProblem, sendReport, type Screenshot } from "@core/lib/sync/report";
+import { reportProblem, SCREENSHOT_MAX, sendReport, type Screenshot } from "@core/lib/sync/report";
 import { supabase, syncConfigured } from "@core/lib/sync/supabase";
 import { toast } from "@core/stores/toast";
 import { useColors } from "@/theme";
@@ -27,13 +27,20 @@ export default function Report() {
   const invalid = reportProblem(report());
 
   const pick = async () => {
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
-    const a = r.canceled ? null : r.assets[0];
-    if (!a) return;
-    const next: Screenshot = { name: a.fileName ?? "screenshot", type: a.mimeType ?? "image/jpeg", bytes: await (await fetch(a.uri)).arrayBuffer() };
-    const err = reportProblem({ ...report(), screenshot: next });
-    if (err && /screenshot/.test(err)) return toast(err);
-    setShot(next);
+    try {
+      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+      const a = r.canceled ? null : r.assets[0];
+      if (!a) return;
+      if (a.fileSize && a.fileSize > SCREENSHOT_MAX) return toast("The screenshot is over 5 MB.");
+      const res = await fetch(a.uri);
+      if (!res.ok) return toast("Couldn't read that image.");
+      const next: Screenshot = { name: a.fileName ?? "screenshot", type: a.mimeType ?? "image/jpeg", bytes: await res.arrayBuffer() };
+      const err = reportProblem({ ...report(), screenshot: next });
+      if (err && /screenshot/.test(err)) return toast(err);
+      setShot(next);
+    } catch {
+      toast("Couldn't open that image.");
+    }
   };
 
   const send = async () => {
@@ -51,7 +58,7 @@ export default function Report() {
       <View style={st.page}>
         <Text style={{ color: c.fg, fontSize: 18, fontWeight: "600" }}>Report sent</Text>
         <Text style={{ color: c.fg2, fontSize: 16 }}>Thanks. We'll reply to {email.trim()} if we need more detail.</Text>
-        <Button label="Close" onPress={() => router.back()} />
+        <Button label="Close" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} />
       </View>
     );
   return (

@@ -33,6 +33,7 @@ export function useTokenSuggest(o: { text: string; setText: (t: string) => void;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       setActive((current + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length);
     } else if (e.key === "Tab" || e.key === "Enter") {
+      if (e.key === "Enter" && e.nativeEvent.isComposing) return false;
       accept(options[current]);
     } else if (e.key === "Escape") {
       setDismissed(tokenKey);

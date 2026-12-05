@@ -37,9 +37,26 @@ const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z
 const iso = (d: Date) => d.toISOString();
 
 /** Momentum's occurrence key for an instant: its wall clock in `tz` (as recurrence.ts `wallKey` in that zone). */
-export const keyIn = (d: Date, tz: string) => wallIn(d, tz).toISOString().slice(0, 16);
-/** The instant a timed occurrence key stands for in `tz`. */
-const keyInstant = (key: string, tz: string) => fromWall(new Date(`${key}:00.000Z`), tz);
+export const keyIn = (d: Date, tz: string): string => {
+  const k = wallIn(d, tz).toISOString().slice(0, 16);
+  return [60, 30].some((m) => wallIn(new Date(d.getTime() - m * 60_000), tz).toISOString().slice(0, 16) === k) ? `${k}#2` : k;
+};
+/** The instant a timed occurrence key stands for in `tz`, or null if malformed. */
+function keyInstant(key: string, tz: string): Date | null {
+  const second = key.endsWith("#2");
+  const base = second ? key.slice(0, -2) : key;
+  const isoStr = base.length === 10 ? `${base}T00:00:00.000Z` : `${base.slice(0, 16)}:00.000Z`;
+  const f = new Date(isoStr);
+  if (Number.isNaN(f.getTime())) return null;
+  const first = fromWall(f, tz);
+  if (!second) return first;
+  const want = `${base.slice(0, 16)}#2`;
+  for (const m of [60, 30]) {
+    const cand = new Date(first.getTime() + m * 60_000);
+    if (keyIn(cand, tz) === want) return cand;
+  }
+  return first;
+}
 
 // ---------- Google (Calendar API v3) ----------
 
@@ -148,8 +165,13 @@ function toGoogleRecurrence(e: CalendarEvent, zone: string, tz: string, instance
   // UNTIL is wall clock in the series' zone here; Google wants it in UTC for timed series.
   const body = (zoned ? zoned[1] : rec.rule).replace(/UNTIL=(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)(?!Z)/i, (_, y, mo, d, h, mi, s) =>
     `UNTIL=${stamp(fromWall(new Date(Date.UTC(+y, +mo - 1, +d, +h, +mi, +s)), zone))}Z`);
-  const ex = rec.exdates.filter((k) => !instanceKeys.has(k)).map((k) =>
-    e.schedule.kind === "day" ? `EXDATE;VALUE=DATE:${k.slice(0, 10).replace(/-/g, "")}` : `EXDATE;TZID=${zone}:${stamp(wallIn(keyInstant(k, tz), zone))}`);
+  const ex = rec.exdates
+    .filter((k) => !instanceKeys.has(k))
+    .flatMap((k) => {
+      if (e.schedule.kind === "day") return [`EXDATE;VALUE=DATE:${k.slice(0, 10).replace(/-/g, "")}`];
+      const inst = keyInstant(k, tz);
+      return inst ? [`EXDATE;TZID=${zone}:${stamp(wallIn(inst, zone))}`] : [];
+    });
   return [`RRULE:${body}`, ...ex];
 }
 

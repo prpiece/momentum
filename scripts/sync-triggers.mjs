@@ -31,7 +31,7 @@ const key = (t, row) => SYNCED[t].replace(/\b(id|habit_id|date|key)\b/g, `${row}
 const field = (t, c) => (t === "habit_checkins" && c === "value" ? "_delta" : c);
 /** JSON-array columns that merge as sets: updates also send `_add_<c>`/`_del_<c>`, which the server merges (SYNC-08). */
 export const SETS = ["exdates", "tags"];
-const arr = (v) => `(CASE WHEN json_valid(${v}) THEN ${v} ELSE '[]' END)`;
+const arr = (v) => `(CASE WHEN json_valid(${v}) AND json_type(${v}) = 'array' THEN ${v} ELSE '[]' END)`;
 const diff = (a, b) => `(SELECT json_group_array(value) FROM json_each(${arr(a)}) WHERE value NOT IN (SELECT value FROM json_each(${arr(b)})))`;
 
 export function columns(db, t) {
@@ -90,6 +90,10 @@ export function schemaDb(through, extra = "") {
 
 if (process.argv[1]?.endsWith("sync-triggers.mjs")) {
   const through = Number(process.argv[2]);
+  if (!process.argv[2] || !Number.isInteger(through) || through < 1) {
+    console.error("Usage: node scripts/sync-triggers.mjs <through-migration-number> [extra.sql]");
+    process.exit(1);
+  }
   const extra = process.argv[3] ? readFileSync(process.argv[3], "utf8") : "";
   console.log(triggers(schemaDb(through, extra)));
 }

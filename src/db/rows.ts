@@ -262,7 +262,7 @@ export function parseEvent(r: Row): CalendarEvent | null {
     source: r.source === "ics" ? "ics" : "local",
     subscriptionId: r.source === "ics" ? optStr(r.subscription_id) : null,
     countdown: schedule.kind === "day" && oneOf(COUNTDOWN_MODES, r.countdown) ? r.countdown : null,
-    pinned: r.pinned === 1,
+    pinned: bool(r.pinned),
     ...(oneOf(CAL_PROVIDERS, r.provider) && optStr(r.external_calendar_id)
       ? {
           link: {

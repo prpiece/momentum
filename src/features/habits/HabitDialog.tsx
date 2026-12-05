@@ -28,26 +28,51 @@ export function HabitDialog({ habit, onClose }: { habit?: Habit; onClose: () => 
   const [icon, setIcon] = useState(habit?.icon ?? "check");
   const [color, setColor] = useState(habit?.color ?? ACCENT_PRESETS[0].hex);
   const [goal, setGoal] = useState<HabitGoal>(habit?.goal ?? { kind: "once" });
+  const [targetDraft, setTargetDraft] = useState(() => (habit?.goal.kind === "count" || habit?.goal.kind === "amount" ? String(habit.goal.target) : "8"));
+  const [capDraft, setCapDraft] = useState(() => (habit?.goal.kind === "limit" ? String(habit.goal.cap) : "5"));
   const [freq, setFreq] = useState<HabitFrequency>(habit?.frequency ?? { kind: "daily" });
+  const [perWeekDraft, setPerWeekDraft] = useState(() => (habit?.frequency.kind === "perWeek" ? String(habit.frequency.count) : "3"));
   const [reminders, setReminders] = useState<string[]>(habit?.reminders ?? []);
+  const [reminderDraft, setReminderDraft] = useState("");
   const [groupId, setGroupId] = useState<string | null>(habit?.groupId ?? null);
   const [newGroup, setNewGroup] = useState("");
   const mine = useSocial((s) => s.myBuddies).filter((b) => b.habitId === habit?.id);
   const [buddies, setBuddyIds] = useState<string[]>(() => mine.map((b) => b.buddyId));
   const [nudges, setNudges] = useState(() => mine.every((b) => b.nudges));
 
+  const clampTarget = (s: string) => {
+    const n = Number(s);
+    return Number.isFinite(n) ? Math.min(100_000, Math.max(0.1, n)) : 1;
+  };
+  const clampCap = (s: string) => {
+    const n = Number(s);
+    return Number.isFinite(n) ? Math.min(100_000, Math.max(0, n)) : 0;
+  };
+  const clampPerWeek = (s: string) => {
+    const n = Math.round(Number(s));
+    return Number.isFinite(n) ? Math.min(7, Math.max(1, n)) : 1;
+  };
+
   const build = isBuild({ goal });
   const kind = goal.kind === "limit" || goal.kind === "quit" ? goal.kind : "build";
   const pickKind = (k: (typeof KINDS)[number]) => {
     if (k[0] === kind) return;
     setGoal(k[2]);
+    if (k[2].kind === "limit") setCapDraft(String(k[2].cap));
     if (k[0] !== "build" && freq.kind === "perWeek") setFreq({ kind: "daily" }); // avoid-habits have no weekly target
   };
 
   const save = () => {
     if (!name.trim()) return;
+    const finalGoal: HabitGoal =
+      goal.kind === "count" || goal.kind === "amount"
+        ? { ...goal, target: clampTarget(targetDraft) }
+        : goal.kind === "limit"
+          ? { ...goal, cap: clampCap(capDraft) }
+          : goal;
+    const finalFreq: HabitFrequency = freq.kind === "perWeek" ? { kind: "perWeek", count: clampPerWeek(perWeekDraft) } : freq;
     const gid = newGroup.trim() ? addGroup(newGroup.trim()).id : groupId;
-    const data = { name: name.trim(), icon, color, goal, frequency: freq, reminders: build ? reminders : [], groupId: gid };
+    const data = { name: name.trim(), icon, color, goal: finalGoal, frequency: finalFreq, reminders: build ? reminders : [], groupId: gid };
     if (habit) {
       updateHabit(habit.id, data);
       const before = mine.map((b) => b.buddyId).sort().join();
@@ -91,7 +116,21 @@ export function HabitDialog({ habit, onClose }: { habit?: Habit; onClose: () => 
             <legend className="mb-1.5 t-label text-muted">Daily limit</legend>
             <div className="flex flex-wrap items-center gap-2 text-sm">
               At most
-              <input type="number" min={0} step="any" value={goal.cap} onChange={(e) => setGoal({ ...goal, cap: Math.max(0, Number(e.target.value) || 0) })} aria-label="Daily limit" className={`${field} w-20`} />
+              <input
+                type="number"
+                min={0}
+                max={100000}
+                step="any"
+                value={capDraft}
+                onChange={(e) => setCapDraft(e.target.value)}
+                onBlur={() => {
+                  const cap = clampCap(capDraft);
+                  setCapDraft(String(cap));
+                  setGoal({ ...goal, cap });
+                }}
+                aria-label="Daily limit"
+                className={`${field} w-20`}
+              />
               <input value={goal.unit} onChange={(e) => setGoal({ ...goal, unit: e.target.value.slice(0, 20) })} placeholder="unit" aria-label="Unit" className={`${field} w-28`} />
               a day
             </div>
@@ -122,7 +161,12 @@ export function HabitDialog({ habit, onClose }: { habit?: Habit; onClose: () => 
                 key={k}
                 type="button"
                 aria-pressed={goal.kind === k}
-                onClick={() => setGoal(k === "once" ? { kind: "once" } : { kind: k, target: goal.kind === "count" || goal.kind === "amount" ? goal.target : k === "count" ? 8 : 5, unit: goal.kind === "count" || goal.kind === "amount" ? goal.unit : k === "count" ? "times" : "km", period: goal.kind === "count" || goal.kind === "amount" ? goal.period : "day" })}
+                onClick={() => {
+                  if (k === "once") return setGoal({ kind: "once" });
+                  const nextTarget = goal.kind === "count" || goal.kind === "amount" ? clampTarget(targetDraft) : k === "count" ? 8 : 5;
+                  setTargetDraft(String(nextTarget));
+                  setGoal({ kind: k, target: nextTarget, unit: goal.kind === "count" || goal.kind === "amount" ? goal.unit : k === "count" ? "times" : "km", period: goal.kind === "count" || goal.kind === "amount" ? goal.period : "day" });
+                }}
                 className={`h-8 flex-1 rounded-control text-xs ${goal.kind === k ? "bg-fg text-bg" : "bg-surface-2 text-fg-2"}`}
               >
                 {label}
@@ -132,7 +176,21 @@ export function HabitDialog({ habit, onClose }: { habit?: Habit; onClose: () => 
           {(goal.kind === "count" || goal.kind === "amount") && (
             <div className="flex items-center gap-2 text-sm">
               Target
-              <input type="number" min={0.1} step="any" value={goal.target} onChange={(e) => setGoal({ ...goal, target: Math.max(0.1, Number(e.target.value) || 1) })} aria-label="Target" className={`${field} w-20`} />
+              <input
+                type="number"
+                min={0.1}
+                max={100000}
+                step="any"
+                value={targetDraft}
+                onChange={(e) => setTargetDraft(e.target.value)}
+                onBlur={() => {
+                  const target = clampTarget(targetDraft);
+                  setTargetDraft(String(target));
+                  setGoal({ ...goal, target });
+                }}
+                aria-label="Target"
+                className={`${field} w-20`}
+              />
               <input value={goal.unit} onChange={(e) => setGoal({ ...goal, unit: e.target.value.slice(0, 20) })} placeholder="unit" aria-label="Unit" className={`${field} w-28`} />
               <select aria-label="Period" value={goal.period} onChange={(e) => setGoal({ ...goal, period: e.target.value === "week" ? "week" : "day" })} className={`${field} w-auto`}>
                 <option value="day">per day</option>
@@ -159,7 +217,10 @@ export function HabitDialog({ habit, onClose }: { habit?: Habit; onClose: () => 
                 key={k}
                 type="button"
                 aria-pressed={freq.kind === k}
-                onClick={() => setFreq(k === "daily" ? { kind: "daily" } : k === "weekdays" ? { kind: "weekdays", days: [1, 2, 3, 4, 5] } : { kind: "perWeek", count: 3 })}
+                onClick={() => {
+                  if (k === "perWeek") setPerWeekDraft("3");
+                  setFreq(k === "daily" ? { kind: "daily" } : k === "weekdays" ? { kind: "weekdays", days: [1, 2, 3, 4, 5] } : { kind: "perWeek", count: 3 });
+                }}
                 className={`h-8 flex-1 rounded-control text-xs ${freq.kind === k ? "bg-fg text-bg" : "bg-surface-2 text-fg-2"}`}
               >
                 {label}
@@ -187,7 +248,20 @@ export function HabitDialog({ habit, onClose }: { habit?: Habit; onClose: () => 
           )}
           {freq.kind === "perWeek" && (
             <div className="flex items-center gap-2 text-sm">
-              <input type="number" min={1} max={7} value={freq.count} onChange={(e) => setFreq({ kind: "perWeek", count: Math.min(7, Math.max(1, Math.round(Number(e.target.value)) || 1)) })} aria-label="Times per week" className={`${field} w-16`} />
+              <input
+                type="number"
+                min={1}
+                max={7}
+                value={perWeekDraft}
+                onChange={(e) => setPerWeekDraft(e.target.value)}
+                onBlur={() => {
+                  const count = clampPerWeek(perWeekDraft);
+                  setPerWeekDraft(String(count));
+                  setFreq({ kind: "perWeek", count });
+                }}
+                aria-label="Times per week"
+                className={`${field} w-16`}
+              />
               times a week
             </div>
           )}
@@ -205,7 +279,31 @@ export function HabitDialog({ habit, onClose }: { habit?: Habit; onClose: () => 
                 </button>
               </span>
             ))}
-            <input type="time" aria-label="Add reminder time" onChange={(e) => e.target.value && !reminders.includes(e.target.value) && setReminders([...reminders, e.target.value].sort())} className={`${field} h-8`} />
+            <input
+              type="time"
+              aria-label="Add reminder time"
+              value={reminderDraft}
+              onChange={(e) => setReminderDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && reminderDraft) {
+                  e.preventDefault();
+                  if (!reminders.includes(reminderDraft)) setReminders([...reminders, reminderDraft].sort());
+                  setReminderDraft("");
+                }
+              }}
+              className={`${field} h-8`}
+            />
+            <button
+              type="button"
+              disabled={!reminderDraft || reminders.includes(reminderDraft)}
+              onClick={() => {
+                if (reminderDraft && !reminders.includes(reminderDraft)) setReminders([...reminders, reminderDraft].sort());
+                setReminderDraft("");
+              }}
+              className="btn btn-secondary btn-sm"
+            >
+              Add
+            </button>
           </div>
         </fieldset>
         )}

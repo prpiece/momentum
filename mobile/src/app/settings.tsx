@@ -2,22 +2,37 @@ import * as Notifications from "expo-notifications";
 import { router, useNavigation, usePreventRemove } from "expo-router";
 import { useEffect, useState } from "react";
 import { Alert, AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ACCENTS } from "@core/domain/color";
 import { discardDraft, saveDraft, useSettingsDraft } from "@core/stores/settingsDraft";
 import { useColors } from "@/theme";
 import { formatTime } from "@core/domain/dates";
 import { PRIORITIES, PRIORITY_LABEL, type Priority } from "@core/domain/types";
 import { useData } from "@core/stores/data";
+import { canEdit } from "@/social/roles";
 import { tagsMenu } from "@/ui/listActions";
-import { Button, Icon, Label, Segmented, Text } from "@/ui/kit";
+import { Button, Card, FieldRow, Icon, Label, Segmented, Text } from "@/ui/kit";
 import { PlanningSettings } from "@/ui/PlanningSettings";
+import { choose } from "@/ui/Sheet";
 
 /** The settings that matter on a phone. They sync, so they match the computer. */
 export default function Settings() {
   const c = useColors();
+  const insets = useSafeAreaInsets();
   const { draft: s, update, dirty, save, discard } = useSettingsDraft();
   const nav = useNavigation();
   const lists = useData((x) => x.lists);
+  const editableLists = Object.values(lists)
+    .filter((l) => !l.archived && l.id !== "inbox" && canEdit(l.id))
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+  const defaultListName = s.taskDefaults.listId && lists[s.taskDefaults.listId] && canEdit(s.taskDefaults.listId) ? lists[s.taskDefaults.listId].name : "Inbox";
+  const chooseDefaultList = async () => {
+    const v = await choose<string>("Default list for new tasks", [
+      { value: "", label: "Inbox", icon: "inbox", selected: !s.taskDefaults.listId },
+      ...editableLists.map((l) => ({ value: l.id, label: l.name, icon: "list" as const, selected: s.taskDefaults.listId === l.id })),
+    ]);
+    if (v !== null) update({ taskDefaults: { ...s.taskDefaults, listId: v || null } });
+  };
   // Leaving with unsaved changes asks first (D232); a draft nobody saved is dropped when the screen closes.
   usePreventRemove(dirty, ({ data }) =>
     Alert.alert("Save your changes?", "You changed settings that aren't saved yet.", [
@@ -29,7 +44,7 @@ export default function Settings() {
   useEffect(() => discardDraft, []);
   return (
     <View style={{ flex: 1 }}>
-    <ScrollView contentContainerStyle={[st.page, dirty && { paddingBottom: 96 }]}>
+    <ScrollView contentContainerStyle={[st.page, dirty && { paddingBottom: 96 + insets.bottom }]}>
       <Label>Theme</Label>
       <Segmented value={s.theme} options={[{ value: "system", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} onChange={(theme) => update({ theme })} />
       <Label>Accent</Label>
@@ -61,12 +76,9 @@ export default function Settings() {
       />
       <Text variant="meta" style={{ color: c.muted, marginTop: 6 }}>Also how quick add reads 3/4.</Text>
       <Label>New tasks</Label>
-      <Text variant="meta" style={{ color: c.muted, marginBottom: 6 }}>List</Text>
-      <Segmented
-        value={s.taskDefaults.listId ?? ""}
-        options={[{ value: "", label: "Inbox" }, ...Object.values(lists).filter((l) => !l.archived && l.id !== "inbox").sort((a, b) => a.sortOrder - b.sortOrder).map((l) => ({ value: l.id, label: l.name }))]}
-        onChange={(v) => update({ taskDefaults: { ...s.taskDefaults, listId: v || null } })}
-      />
+      <Card>
+        <FieldRow first icon="inbox" title="List" value={defaultListName} onPress={() => void chooseDefaultList()} />
+      </Card>
       <Text variant="meta" style={{ color: c.muted, marginVertical: 6 }}>Priority</Text>
       <Segmented
         value={String(s.taskDefaults.priority)}
@@ -165,7 +177,7 @@ export default function Settings() {
       <Text style={{ color: c.muted, marginTop: 24, fontSize: 13 }}>These settings sync with your other devices when you're signed in.</Text>
     </ScrollView>
     {dirty ? (
-      <View style={[st.bar, { backgroundColor: c.raised, borderColor: c.borderStrong }]} accessibilityRole="alert">
+      <View style={[st.bar, { bottom: Math.max(16, insets.bottom + 8), backgroundColor: c.raised, borderColor: c.borderStrong }]} accessibilityRole="alert">
         <Text style={{ color: c.fg, fontSize: 15, fontWeight: "600", flex: 1 }}>Unsaved changes</Text>
         <Button label="Discard" kind="secondary" onPress={discard} />
         <Button label="Save" onPress={save} />

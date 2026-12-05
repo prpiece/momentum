@@ -103,7 +103,11 @@ export type Learning = { byList: Record<string, Learned>; all: Learned };
 export function learnDurations(tasks: Iterable<Task>, sessions: Iterable<FocusSession>, s: Pick<LearnSettings, "resetAt"> = LEARN_DEFAULTS): Learning {
   const points = dataPoints(tasks, sessions, s.resetAt);
   const lists = new Map<string, Point[]>();
-  for (const p of points) lists.set(p.listId, [...(lists.get(p.listId) ?? []), p]);
+  for (const p of points) {
+    let arr = lists.get(p.listId);
+    if (!arr) lists.set(p.listId, (arr = []));
+    arr.push(p);
+  }
   return { byList: Object.fromEntries([...lists].map(([id, ps]) => [id, learn(ps)])), all: learn(points) };
 }
 

@@ -27,7 +27,7 @@ import { originSummary } from "../../domain/inboxOrigin";
 import { openPlanStudying } from "./studyHook";
 import { FilterBar } from "./FilterBar";
 import { ListPresence } from "../together/ListPresence";
-import { ChatButton, ChatPanel } from "../together/ChatPanel";
+import { ChatPanel } from "../together/ChatPanel";
 import { KanbanView } from "./KanbanView";
 import { ListDialogButton } from "./ListDialog";
 import { OneThing } from "./OneThing";
@@ -70,6 +70,7 @@ export function TaskView({ spec }: { spec: TaskViewSpec }) {
   const shares = useSocial((s) => s.shares);
   const viewOnly = !!list && !canEdit(list.id, { [list.id]: list }, folders, shares);
   const tags = useData((s) => s.tags);
+  const account = useSync((s) => s.account);
   const query = useUi((s) => s.filters[spec.id] ?? "");
   const adhoc = useMemo(() => parseFilter(query, new Date(), Object.values(lists).map((l) => l.name), settings.weekStart), [query, lists, settings.weekStart]);
   const options = viewOptionsOf(spec.id, settings.viewOptions);
@@ -96,9 +97,9 @@ export function TaskView({ spec }: { spec: TaskViewSpec }) {
           !hiddenAsOld(v.task, today, hideAfter) &&
           spec.filter(v, today) &&
           (spec.id !== "upcoming" || !deadlinesOnly || !!v.task.deadline) &&
-          (isEmptyFilter(adhoc) || matchesFilter(v, adhoc, { today, lists, tags, me: useSync.getState().account })),
+          (isEmptyFilter(adhoc) || matchesFilter(v, adhoc, { today, lists, tags, me: account })),
       ),
-    [source, spec, today, adhoc, lists, tags, showDone, hideAfter, deadlinesOnly],
+    [source, spec, today, adhoc, lists, tags, account, showDone, hideAfter, deadlinesOnly],
   );
   const isCourse = !!list && list.id !== "inbox";
   const hasSections = useData((s) => !!list && Object.values(s.sections).some((x) => x.listId === list.id));
@@ -199,8 +200,7 @@ export function TaskView({ spec }: { spec: TaskViewSpec }) {
             <MenuItem onSelect={() => (setImport(true), menu.close())}>Import tasks…</MenuItem>
           </Popover>
         )}
-        {list && list.id !== "inbox" && <ChatButton listId={list.id} />}
-        {list && list.id !== "inbox" && (
+        {list && list.id !== "inbox" && !viewOnly && (
           <ListDialogButton list={list}>
             <Settings2 size={16} strokeWidth={1.75} />
           </ListDialogButton>
@@ -240,7 +240,7 @@ export function TaskView({ spec }: { spec: TaskViewSpec }) {
 
       {oneThing ? (
         <OneThing vms={vms} />
-      ) : vms.length === 0 && !(hasSections && !query && spec.id !== "inbox" && (layout === "list" || layout === "kanban")) ? (
+      ) : vms.length === 0 && !(layout === "matrix" && !query && !viewOnly) && !(layout === "kanban" && list && !query && !viewOnly) && !(hasSections && !query && spec.id !== "inbox" && layout === "list") ? (
         <EmptyState icon={spec.icon} title={query ? "No matches" : (EMPTY[spec.id]?.[0] ?? "Nothing here yet")}>
           {query ? "No task in this view matches the filter." : (EMPTY[spec.id]?.[1] ?? "Add a task above. Try “Plan trip next friday #travel”.")}
         </EmptyState>

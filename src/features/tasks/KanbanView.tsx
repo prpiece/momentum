@@ -8,11 +8,12 @@ import { rowStatus, type RowStatus } from "../../domain/courseStats";
 import { formatMinutes, relativeDayLabel, todayLocal } from "../../domain/dates";
 import { dayOf, isOverdue, sortVMs, topLevelIn, type TaskVM } from "../../domain/taskViews";
 import type { Section, TaskList } from "../../domain/types";
-import { onDrop, rowKeys } from "../../lib/dnd";
+import { justDragged, onDrop, rowKeys } from "../../lib/dnd";
 import { usePlan } from "../../stores/plan";
+import { useSocial } from "../../stores/social";
 import { confirmShareMove } from "../friends/moveGuard";
 import { insertionIndex, placeAt } from "./kanbanDrop";
-import { addSection, mayEdit, moveSection, moveTasks, removeSection, updateSection, updateTask, useData } from "../../stores/data";
+import { addSection, canEdit, mayEdit, moveSection, moveTasks, removeSection, updateSection, updateTask, useData } from "../../stores/data";
 import { withStructureUndo, withUndo } from "../../stores/undo";
 import { confirm, openContextMenu, openTask, useUi } from "../../stores/ui";
 import { toggleDone } from "./actions";
@@ -21,6 +22,7 @@ import { taskMenu } from "./taskMenu";
 
 onDrop("kanban-column", (drag, drop, e) => {
   if (drag.type !== "task") return;
+  if (!canEdit(drop.listId)) return;
   const sel = useUi.getState().selection;
   const picked = sel.includes(drag.id) ? sel : [drag.id];
   const tasks = useData.getState().tasks;
@@ -54,6 +56,8 @@ onDrop("column", (drag, drop) => {
 
 /** Board of the list's sections; the first column holds tasks without a section. */
 export function KanbanView({ list, vms }: { list: TaskList; vms: TaskVM[] }) {
+  useSocial((s) => s.shares);
+  const editable = canEdit(list.id);
   const allSections = useData((s) => s.sections);
   const sections = useMemo(
     () => Object.values(allSections).filter((x) => x.listId === list.id).sort((a, b) => a.sortOrder - b.sortOrder),
@@ -80,9 +84,10 @@ export function KanbanView({ list, vms }: { list: TaskList; vms: TaskVM[] }) {
     <div className="flex min-h-0 flex-1 items-start gap-3.5 overflow-x-auto px-[var(--gutter)] pb-6">
       <SortableContext items={sections.map((s) => `col:${s.id}`)} strategy={horizontalListSortingStrategy}>
         {columns.map((c) => (
-          <Column key={c.section?.id ?? "none"} list={list} section={c.section} items={c.items} statuses={statuses} index={c.section ? sections.indexOf(c.section) : -1} count={sections.length} />
+          <Column key={c.section?.id ?? "none"} list={list} section={c.section} items={c.items} statuses={statuses} index={c.section ? sections.indexOf(c.section) : -1} count={sections.length} editable={editable} />
         ))}
       </SortableContext>
+      {editable && (
       <div className="w-40 shrink-0">
         {adding ? (
           <input
@@ -91,7 +96,7 @@ export function KanbanView({ list, vms }: { list: TaskList; vms: TaskVM[] }) {
             className="input"
             onBlur={() => setAdding(false)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && e.currentTarget.value.trim()) {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing && e.currentTarget.value.trim()) {
                 if (mayEdit(list.id)) addSection(list.id, e.currentTarget.value.trim());
                 setAdding(false);
               }
@@ -104,22 +109,23 @@ export function KanbanView({ list, vms }: { list: TaskList; vms: TaskVM[] }) {
           </button>
         )}
       </div>
+      )}
     </div>
   );
 }
 
-function Column({ list, section, items, statuses, index, count }: { list: TaskList; section: Section | null; items: TaskVM[]; statuses: Record<string, RowStatus>; index: number; count: number }) {
+function Column({ list, section, items, statuses, index, count, editable }: { list: TaskList; section: Section | null; items: TaskVM[]; statuses: Record<string, RowStatus>; index: number; count: number; editable: boolean }) {
   const dragType = useDndContext().active?.data.current?.type;
   // Task drops and column reorder use separate droppables on the same node, enabled one at a time.
   const drop = useDroppable({
     id: `kanban:${list.id}:${section?.id ?? "none"}`,
     data: { type: "kanban-column", listId: list.id, sectionId: section?.id ?? null },
-    disabled: dragType === "column",
+    disabled: !editable || dragType === "column",
   });
   const sort = useSortable({
     id: `col:${section?.id ?? "none"}`,
     data: { type: "column", id: section?.id ?? "", listId: list.id },
-    disabled: !section || dragType === "task",
+    disabled: !editable || !section || dragType === "task",
   });
   const { isOver } = drop;
   const setNodeRef = (el: HTMLElement | null) => (drop.setNodeRef(el), sort.setNodeRef(el));
@@ -139,9 +145,9 @@ function Column({ list, section, items, statuses, index, count }: { list: TaskLi
       }`}
     >
       <header
-        ref={section ? sort.setActivatorNodeRef : undefined}
-        {...(section && !renaming ? { ...sort.attributes, ...sort.listeners } : {})}
-        className={`flex h-10 shrink-0 items-center gap-2 px-1 ${section ? "cursor-grab" : ""}`}
+        ref={editable && section ? sort.setActivatorNodeRef : undefined}
+        {...(editable && section && !renaming ? { ...sort.attributes, ...sort.listeners } : {})}
+        className={`flex h-10 shrink-0 items-center gap-2 px-1 ${editable && section ? "cursor-grab" : ""}`}
       >
         {renaming && section ? (
           <input
@@ -153,7 +159,7 @@ function Column({ list, section, items, statuses, index, count }: { list: TaskLi
               setRenaming(false);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
               if (e.key === "Escape") setRenaming(false);
             }}
           />
@@ -161,7 +167,7 @@ function Column({ list, section, items, statuses, index, count }: { list: TaskLi
           <h3 className="min-w-0 truncate text-[length:var(--fs-sm)] font-semibold">{section?.name ?? "Unsectioned"}</h3>
         )}
         <span className="mr-auto text-[length:var(--fs-sm)] tabular-nums text-muted">{items.length}</span>
-        {section && (
+        {editable && section && (
           <button ref={menu.anchor} type="button" aria-label="Section options" onClick={menu.toggle} className="btn btn-ghost btn-sm icon-btn text-muted">
             <MoreHorizontal size={16} strokeWidth={1.75} />
           </button>
@@ -188,13 +194,15 @@ function Column({ list, section, items, statuses, index, count }: { list: TaskLi
           <Card key={vm.task.id} vm={vm} status={statuses[vm.task.id]} />
         ))}
       </div>
-      <InlineAdd
-        defaults={{ listId: list.id, sectionId: section?.id ?? null }}
-        position="bottom"
-        placeholder="+ Add task"
-        label={`Add task to ${section?.name ?? "Unsectioned"}`}
-        className={`${addField} shrink-0`}
-      />
+      {editable && (
+        <InlineAdd
+          defaults={{ listId: list.id, sectionId: section?.id ?? null }}
+          position="bottom"
+          placeholder="+ Add task"
+          label={`Add task to ${section?.name ?? "Unsectioned"}`}
+          className={`${addField} shrink-0`}
+        />
+      )}
     </section>
   );
 }
@@ -214,7 +222,7 @@ function Card({ vm, status }: { vm: TaskVM; status?: RowStatus }) {
       data-card-id={t.id}
       {...attributes}
       {...listeners}
-      onClick={() => openTask(t.id, vm.key)}
+      onClick={() => !justDragged() && openTask(t.id, vm.key)}
       onContextMenu={(e) => openContextMenu(e, taskMenu(t.id, vm.key))}
       onKeyDown={rowKeys(() => openTask(t.id, vm.key), listeners?.onKeyDown)}
       className={`flex cursor-grab flex-col gap-2.5 rounded-card border border-border bg-surface px-3.5 py-3 hover:border-border-strong ${isDragging ? "opacity-40" : ""}`}
@@ -232,7 +240,7 @@ function Card({ vm, status }: { vm: TaskVM; status?: RowStatus }) {
         <span className="mt-px">
           <TaskCheckbox status={t.status} priority={t.priority} onToggle={() => toggleDone(t.id, vm.key)} label={`Complete ${t.title}`} size={16} />
         </span>
-        <span className={`min-w-0 flex-1 text-[length:var(--fs-base)] font-semibold ${t.status !== "open" ? "font-normal text-muted line-through" : ""}`}>{t.title}</span>
+        <span className={`min-w-0 flex-1 break-words [overflow-wrap:anywhere] text-[length:var(--fs-base)] font-semibold ${t.status !== "open" ? "font-normal text-muted line-through" : ""}`}>{t.title}</span>
       </div>
       {(due || t.durationMin) && (
         <div className="flex gap-3.5 text-[length:var(--fs-xs)] text-fg-2">

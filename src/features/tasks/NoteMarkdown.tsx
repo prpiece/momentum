@@ -1,5 +1,5 @@
 import { Copy, Maximize2 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { fetchAttachment, imageUrl } from "../../lib/appFiles";
@@ -16,20 +16,28 @@ function NoteImage({ src, alt }: { src: string; alt: string }) {
   const name = src.slice(PREFIX.length);
   const [shown, setShown] = useState<Shown>({ kind: "loading" });
   const [big, setBig] = useState(false);
+  const liveRef = useRef(true);
+  const nameRef = useRef(name);
+  nameRef.current = name;
   useEffect(() => {
-    let live = true;
+    liveRef.current = true;
     setShown({ kind: "loading" });
-    void imageUrl("attachments", name).then((u) => live && setShown(u ? { kind: "local", url: u } : { kind: "failed" }));
+    void imageUrl("attachments", name).then((u) => {
+      if (liveRef.current && nameRef.current === name) setShown(u ? { kind: "local", url: u } : { kind: "failed" });
+    });
     return () => {
-      live = false;
+      liveRef.current = false;
     };
   }, [name]);
   // Not on this device: fetch it once from the server, then load the file again (the query busts the failed load).
   const missing = () => {
     if (shown.kind !== "local") return setShown({ kind: "failed" });
     const url = shown.url;
+    const requested = name;
     setShown({ kind: "loading" });
-    void fetchAttachment(name).then((ok) => setShown(ok ? { kind: "fetched", url: `${url}?v=${Date.now()}` } : { kind: "failed" }));
+    void fetchAttachment(requested).then((ok) => {
+      if (liveRef.current && nameRef.current === requested) setShown(ok ? { kind: "fetched", url: `${url}?v=${Date.now()}` } : { kind: "failed" });
+    });
   };
   const chip = "rounded-control bg-surface-2 px-1.5 py-0.5 text-xs text-muted";
   if (shown.kind === "loading") return <span className={chip} aria-busy="true">{alt || "Image"} (loading…)</span>;
@@ -73,9 +81,13 @@ async function copyImage(url: string) {
     let blob = await (await fetch(url)).blob();
     if (blob.type !== "image/png") {
       const bmp = await createImageBitmap(blob);
-      const c = new OffscreenCanvas(bmp.width, bmp.height);
-      c.getContext("2d")?.drawImage(bmp, 0, 0);
-      blob = await c.convertToBlob({ type: "image/png" });
+      try {
+        const c = new OffscreenCanvas(bmp.width, bmp.height);
+        c.getContext("2d")?.drawImage(bmp, 0, 0);
+        blob = await c.convertToBlob({ type: "image/png" });
+      } finally {
+        bmp.close();
+      }
     }
     await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
     toast("Copied the image");
@@ -91,7 +103,7 @@ export function NoteMarkdown({ children }: { children: string }) {
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
       urlTransform={(u) => (u.startsWith(PREFIX) ? u : defaultUrlTransform(u))}
-      components={{ a: ({ href, children }) => (href?.startsWith(PREFIX) ? <NoteFile href={href}>{children}</NoteFile> : <a href={href}>{children}</a>), img: ({ src, alt }) => (typeof src === "string" && src.startsWith(PREFIX) ? <NoteImage src={src} alt={alt ?? ""} /> : <span className="text-muted">{alt || "Image"}</span>) }}
+      components={{ a: ({ href, children }) => (href?.startsWith(PREFIX) ? <NoteFile href={href}>{children}</NoteFile> : <a href={href} rel="noopener noreferrer">{children}</a>), img: ({ src, alt }) => (typeof src === "string" && src.startsWith(PREFIX) ? <NoteImage src={src} alt={alt ?? ""} /> : <span className="text-muted">{alt || "Image"}</span>) }}
     >
       {children}
     </ReactMarkdown>

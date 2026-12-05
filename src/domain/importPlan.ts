@@ -72,7 +72,9 @@ export function finalize(raw: RawPlan): ImportPlan {
   const kids = new Map<string | null, PlanTask[]>();
   for (const t of input) {
     const key = parentOf(t)?.id ?? null;
-    kids.set(key, [...(kids.get(key) ?? []), t]);
+    let list = kids.get(key);
+    if (!list) kids.set(key, (list = []));
+    list.push(t);
   }
   const tasks: PlanTask[] = [];
   const walk = (parent: string | null, chain: string[]) => {

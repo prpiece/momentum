@@ -15,6 +15,7 @@ import { CreatePopover, type Draft } from "./CreatePopover";
 const ALL_DAY_ROWS = 3;
 const GUTTER = 56; // the 3.5rem time column
 const MIN_COL = 112; // narrowest readable day column beside the drawer
+const MIN_SCROLL_COL = 96; // floor per day in multi-day views before horizontal scrolling kicks in
 const EDGE = 24; // px at the visible edge that slides the days while dragging
 const HOLD = 450; // ms at the edge before each next day slides in
 
@@ -141,67 +142,72 @@ export function TimeGrid({ days, items, onViewDay }: { days: string[]; items: Ca
     [],
   );
 
-  const byDay = useMemo(() => shown.map((d) => ({ day: d, placed: layoutDay(items, d), allDay: itemsOnDay(items, d).filter((i) => i.allDay) })), [shown, items]);
+  const byDay = useMemo(() => shown.map((d) => ({ day: d, placed: layoutDay(items, d), allDay: itemsOnDay(items, d).filter((i) => i.allDay) })), [shown, items, hourPx]);
   const cols = `3.5rem repeat(${shown.length}, minmax(0, 1fr))`;
+  const minGridWidth = shown.length > 1 ? GUTTER + shown.length * MIN_SCROLL_COL : undefined;
   // The day columns slide in from the side the new day came from.
   const anim = slide ? { animation: `${slide.dir > 0 ? "days-from-right" : "days-from-left"} var(--dur) var(--ease-move)` } : undefined;
 
-    return (
+  return (
     <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col" style={pad}>
-      <div key={`head${slide?.key}`} className="grid border-b border-border pr-2" style={{ gridTemplateColumns: cols, ...anim }}>
-        <div className="flex items-center justify-center">
-          {(canBack || canForward) && (
-            <>
-              <button type="button" className="btn btn-ghost btn-sm icon-btn !w-6 !px-0" aria-label="Earlier day" disabled={!canBack} onClick={() => shift(-1)}>
-                <ChevronLeft size={16} strokeWidth={1.75} />
-              </button>
-              <button type="button" className="btn btn-ghost btn-sm icon-btn !w-6 !px-0" aria-label="Later day" disabled={!canForward} onClick={() => shift(1)}>
-                <ChevronRight size={16} strokeWidth={1.75} />
-              </button>
-            </>
-          )}
-        </div>
-        {shown.map((d) => {
-          const date = fromLocalDate(d);
-          return (
-            <button key={d} type="button" aria-label={format(date, "EEEE, MMMM d")} aria-current={d === today ? "date" : undefined} onClick={() => onViewDay(d)} className="@container flex h-12 min-w-0 items-center gap-1.5 border-l border-border px-2 hover:bg-surface-2">
-              <span className="hidden text-[length:var(--fs-xs)] font-semibold uppercase tracking-[0.04em] text-muted @min-[3.5rem]:inline">{format(date, "EEE")}</span>
-              <span className={`inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full text-[length:var(--fs-sm)] font-semibold tabular-nums ${d === today ? "bg-fg text-surface" : ""}`}>{format(date, "d")}</span>
-            </button>
-          );
-        })}
-      </div>
+      <div ref={scroller} className="relative min-h-0 flex-1 overflow-auto">
+        <div style={minGridWidth ? { minWidth: minGridWidth } : undefined}>
+          <div className="sticky top-0 z-30 bg-surface">
+            <div key={`head${slide?.key}`} className="grid border-b border-border" style={{ gridTemplateColumns: cols, ...anim }}>
+              <div className="sticky left-0 z-10 flex items-center justify-center bg-surface">
+                {(canBack || canForward) && (
+                  <>
+                    <button type="button" className="btn btn-ghost btn-sm icon-btn !w-6 !px-0" aria-label="Earlier day" disabled={!canBack} onClick={() => shift(-1)}>
+                      <ChevronLeft size={16} strokeWidth={1.75} />
+                    </button>
+                    <button type="button" className="btn btn-ghost btn-sm icon-btn !w-6 !px-0" aria-label="Later day" disabled={!canForward} onClick={() => shift(1)}>
+                      <ChevronRight size={16} strokeWidth={1.75} />
+                    </button>
+                  </>
+                )}
+              </div>
+              {shown.map((d) => {
+                const date = fromLocalDate(d);
+                return (
+                  <button key={d} type="button" aria-label={format(date, "EEEE, MMMM d")} aria-current={d === today ? "date" : undefined} onClick={() => onViewDay(d)} className="@container flex h-12 min-w-0 items-center gap-1.5 border-l border-border px-2 hover:bg-surface-2">
+                    <span className="hidden truncate text-[length:var(--fs-xs)] font-semibold uppercase tracking-[0.04em] text-muted @min-[3.5rem]:inline">{format(date, "EEE")}</span>
+                    <span className={`inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full text-[length:var(--fs-sm)] font-semibold tabular-nums ${d === today ? "bg-fg text-surface" : ""}`}>{format(date, "d")}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-      <div key={`allday${slide?.key}`} className="grid border-b border-border pr-2" style={{ gridTemplateColumns: cols, ...anim }}>
-        <div className="flex items-center justify-end pr-2 text-[length:var(--fs-xs)] text-muted">all-day</div>
-        {byDay.map(({ day, allDay }) => (
-          <AllDayCell key={day} day={day} items={allDay} onCreate={(anchor) => setDraft({ anchor, schedule: { kind: "day", date: day } })} />
-        ))}
-      </div>
+            <div className="grid max-h-[30vh] overflow-y-auto border-b border-border" style={{ gridTemplateColumns: cols, ...anim }}>
+              <div className="sticky left-0 z-10 flex items-center justify-end bg-surface pr-2 text-[length:var(--fs-xs)] text-muted">all-day</div>
+              {byDay.map(({ day, allDay }) => (
+                <AllDayCell key={day} day={day} items={allDay} onCreate={(anchor) => setDraft({ anchor, schedule: { kind: "day", date: day } })} />
+              ))}
+            </div>
+          </div>
 
-      <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto">
-        <div key={`body${slide?.key}`} className="relative grid" style={{ gridTemplateColumns: cols, height: 24 * hourPx, ...anim }}>
-          <div className="relative">
-            {Array.from({ length: 23 }, (_, i) => i + 1).map((h) => (
-              <span key={h} className="absolute right-2 -translate-y-1/2 tabular-nums text-[length:var(--fs-xs)] text-muted" style={{ top: h * hourPx }}>
-                {formatTime(new Date(2000, 0, 1, h), timeFormat)}
-              </span>
+          <div className="relative grid" style={{ gridTemplateColumns: cols, height: 24 * hourPx, ...anim }}>
+            <div className="sticky left-0 z-20 bg-surface">
+              {Array.from({ length: 23 }, (_, i) => i + 1).map((h) => (
+                <span key={h} className="absolute right-2 -translate-y-1/2 whitespace-nowrap tabular-nums text-[length:var(--fs-xs)] text-muted" style={{ top: h * hourPx }}>
+                  {formatTime(new Date(2000, 0, 1, h), timeFormat)}
+                </span>
+              ))}
+            </div>
+            {byDay.map(({ day, placed }) => (
+              <DayColumn
+                key={day}
+                day={day}
+                hourPx={hourPx}
+                isToday={day === today}
+                ghost={ghost?.date === day ? ghost : null}
+                onCreate={(d) => setDraft(d)}
+              >
+                {placed.map((p) => (
+                  <TimeBlock key={p.item.uid} placed={p} day={day} />
+                ))}
+              </DayColumn>
             ))}
           </div>
-          {byDay.map(({ day, placed }) => (
-            <DayColumn
-              key={day}
-              day={day}
-              hourPx={hourPx}
-              isToday={day === today}
-              ghost={ghost?.date === day ? ghost : null}
-              onCreate={(d) => setDraft(d)}
-            >
-              {placed.map((p) => (
-                <TimeBlock key={p.item.uid} placed={p} day={day} />
-              ))}
-            </DayColumn>
-          ))}
         </div>
       </div>
       {draft && <CreatePopover draft={draft} onClose={() => setDraft(null)} />}
@@ -219,7 +225,7 @@ function AllDayCell({ day, items, onCreate }: { day: string; items: CalItem[]; o
       role="group"
       aria-label={`All-day, ${format(fromLocalDate(day), "EEEE, MMMM d")}`}
       onClick={(e) => e.target === e.currentTarget && onCreate({ x: e.clientX, y: e.clientY })}
-      className={`min-h-9 space-y-1 border-l border-border p-1 transition-colors ${isOver ? "bg-accent-soft" : ""}`}
+      className={`min-h-9 min-w-0 space-y-1 overflow-hidden border-l border-border p-1 transition-colors ${isOver ? "bg-accent-soft" : ""}`}
     >
       {shown.map((i) => (
         <Chip key={i.uid} item={i} scope={`allday:${day}`} />
@@ -243,6 +249,8 @@ function DayColumn(props: {
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: `col:${props.day}`, data: { type: "slot", date: props.day, mode: "time" } });
   const [sel, setSel] = useState<{ from: number; to: number } | null>(null);
+  const endDrag = useRef<(() => void) | null>(null);
+  useEffect(() => () => endDrag.current?.(), []);
   const px = props.hourPx / 60;
   const timeFormat = useSettings((s) => s.settings.timeFormat);
 
@@ -251,6 +259,7 @@ function DayColumn(props: {
     if (e.button !== 0 || e.target !== e.currentTarget) return;
     const start = minuteAt(props.day, e.clientY);
     if (start === null) return;
+    endDrag.current?.();
     const from = Math.floor(start / SNAP) * SNAP;
     let to = from + 60;
     let moved = false;
@@ -266,17 +275,20 @@ function DayColumn(props: {
       to = Math.max(from + SNAP, Math.min(MINUTES_PER_DAY, Math.ceil(m / SNAP) * SNAP));
       setSel({ from, to });
     };
-    // A cancelled gesture (touch taken over by scrolling, capture lost) creates nothing and leaves no selection or listeners.
-    const cancel = () => {
+    const cleanup = () => {
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", cancel);
+      el.removeEventListener("lostpointercapture", cancel);
+      endDrag.current = null;
+    };
+    // A cancelled gesture (touch taken over by scrolling, capture lost) creates nothing and leaves no selection or listeners.
+    const cancel = () => {
+      cleanup();
       setSel(null);
     };
     const up = (ev: PointerEvent) => {
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", cancel);
+      cleanup();
       const length = moved ? to - from : 60;
       props.onCreate({
         anchor: { x: ev.clientX, y: ev.clientY },
@@ -284,9 +296,11 @@ function DayColumn(props: {
         onClose: () => setSel(null),
       });
     };
+    endDrag.current = cleanup;
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
     el.addEventListener("pointercancel", cancel);
+    el.addEventListener("lostpointercapture", cancel);
   };
 
   const now = new Date();
@@ -312,7 +326,7 @@ function DayColumn(props: {
         </div>
       )}
       {props.ghost && (
-        <div className="pointer-events-none absolute inset-x-1 z-30 rounded-control border-2 border-dashed border-accent-text bg-accent-soft px-1.5 text-[length:var(--fs-xs)] font-semibold" style={{ top: props.ghost.top * px, height: Math.max(props.ghost.minutes, SNAP) * px }}>
+        <div className="pointer-events-none absolute inset-x-1 z-20 rounded-control border-2 border-dashed border-accent-text bg-accent-soft px-1.5 text-[length:var(--fs-xs)] font-semibold" style={{ top: props.ghost.top * px, height: Math.max(props.ghost.minutes, SNAP) * px }}>
           {formatTime(new Date(2000, 0, 1, 0, props.ghost.top), timeFormat)}
         </div>
       )}

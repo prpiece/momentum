@@ -188,13 +188,16 @@ function repeatMatches(text: string, now: Date): Match[] {
     }
     for (const m of text.matchAll(/(?<=^|\s)(?:x(\d{1,3})|(\d{1,3})\s+times)\b/gi)) {
       if (ending) break;
-      ending = `;COUNT=${m[1] ?? m[2]}`;
+      const count = Number(m[1] ?? m[2]);
+      if (count < 1) continue;
+      ending = `;COUNT=${count}`;
       out.push({ kind: "repeat", start: m.index ?? 0, end: (m.index ?? 0) + m[0].length, apply: () => undefined });
     }
     // "for 5 weeks": that many occurrences when the span is in the repeat's own unit, otherwise an end date.
     for (const m of text.matchAll(/\bfor\s+(\d{1,3})\s+(day|week|month|year)s?\b/gi)) {
       if (ending) break;
       const n = Number(m[1]);
+      if (n < 1) continue;
       const unit = m[2].toLowerCase();
       ending = (rule) => {
         if (rule.includes(`FREQ=${FREQ_OF[unit]}`)) {
@@ -300,7 +303,8 @@ function planningMatches(text: string, now: Date, study: boolean): Match[] {
 function tokenMatches(text: string, listNames: readonly string[]): Match[] {
   const out: Match[] = [];
   for (const m of text.matchAll(/(^|\s)!(\w+)/g)) {
-    const p = PRIORITY_WORDS[m[2].toLowerCase()];
+    const word = m[2].toLowerCase();
+    const p = Object.prototype.hasOwnProperty.call(PRIORITY_WORDS, word) ? PRIORITY_WORDS[word] : undefined;
     if (p === undefined) continue;
     const start = (m.index ?? 0) + m[1].length;
     out.push({ kind: "priority", start, end: start + m[2].length + 1, apply: (r) => void (r.priority = p) });
@@ -349,7 +353,7 @@ export type InputOrigin = "typed" | "spoken";
  * their keyword forms, matched against `listNames` for lists), repeat phrases ("every Mon and Wed",
  * "daily", "every 2 weeks") and any date/time chrono understands.
  */
-export function parseQuickAdd(input: string, now: Date, enabled = true, listNames: readonly string[] = [], origin: InputOrigin = "typed", study = true): ParsedTask {
+export function parseQuickAdd(input: string, now: Date, enabled = true, listNames: readonly string[] = [], origin: InputOrigin = "typed", study = true, dedup = true): ParsedTask {
   const result: ParsedTask = {
     title: input.trim(),
     schedule: { kind: "none" },
@@ -407,7 +411,9 @@ export function parseQuickAdd(input: string, now: Date, enabled = true, listName
   // repeats ("high priority, high priority", "#a #A") are still blanked out of the title.
   const seen = new Set<string>();
   for (const m of matches) {
-    const key = m.kind === "tag" ? `tag:${m.value?.toLowerCase()}` : m.kind === "priority" || m.kind === "list" || m.kind === "deadline" || m.kind === "duration" || m.kind === "waiting" || m.kind === "study" ? m.kind : null;
+    const key = dedup
+      ? m.kind === "tag" ? `tag:${m.value?.toLowerCase()}` : m.kind === "priority" || m.kind === "list" || m.kind === "deadline" || m.kind === "duration" || m.kind === "waiting" || m.kind === "study" ? m.kind : null
+      : null;
     if (key && seen.has(key)) continue;
     if (key) seen.add(key);
     m.apply(result);

@@ -59,8 +59,8 @@ export function HabitsView() {
   const today = todayLocal();
 
   const habits = useMemo(() => Object.values(habitMap).sort((a, b) => a.sortOrder - b.sortOrder), [habitMap]);
-  const active = habits.filter((h) => !h.archived);
-  const archived = habits.filter((h) => h.archived);
+  const active = useMemo(() => habits.filter((h) => !h.archived), [habits]);
+  const archived = useMemo(() => habits.filter((h) => h.archived), [habits]);
   const groups = useMemo(() => {
     const gs = Object.values(groupMap).sort((a, b) => a.sortOrder - b.sortOrder);
     return [{ id: null, name: "" }, ...gs].map((g) => ({ ...g, items: active.filter((h) => h.groupId === g.id || (g.id === null && h.groupId !== null && !groupMap[h.groupId])) }));

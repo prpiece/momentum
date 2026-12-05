@@ -51,7 +51,7 @@ export function HabitReview({ habits }: { habits: Habit[] }) {
                     return (
                       <td key={d} className="py-2 text-center" title={cellTitle(h, d, v)}>
                         <span className="mx-auto grid size-6 place-items-center rounded-full" style={{ background: d > today ? "transparent" : cellFill(h, v, sched) }}>
-                          {isDone(h, v) ? <Check size={13} strokeWidth={3} style={{ color: accentForeground(h.color) }} /> : !sched && d <= today ? <Minus size={11} className="text-muted" /> : null}
+                          {d <= today && sched && isDone(h, v) ? <Check size={13} strokeWidth={3} style={{ color: accentForeground(h.color) }} /> : !sched && d <= today ? <Minus size={11} className="text-muted" /> : null}
                         </span>
                       </td>
                     );

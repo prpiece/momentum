@@ -64,6 +64,10 @@ export async function applySchedule(ref: Ref, schedule: Schedule) {
 export async function deleteEvent(id: string, key: string | null): Promise<boolean> {
   const e = useData.getState().events[id];
   if (!e) return false;
+  if (e.source === "ics") {
+    toast("Imported events are read-only");
+    return false;
+  }
   if (e.recurrence && key) {
     const scope = await askScope("delete");
     if (!scope) return false;

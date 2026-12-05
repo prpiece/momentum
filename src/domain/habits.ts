@@ -117,10 +117,14 @@ function weekDoneCount(h: Habit, checkins: CheckinMap, weekStart: LocalDate, tod
 
 const weeklyTarget = (h: Habit) => (h.frequency.kind === "perWeek" ? Math.max(1, Math.min(7, h.frequency.count)) : 0);
 
-/** The sum of a week's check-ins (weekly-total goals). */
-export function weekTotal(checkins: CheckinMap, weekStart: LocalDate): number {
+/** The sum of a week's check-ins (weekly-total goals), optionally clamped to `[from, to]`. */
+export function weekTotal(checkins: CheckinMap, weekStart: LocalDate, from?: LocalDate, to?: LocalDate): number {
   let n = 0;
-  for (let i = 0; i < 7; i++) n += checkins.get(addDaysLocal(weekStart, i)) ?? 0;
+  for (let i = 0; i < 7; i++) {
+    const d = addDaysLocal(weekStart, i);
+    if ((from && d < from) || (to && d > to)) continue;
+    n += checkins.get(d) ?? 0;
+  }
   return n;
 }
 
@@ -129,10 +133,19 @@ const byWeek = (h: Habit) => h.frequency.kind === "perWeek" || isWeeklyTotal(h);
 // A per-week target can't exceed the days the habit existed that week (the partial first week, HAB-08).
 // A fully paused week is met (HAB-23). ponytail: that adds 1 to a week streak where a day streak would skip it; fine until it confuses someone.
 function weekMet(h: Habit, checkins: CheckinMap, w: LocalDate, today: LocalDate): boolean {
+  let existed = 0;
   let avail = 0;
-  for (let i = 0; i < 7; i++) if (addDaysLocal(w, i) >= h.startDate && !isPausedOn(h, addDaysLocal(w, i))) avail++;
+  for (let i = 0; i < 7; i++) {
+    const d = addDaysLocal(w, i);
+    if (d < h.startDate) continue;
+    existed++;
+    if (!isPausedOn(h, d)) avail++;
+  }
+  if (existed === 0) return false;
   if (avail === 0 && h.pauses?.length) return true;
-  return isWeeklyTotal(h) ? weekTotal(checkins, w) >= targetOf(h) : weekDoneCount(h, checkins, w, today) >= Math.min(weeklyTarget(h), Math.max(1, avail));
+  return isWeeklyTotal(h)
+    ? weekTotal(checkins, w, h.startDate, today) >= targetOf(h)
+    : weekDoneCount(h, checkins, w, today) >= Math.min(weeklyTarget(h), Math.max(1, avail));
 }
 
 /** Whether `date` counts as done: the week's total for weekly goals, the week's target for per-week habits, else the day's value. */
@@ -141,7 +154,7 @@ export const isDoneOn = (h: Habit, checkins: CheckinMap, date: LocalDate, ws: We
 
 /** Progress for the habit's period: this week's total for a weekly goal, otherwise the day's value. */
 export const periodValue = (h: Habit, checkins: CheckinMap, date: LocalDate, ws: WeekStart) =>
-  isWeeklyTotal(h) ? weekTotal(checkins, weekStartOf(date, ws)) : (checkins.get(date) ?? 0);
+  isWeeklyTotal(h) ? weekTotal(checkins, weekStartOf(date, ws), h.startDate, date) : (checkins.get(date) ?? 0);
 
 /** Show it in Today: scheduled today and not done yet (per-week: this week's target not met yet). */
 export function isDueToday(h: Habit, checkins: CheckinMap, today: LocalDate, ws: WeekStart): boolean {
@@ -162,6 +175,9 @@ export function streakAtRiskOn(h: Habit, checkins: CheckinMap, d: LocalDate, ws:
 
 export type Streak = { count: number; unit: "day" | "week" };
 
+const MAX_STREAK_DAYS = 10_000;
+const MAX_STREAK_WEEKS = 1500;
+
 /**
  * Current streak. Daily / weekday habits count consecutive *scheduled* days that were done;
  * unscheduled days neither break nor extend it, and an unfinished today doesn't break it yet.
@@ -172,8 +188,10 @@ export function currentStreak(h: Habit, checkins: CheckinMap, today: LocalDate, 
     let week = weekStartOf(today, ws);
     let count = weekMet(h, checkins, week, today) ? 1 : 0;
     week = addDaysLocal(week, -7);
-    while (addDaysLocal(week, 6) >= h.startDate && weekMet(h, checkins, week, today)) {
+    let steps = 0;
+    while (steps < MAX_STREAK_WEEKS && addDaysLocal(week, 6) >= h.startDate && weekMet(h, checkins, week, today)) {
       count++;
+      steps++;
       week = addDaysLocal(week, -7);
     }
     return { count, unit: "week" };
@@ -181,7 +199,9 @@ export function currentStreak(h: Habit, checkins: CheckinMap, today: LocalDate, 
   let count = 0;
   let d = today;
   if (isScheduled(h, d) && !isDone(h, checkins.get(d)) && isBuild(h)) d = addDaysLocal(d, -1);
-  for (; d >= h.startDate; d = addDaysLocal(d, -1)) {
+  const floor = addDaysLocal(today, -MAX_STREAK_DAYS);
+  const start = h.startDate > floor ? h.startDate : floor;
+  for (; d >= start; d = addDaysLocal(d, -1)) {
     if (!isScheduled(h, d)) continue;
     if (!isDone(h, checkins.get(d))) break;
     count++;
@@ -193,14 +213,17 @@ export function currentStreak(h: Habit, checkins: CheckinMap, today: LocalDate, 
 export function bestStreak(h: Habit, checkins: CheckinMap, today: LocalDate, ws: WeekStart): Streak {
   let best = 0;
   let run = 0;
+  const floor = addDaysLocal(today, -MAX_STREAK_DAYS);
+  const start = h.startDate > floor ? h.startDate : floor;
   if (byWeek(h)) {
-    for (let w = weekStartOf(h.startDate, ws); w <= today; w = addDaysLocal(w, 7)) {
+    let steps = 0;
+    for (let w = weekStartOf(start, ws); w <= today && steps < MAX_STREAK_WEEKS; w = addDaysLocal(w, 7), steps++) {
       if (weekMet(h, checkins, w, today)) best = Math.max(best, ++run);
       else if (addDaysLocal(w, 6) < today) run = 0; // the current, unfinished week can't break a run
     }
     return { count: best, unit: "week" };
   }
-  for (let d = h.startDate; d <= today; d = addDaysLocal(d, 1)) {
+  for (let d = start; d <= today; d = addDaysLocal(d, 1)) {
     if (!isScheduled(h, d)) continue;
     if (isDone(h, checkins.get(d))) best = Math.max(best, ++run);
     else if (d < today || !isBuild(h)) run = 0;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNetworkState } from "expo-network";
 import { Alert, Linking, StyleSheet, Switch, TextInput, View } from "react-native";
-import { deleteAccount, keepAccount, loadAccount, saveHandle, sendCode, statusText, verifyCode, type AccountInfo } from "@core/lib/sync/account";
+import { deleteAccount, keepAccount, loadAccount, saveHandle, sendCode, statusText, verifyCode, type AccountInfo, type OtherAccountChoice } from "@core/lib/sync/account";
 import { progressText, waitingNote } from "@core/domain/sync";
 import { useResendWait } from "@core/lib/useResendWait";
 import { loadSignIn } from "@core/lib/sync/signInMemory";
@@ -61,7 +61,18 @@ function SignIn({ c }: { c: Colors }) {
   const verify = async (token: string) => {
     setBusy(true);
     const { ok, message, reason, synced } = await verifyCode(email, token, () =>
-      ask("Add this phone's data to your account?", "The data here belongs to another account. Add it to the account you're signing in to, or remove it from this phone (a backup is kept).", "Add it", "Remove it"),
+      new Promise<OtherAccountChoice>((resolve) =>
+        Alert.alert(
+          "Add this phone's data to your account?",
+          "The data here belongs to another account. Add it to the account you're signing in to, or remove it from this phone (a backup is kept).",
+          [
+            { text: "Cancel", style: "cancel", onPress: () => resolve("cancel") },
+            { text: "Remove it", style: "destructive", onPress: () => resolve("wipe") },
+            { text: "Add it", onPress: () => resolve("merge") },
+          ],
+          { cancelable: true, onDismiss: () => resolve("cancel") },
+        ),
+      ),
     );
     setBusy(false);
     toast(message);
@@ -136,10 +147,22 @@ function SignedIn({ account, c }: { account: string; c: Colors }) {
     setInfo((i) => i && { ...i, profile: res.profile });
   };
   const leave = async () => {
-    const keep = await ask("Sign out", "Keep a copy of your data on this phone, or remove it? Your account keeps everything either way.", "Keep a copy", "Remove it");
+    const choice = await new Promise<"keep" | "remove" | null>((resolve) =>
+      Alert.alert(
+        "Sign out",
+        "Keep a copy of your data on this phone, or remove it? Your account keeps everything either way.",
+        [
+          { text: "Cancel", style: "cancel", onPress: () => resolve(null) },
+          { text: "Remove it", style: "destructive", onPress: () => resolve("remove") },
+          { text: "Keep a copy", onPress: () => resolve("keep") },
+        ],
+        { cancelable: true, onDismiss: () => resolve(null) },
+      ),
+    );
+    if (!choice) return;
     await setFocus(null).catch(() => undefined); // Friends stop seeing a focus this device can no longer end (SOC-18).
-    await signOut(keep ? "keep" : "remove");
-    toast(keep ? "Signed out. Your data stays on this phone." : "Signed out and removed this phone's data. A backup was kept.");
+    await signOut(choice);
+    toast(choice === "keep" ? "Signed out. Your data stays on this phone." : "Signed out and removed this phone's data. A backup was kept.");
   };
 
   const remove = async () => {

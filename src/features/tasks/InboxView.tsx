@@ -5,16 +5,15 @@ import { Keys } from "../../components/ui/Keys";
 import { MenuItem, Popover, useMenu } from "../../components/ui/Popover";
 import { TaskCheckbox } from "../../components/ui/TaskCheckbox";
 import { createdEntries } from "../../db/repo";
-import { addDaysLocal, relativeDayLabel, todayLocal } from "../../domain/dates";
+import { addDaysLocal, relativeDayLabel, toLocalDate, todayLocal } from "../../domain/dates";
 import { originLines } from "../../domain/inboxOrigin";
 import { parseQuickAdd } from "../../domain/quickAdd";
 import type { TaskVM } from "../../domain/taskViews";
 import type { LocalDate, Task } from "../../domain/types";
 import { rowKeys } from "../../lib/dnd";
-import { updateTask, useData } from "../../stores/data";
+import { canEdit, updateTask, useData } from "../../stores/data";
 import { openSettingsPage, useSettings } from "../../stores/settings";
 import { go, openContextMenu, openTask } from "../../stores/ui";
-import { listNames } from "../../stores/quickAddSubmit";
 import { confirmShareMove } from "../friends/moveGuard";
 import { deleteTasks, toggleDone } from "./actions";
 import { openPlanStudying } from "./studyHook";
@@ -42,7 +41,8 @@ export function useInboxOrigins(ids: readonly string[]): Record<string, string> 
 
 /** The Inbox as cards (v2, mock 02): each open task with a Course and a Day picker and quick actions. */
 export function InboxCards({ open, origins }: { open: TaskVM[]; origins: Record<string, string> }) {
-  const names = useMemo(() => listNames(), []);
+  const lists = useData((s) => s.lists);
+  const names = useMemo(() => Object.values(lists).map((l) => l.name), [lists]);
   return (
     <div className="flex min-h-0 flex-1 gap-8 overflow-y-auto px-[var(--gutter)] pb-24 pt-2 max-[1000px]:flex-col">
       <section className="flex min-w-0 flex-1 flex-col gap-3" role="list" aria-label="Inbox">
@@ -61,7 +61,7 @@ function InboxCard({ vm, origin, names }: { vm: TaskVM; origin?: string; names: 
   const { setNodeRef, attributes, listeners, isDragging } = useDraggable({ id: `inbox:${t.id}`, data: { type: "task", id: t.id, key: vm.key, container: "inbox", date: undefined } });
   const hint = useMemo(() => deadlineHint(t, names), [t, names]);
   const today = todayLocal();
-  const day = t.schedule.kind === "day" ? t.schedule.date : t.schedule.kind === "timed" ? t.schedule.start.slice(0, 10) : null;
+  const day = t.schedule.kind === "day" ? t.schedule.date : t.schedule.kind === "timed" ? toLocalDate(new Date(t.schedule.start)) : null;
   const list = useData((s) => s.lists[t.listId]);
   const course = list && list.id !== "inbox" ? list : null;
   return (
@@ -128,7 +128,7 @@ function InboxCard({ vm, origin, names }: { vm: TaskVM; origin?: string; names: 
 function CoursePicker({ task: t, course }: { task: Task; course: { name: string; color: string | null } | null }) {
   const m = useMenu();
   const lists = useData((s) => s.lists);
-  const choices = useMemo(() => Object.values(lists).filter((l) => l.id !== "inbox" && !l.archived).sort((a, b) => a.sortOrder - b.sortOrder), [lists]);
+  const choices = useMemo(() => Object.values(lists).filter((l) => l.id !== "inbox" && !l.archived && canEdit(l.id)).sort((a, b) => a.sortOrder - b.sortOrder), [lists]);
   return (
     <>
       <button ref={m.anchor} type="button" aria-haspopup="menu" aria-expanded={m.open} aria-label={`Course: ${course?.name ?? "none"}`} onClick={m.toggle} className={`btn btn-secondary btn-sm ${course ? "" : "text-muted"}`}>
@@ -166,11 +166,11 @@ function DayPicker({ task: t, day }: { task: Task; day: LocalDate | null }) {
             <MenuItem onSelect={() => set(today)}>Today</MenuItem>
             <MenuItem onSelect={() => set(addDaysLocal(today, 1))}>Tomorrow</MenuItem>
             <MenuItem onSelect={() => set(addDaysLocal(today, 7))}>Next week</MenuItem>
-            <label className="flex items-center gap-2 px-3 py-2 text-[length:var(--fs-sm)] text-fg-2">
-              Pick a date
-              <input type="date" className="input h-7" min={today} onChange={(e) => e.target.value && set(e.target.value)} />
-            </label>
           </div>
+          <label className="flex items-center gap-2 border-t border-border px-3 py-2 text-[length:var(--fs-sm)] text-fg-2">
+            Pick a date
+            <input type="date" className="input h-7" min={today} onChange={(e) => e.target.value && set(e.target.value)} />
+          </label>
         </Popover>
       )}
     </>

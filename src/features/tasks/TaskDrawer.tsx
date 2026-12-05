@@ -6,10 +6,11 @@ import { MenuItem, Popover, useMenu } from "../../components/ui/Popover";
 import { TaskCheckbox } from "../../components/ui/TaskCheckbox";
 import { missedKeys, scheduleForKey, summarizeSchedule } from "../../domain/recurrence";
 import { PRIORITIES, PRIORITY_LABEL, PRIORITY_VAR, type Task } from "../../domain/types";
-import { duplicateTask, updateTask, useData } from "../../stores/data";
+import { canEdit, duplicateTask, updateTask, useData } from "../../stores/data";
 import { selectFocusTask } from "../../stores/focus";
 import { dueIn } from "../../domain/courseStats";
 import { useSettings } from "../../stores/settings";
+import { useSocial } from "../../stores/social";
 import { closeDrawer, go, openTask, useUi } from "../../stores/ui";
 import { openSend } from "../friends/friendsUi";
 import { confirmShareMove } from "../friends/moveGuard";
@@ -67,7 +68,11 @@ export function TaskDrawer() {
       aria-label="Task details"
       className={`layer layer-raised ${side === "right" ? "vt-drawer-right right-2" : "vt-drawer-left left-2"} absolute bottom-2 top-2 z-40 flex w-[clamp(360px,36vw,460px)] max-w-[calc(100%-1rem)] flex-col overflow-hidden rounded-panel shadow-float max-[719px]:inset-0 max-[719px]:w-full max-[719px]:max-w-full max-[719px]:rounded-none`}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && !(e.target instanceof HTMLTextAreaElement)) closeSaving();
+        if (e.key === "Escape" && !(e.target instanceof HTMLTextAreaElement)) {
+          e.preventDefault();
+          e.stopPropagation();
+          closeSaving();
+        }
       }}
     >
       <DrawerBody task={task} occurrenceKey={drawer.key} />
@@ -79,6 +84,8 @@ type DrawerTab = "checklist" | "notes" | "comments" | "activity";
 
 function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: string | null }) {
   const derived = useDerived();
+  useSocial((s) => s.shares);
+  const editable = canEdit(t.listId);
   const lists = useData((s) => s.lists);
   const tags = useData((s) => s.tags);
   const parent = useData((s) => (t.parentId ? s.tasks[t.parentId] : undefined));
@@ -146,10 +153,12 @@ function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: str
             <MenuItem icon={icon(Pin)} active={t.pinned} onSelect={() => (more.close(), set({ pinned: !t.pinned }))}>
               {t.pinned ? "Unpin" : "Pin"}
             </MenuItem>
-            <MenuItem icon={icon(Copy)} onSelect={() => (more.close(), duplicateTask(t.id))}>
-              Duplicate
-            </MenuItem>
-            {missed > 0 && (
+            {editable && (
+              <MenuItem icon={icon(Copy)} onSelect={() => (more.close(), duplicateTask(t.id))}>
+                Duplicate
+              </MenuItem>
+            )}
+            {editable && missed > 0 && (
               <MenuItem icon={icon(FastForward)} onSelect={() => (more.close(), skipMissedWithUndo(t.id))}>
                 Skip {missed} missed to today
               </MenuItem>
@@ -157,36 +166,44 @@ function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: str
             <MenuItem icon={icon(Send)} onSelect={() => (more.close(), openSend(t.id))}>
               Send to friend
             </MenuItem>
-            <MenuItem icon={icon(Ban)} active={t.status === "wont_do"} onSelect={() => (more.close(), setWontDo(t.id, key))}>
-              {t.status === "wont_do" ? "Reopen" : "Won't do"}
-            </MenuItem>
-            <MenuItem danger icon={icon(Trash2)} onSelect={() => (more.close(), void deleteTasks([t.id], key))}>
-              Delete
-            </MenuItem>
+            {editable && (
+              <MenuItem icon={icon(Ban)} active={t.status === "wont_do"} onSelect={() => (more.close(), setWontDo(t.id, key))}>
+                {t.status === "wont_do" ? "Reopen" : "Won't do"}
+              </MenuItem>
+            )}
+            {editable && (
+              <MenuItem danger icon={icon(Trash2)} onSelect={() => (more.close(), void deleteTasks([t.id], key))}>
+                Delete
+              </MenuItem>
+            )}
           </Popover>
         )}
-        <IconButton className="btn-sm" label="Close" onClick={closeDrawer}>
+        <IconButton className="btn-sm" label="Close" onClick={closeSaving}>
           {icon(X)}
         </IconButton>
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-[22px] pb-4 max-[719px]:px-[var(--gutter)] anim-stagger [&>*]:shrink-0">
         <div className="flex items-start gap-3">
-          <div className="pt-1.5">
-            <TaskCheckbox status={t.status} priority={t.priority} onToggle={() => toggleDone(t.id, key)} label="Complete" />
+          <div className={`pt-1.5 ${editable ? "" : "pointer-events-none opacity-60"}`}>
+            <TaskCheckbox status={t.status} priority={t.priority} onToggle={() => editable && toggleDone(t.id, key)} label="Complete" />
           </div>
-          <TitleInput task={t} occurrenceKey={key} />
+          {editable ? (
+            <TitleInput task={t} occurrenceKey={key} />
+          ) : (
+            <div className={`min-h-8 min-w-0 flex-1 text-[length:var(--fs-xl)] font-semibold leading-[var(--lh-xl)] ${t.status !== "open" ? "text-muted line-through" : ""}`}>{t.title}</div>
+          )}
         </div>
 
         {/* Properties: every one shown, in boxes two to a row when the panel is wide enough; each opens its editor. */}
         <div className="@container">
           <dl className="m-0 grid grid-cols-1 gap-2 @[480px]:grid-cols-2">
             {!parent && (
-              <Prop label="Course" text={list?.name ?? "None"} value={list ? <><span aria-hidden className="size-[7px] rounded-[2px]" style={{ background: list.color ?? "var(--border-strong)" }} />{list.name}</> : null}>
+              <Prop label="Course" text={list?.name ?? "None"} disabled={!editable} value={list ? <><span aria-hidden className="size-[7px] rounded-[2px]" style={{ background: list.color ?? "var(--border-strong)" }} />{list.name}</> : null}>
                 {(close) => (
                   <div role="menu" className="max-h-64 min-w-44 overflow-y-auto">
                     {Object.values(lists)
-                      .filter((l) => !l.archived || l.id === t.listId)
+                      .filter((l) => ((!l.archived && canEdit(l.id)) || l.id === t.listId))
                       .sort((a, b) => a.sortOrder - b.sortOrder)
                       .map((l) => (
                         <MenuItem key={l.id} active={l.id === t.listId} onSelect={() => (close(), l.id === t.listId ? undefined : void confirmShareMove("list", l.id, "this task", t.listId).then((ok) => ok && set({ listId: l.id })))}>
@@ -200,19 +217,21 @@ function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: str
             <Prop
               label="Due"
               text={t.deadline ? `by ${relativeDayLabel(t.deadline, today)}` : "None"}
+              disabled={!editable}
               value={t.deadline ? <span className={deadlinePassed(t, today) ? "text-danger" : ""}>{relativeDayLabel(t.deadline, today)}</span> : null}
               hint={t.deadline ? dueIn(t.deadline, today) : undefined}
             >
               {(close) => (
                 <div className="p-3">
-                  <DeadlineEditor value={t.deadline} onChange={(deadline) => (set({ deadline }), close())} />
+                  <DeadlineEditor value={t.deadline} onChange={(deadline, done) => (set({ deadline }), done && close())} />
                 </div>
               )}
             </Prop>
             <Prop
               label="Length"
               text={minutes ? formatMinutes(minutes) : "None"}
-              value={minutes ? <span className="tabular-nums">{formatMinutes(minutes)}</span> : null}
+              disabled={!editable}
+              value={minutes ? <span className="shrink-0 whitespace-nowrap tabular-nums">{formatMinutes(minutes)}</span> : null}
               hint={<ActualTime taskId={t.id} estimate={minutes} />}
             >
               {() => (
@@ -221,12 +240,13 @@ function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: str
                 </div>
               )}
             </Prop>
-            <Prop label="Scheduled" text={summarizeSchedule(shown, null)} value={shown.kind !== "none" ? summarizeSchedule(shown, null) : null}>
+            <Prop label="Scheduled" text={summarizeSchedule(shown, null)} disabled={!editable} value={shown.kind !== "none" ? summarizeSchedule(shown, null) : null}>
               {schedulePop}
             </Prop>
             <Prop
               label="Priority"
               text={PRIORITY_LABEL[t.priority]}
+              disabled={!editable}
               value={t.priority ? <><span aria-hidden className="size-2 rounded-full" style={{ background: PRIORITY_VAR[t.priority] }} />{PRIORITY_LABEL[t.priority]}</> : null}
             >
               {(close) => (
@@ -239,12 +259,13 @@ function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: str
                 </div>
               )}
             </Prop>
-            <Prop label="Repeats" text={t.recurrence ? summarizeSchedule(shown, t.recurrence.rule) : "No"} value={t.recurrence ? summarizeSchedule(shown, t.recurrence.rule) : <span className="text-fg-2">No</span>}>
+            <Prop label="Repeats" text={t.recurrence ? summarizeSchedule(shown, t.recurrence.rule) : "No"} disabled={!editable} value={t.recurrence ? summarizeSchedule(shown, t.recurrence.rule) : <span className="text-fg-2">No</span>}>
               {schedulePop}
             </Prop>
             <Prop
               label="Waiting for"
               text={t.waiting ? waitingText(t, tasksById) : "None"}
+              disabled={!editable}
               value={t.waiting ? <><Hourglass size={14} strokeWidth={1.75} />{waitingText(t, tasksById)}</> : null}
             >
               {(close) => (
@@ -297,13 +318,13 @@ function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: str
         </div>
         <div id="drawer-tabpanel" role="tabpanel" aria-labelledby={`drawer-tab-${tab}`} className="flex flex-col gap-2">
           {tab === "checklist" && (
-            <>
+            <div className={editable ? "flex flex-col gap-2" : "pointer-events-none flex flex-col gap-2 opacity-80"}>
               <Checklist task={t} />
               <Subtasks task={t} />
               <Blocking task={t} />
-            </>
+            </div>
           )}
-          {tab === "notes" && <Description task={t} />}
+          {tab === "notes" && <Description task={t} readOnly={!editable} />}
           {tab === "comments" && <TaskComments task={t} />}
           {tab === "activity" && <ActivityLog task={t} />}
         </div>
@@ -320,9 +341,11 @@ function DrawerBody({ task: t, occurrenceKey }: { task: Task; occurrenceKey: str
         >
           <Timer size={16} strokeWidth={1.75} /> Focus on this
         </button>
-        <button type="button" className="btn btn-primary" onClick={() => toggleDone(t.id, key)}>
-          <Check size={16} strokeWidth={2} /> {t.status === "open" ? "Mark done" : "Reopen"}
-        </button>
+        {editable && (
+          <button type="button" className="btn btn-primary" onClick={() => toggleDone(t.id, key)}>
+            <Check size={16} strokeWidth={2} /> {t.status === "open" ? "Mark done" : "Reopen"}
+          </button>
+        )}
       </footer>
     </>
   );

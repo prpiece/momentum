@@ -8,8 +8,9 @@ function isLocalDate(v) {
 	const d = new Date(+m[1], +m[2] - 1, +m[3]);
 	return d.getFullYear() === +m[1] && d.getMonth() === +m[2] - 1 && d.getDate() === +m[3];
 }
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
 function isInstant(v) {
-	return typeof v === "string" && v.includes("T") && !Number.isNaN(Date.parse(v));
+	return typeof v === "string" && INSTANT.test(v) && !Number.isNaN(Date.parse(v));
 }
 const zoneFormats = /* @__PURE__ */ new Map();
 function zoneFormat(tz) {
@@ -2904,9 +2905,26 @@ const plusDays = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) + n * DAY
 const dayDiff = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY_MS);
 const iso = (d) => d.toISOString();
 /** Momentum's occurrence key for an instant: its wall clock in `tz` (as recurrence.ts `wallKey` in that zone). */
-const keyIn = (d, tz) => wallIn(d, tz).toISOString().slice(0, 16);
-/** The instant a timed occurrence key stands for in `tz`. */
-const keyInstant = (key, tz) => fromWall(/* @__PURE__ */ new Date(`${key}:00.000Z`), tz);
+const keyIn = (d, tz) => {
+	const k = wallIn(d, tz).toISOString().slice(0, 16);
+	return [60, 30].some((m) => wallIn(/* @__PURE__ */ new Date(d.getTime() - m * 6e4), tz).toISOString().slice(0, 16) === k) ? `${k}#2` : k;
+};
+/** The instant a timed occurrence key stands for in `tz`, or null if malformed. */
+function keyInstant(key, tz) {
+	const second = key.endsWith("#2");
+	const base = second ? key.slice(0, -2) : key;
+	const isoStr = base.length === 10 ? `${base}T00:00:00.000Z` : `${base.slice(0, 16)}:00.000Z`;
+	const f = new Date(isoStr);
+	if (Number.isNaN(f.getTime())) return null;
+	const first = fromWall(f, tz);
+	if (!second) return first;
+	const want = `${base.slice(0, 16)}#2`;
+	for (const m of [60, 30]) {
+		const cand = new Date(first.getTime() + m * 6e4);
+		if (keyIn(cand, tz) === want) return cand;
+	}
+	return first;
+}
 function gTime(v) {
 	if (!isRecord(v)) return null;
 	if (typeof v.date === "string" && DATE.test(v.date)) return { date: v.date };
@@ -3027,7 +3045,11 @@ function toGoogleRecurrence(e, zone, tz, instanceKeys) {
 	if (!rec) return [];
 	const zoned = /^DTSTART;TZID=[^:\n]+:\S+\nRRULE:(.+)$/s.exec(rec.rule);
 	const body = (zoned ? zoned[1] : rec.rule).replace(/UNTIL=(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)(?!Z)/i, (_, y, mo, d, h, mi, s) => `UNTIL=${stamp(fromWall(new Date(Date.UTC(+y, +mo - 1, +d, +h, +mi, +s)), zone))}Z`);
-	const ex = rec.exdates.filter((k) => !instanceKeys.has(k)).map((k) => e.schedule.kind === "day" ? `EXDATE;VALUE=DATE:${k.slice(0, 10).replace(/-/g, "")}` : `EXDATE;TZID=${zone}:${stamp(wallIn(keyInstant(k, tz), zone))}`);
+	const ex = rec.exdates.filter((k) => !instanceKeys.has(k)).flatMap((k) => {
+		if (e.schedule.kind === "day") return [`EXDATE;VALUE=DATE:${k.slice(0, 10).replace(/-/g, "")}`];
+		const inst = keyInstant(k, tz);
+		return inst ? [`EXDATE;TZID=${zone}:${stamp(wallIn(inst, zone))}`] : [];
+	});
 	return [`RRULE:${body}`, ...ex];
 }
 /** A Momentum event as a Google event body (insert or patch). An edited instance never carries `recurrence`. */
@@ -3182,6 +3204,7 @@ const str = (v, fallback = "") => typeof v === "string" ? v : fallback;
 const zoneOrNull = (v) => typeof v === "string" && isZone(v) ? v : null;
 const optStr = (v) => typeof v === "string" && v !== "" ? v : null;
 const num = (v, fallback = 0) => typeof v === "number" && Number.isFinite(v) ? v : fallback;
+const bool = (v) => v === 1 || v === true;
 function json(v) {
 	if (typeof v !== "string") return void 0;
 	try {
@@ -3223,7 +3246,7 @@ function parseEvent(r) {
 		source: r.source === "ics" ? "ics" : "local",
 		subscriptionId: r.source === "ics" ? optStr(r.subscription_id) : null,
 		countdown: schedule.kind === "day" && oneOf(COUNTDOWN_MODES, r.countdown) ? r.countdown : null,
-		pinned: r.pinned === 1,
+		pinned: bool(r.pinned),
 		...oneOf(CAL_PROVIDERS, r.provider) && optStr(r.external_calendar_id) ? { link: {
 			provider: r.provider,
 			calendarId: str(r.external_calendar_id),

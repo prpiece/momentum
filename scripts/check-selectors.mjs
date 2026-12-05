@@ -6,12 +6,13 @@ import { join } from "node:path";
 const files = [];
 const walk = (d) => readdirSync(d).forEach((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : /\.tsx?$/.test(f) && files.push(join(d, f))));
 walk("src");
+walk("mobile/src");
 const read = (f) => readFileSync(f, "utf8").replace(/\r\n/g, "\n");
 // Every store hook, found from its `export const useX = create` (the phone shares these stores through @core).
 const stores = [...new Set(files.flatMap((f) => [...read(f).matchAll(/export const (use\w+) = create/g)].map((m) => m[1])))];
 // Matched against the whole file, so a selector split over several lines is caught too.
 const BAD = new RegExp(
-  String.raw`\b(?:${stores.join("|")})\(\(s\)\s*=>\s*(?:Object\.(?:values|keys|entries)|\[|\{|[^)]*\.(?:filter|map|sort|slice)\()`,
+  String.raw`\b(?:${stores.join("|")})\(\(\w+\)\s*=>\s*(?:Object\.(?:values|keys|entries)|\[|\{|[^)]*\.(?:filter|map|sort|slice)\()`,
   "g",
 );
 // Optional directory argument: also lint it (used to test the check against a scratch file).

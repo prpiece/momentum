@@ -33,14 +33,15 @@ function measure(target: string | undefined): Box | null {
 function place(b: Box | null, cardH: number): CSSProperties {
   const W = window.innerWidth;
   const H = window.innerHeight;
+  const cw = Math.min(CARD_W, W - 24);
   const clampTop = (t: number) => Math.max(12, Math.min(t, H - cardH - 12));
-  const clampLeft = (l: number) => Math.max(12, Math.min(l, W - CARD_W - 12));
-  if (!b) return { top: clampTop((H - cardH) / 2), left: clampLeft((W - CARD_W) / 2) };
-  if (b.left + b.width + GAP + CARD_W < W - 12) return { top: clampTop(b.top), left: b.left + b.width + GAP };
-  if (b.left - GAP - CARD_W > 12) return { top: clampTop(b.top), left: b.left - GAP - CARD_W };
+  const clampLeft = (l: number) => Math.max(12, Math.min(l, W - cw - 12));
+  if (!b) return { top: clampTop((H - cardH) / 2), left: clampLeft((W - cw) / 2) };
+  if (b.left + b.width + GAP + cw < W - 12) return { top: clampTop(b.top), left: b.left + b.width + GAP };
+  if (b.left - GAP - cw > 12) return { top: clampTop(b.top), left: b.left - GAP - cw };
   if (b.top + b.height + GAP + cardH < H - 12) return { top: b.top + b.height + GAP, left: clampLeft(b.left) };
   if (b.top - GAP - cardH > 12) return { top: b.top - GAP - cardH, left: clampLeft(b.left) };
-  return { top: clampTop(b.top + b.height - cardH - 24), left: clampLeft(b.left + b.width - CARD_W - 24) };
+  return { top: clampTop(b.top + b.height - cardH - 24), left: clampLeft(b.left + b.width - cw - 24) };
 }
 
 /** The hole in the click-blocker: everything but the spotlight (evenodd), so interactive steps can be used. */
@@ -144,7 +145,12 @@ export function Tour() {
   };
   const to = (n: number) => n >= 0 && n <= last && setI(n);
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") return close();
+    if (e.key === "Escape") {
+      if (e.defaultPrevented) return;
+      const top = [...document.querySelectorAll("[role=dialog], [role=menu]")].pop();
+      if (top && top !== card.current && !card.current?.contains(top)) return;
+      return close();
+    }
     // Tab stays in the card (aria-modal) except on steps that invite using the app behind the dim.
     if (e.key === "Tab" && !step.interactive && card.current) {
       const items = [...card.current.querySelectorAll<HTMLElement>("button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex='-1'])")];
@@ -180,7 +186,7 @@ export function Tour() {
         role="dialog"
         aria-modal="true"
         aria-label={step.title}
-        className="layer layer-raised tour-card anim-rise pointer-events-auto absolute flex flex-col gap-3 rounded-panel p-5"
+        className="layer layer-raised tour-card anim-rise pointer-events-auto absolute flex max-w-[calc(100vw-24px)] flex-col gap-3 rounded-panel p-5"
         style={{ width: CARD_W, ...place(box, cardH) }}
       >
         <div className="flex items-start gap-3">

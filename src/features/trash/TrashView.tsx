@@ -25,7 +25,9 @@ export function TrashView() {
           <Button
             variant="danger"
             onClick={async () => {
-              if (await confirm("Empty the trash?", `All ${items.length} deleted ${items.length === 1 ? "task" : "tasks"} are removed for good. This can't be undone.`, "Empty trash")) purgeTasks(items.flatMap((i) => i.ids));
+              if (!(await confirm("Empty the trash?", `All ${items.length} deleted ${items.length === 1 ? "task" : "tasks"} are removed for good. This can't be undone.`, "Empty trash"))) return;
+              const current = trashItems(useData.getState().tasks, Date.now()).flatMap((i) => i.ids);
+              if (current.length) purgeTasks(current);
             }}
           >
             Empty trash
@@ -47,7 +49,10 @@ export function TrashView() {
             <Button
               variant="ghost" className="text-danger"
               onClick={async () => {
-                if (await confirm(`Delete “${task.title}” forever?`, "This can't be undone.", "Delete forever")) purgeTasks(ids);
+                if (!(await confirm(`Delete “${task.title}” forever?`, "This can't be undone.", "Delete forever"))) return;
+                const live = useData.getState().tasks;
+                const stillTrashed = ids.filter((id) => live[id]?.deletedAt != null);
+                if (stillTrashed.length) purgeTasks(stillTrashed);
               }}
             >
               Delete forever

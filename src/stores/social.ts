@@ -49,6 +49,10 @@ export const requestCount = (s: Social) =>
 let onNudge: (from: api.Profile | null, habitName: string | null) => void = () => undefined;
 export const setNudgeHandler = (fn: typeof onNudge) => void (onNudge = fn);
 
+/** Each app notifies about a friend starting a focus session its own way. */
+let onFriendFocusStart: (friend: api.Friend, endsAt: string) => void = () => undefined;
+export const setFriendFocusHandler = (fn: typeof onFriendFocusStart) => void (onFriendFocusStart = fn);
+
 let refreshing: Promise<void> | null = null;
 let dirty = false;
 /** One refresh at a time. A call during a refresh reruns it once afterwards, so an action's own change is never missed (SOC-16). */
@@ -59,13 +63,16 @@ export function refreshSocial(): Promise<void> {
     return refreshing;
   }
   const load = async () => {
-    const me = useSync.getState().account!;
+    const me = useSync.getState().account;
+    if (!me) return;
     // An old server lacks these calls: say so once (Friends, Connections) rather than fail each one (D289).
     await checkServerVersion().catch(() => undefined);
+    if (useSync.getState().account !== me) return;
     if (serverBehind()) return void useSocial.setState({ ...empty, loaded: true });
     const [friends, incomingTasks, outgoingTasks, shares, buddyHabits, myBuddies, focus, approvals, seen] = await Promise.all([
       api.myFriends(), api.incomingTasks(), api.outgoingTasks(), api.myShares(), api.buddyHabits(), api.myBuddies(), api.friendsFocusing(me), api.myApprovals(), api.friendsSeen(me),
     ]);
+    if (useSync.getState().account !== me) return;
     useSocial.setState({ loaded: true, friends, incomingTasks, outgoingTasks, shares, buddyHabits, myBuddies, focusing: Object.fromEntries(focus.map((f) => [f.id, f.endsAt])), approvals, seen });
   };
   refreshing = (async () => {
@@ -122,6 +129,7 @@ function start(me: string) {
   stop();
   void refreshSocial();
   void applyPendingInvite();
+  let seenSub = false;
   channel = supabase
     .channel(`social:${me}`)
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "nudges", filter: `to_id=eq.${me}` }, (e) => {
@@ -136,16 +144,29 @@ function start(me: string) {
     .on("postgres_changes", { event: "*", schema: "public", table: "focus_status" }, (e) => {
       const r = e.new as { account_id?: string; ends_at?: string | null };
       if (!r.account_id || r.account_id === me) return;
-      const focusing = { ...useSocial.getState().focusing };
-      if (r.ends_at && Date.parse(r.ends_at) > Date.now()) focusing[r.account_id] = r.ends_at;
+      const prev = useSocial.getState();
+      const prevEnd = prev.focusing[r.account_id];
+      const wasFocusing = !!prevEnd && Date.parse(prevEnd) > Date.now();
+      const focusing = { ...prev.focusing };
+      const nowFocusing = !!r.ends_at && Date.parse(r.ends_at) > Date.now();
+      if (nowFocusing && r.ends_at) focusing[r.account_id] = r.ends_at;
       else delete focusing[r.account_id];
       useSocial.setState({ focusing });
+      if (nowFocusing && r.ends_at && !wasFocusing) {
+        const friend = prev.friends.find((f) => f.id === r.account_id && f.status === "accepted");
+        if (friend) onFriendFocusStart(friend, r.ends_at);
+      }
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "presence" }, (e) => {
       const r = e.new as { account_id?: string; seen_at?: string };
       if (r.account_id && r.seen_at && r.account_id !== me) useSocial.setState({ seen: { ...useSocial.getState().seen, [r.account_id]: r.seen_at } });
     })
-    .subscribe();
+    .subscribe((status) => {
+      if (status === "SUBSCRIBED") {
+        if (seenSub) void refreshSocial();
+        seenSub = true;
+      }
+    });
   // Online while the app runs (D399). ponytail: quitting isn't announced, so a friend shows online up to ONLINE_MS after.
   void api.touchPresence();
   heartbeat = setInterval(() => {

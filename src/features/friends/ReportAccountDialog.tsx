@@ -14,6 +14,7 @@ export function ReportAccountDialog({ friend, onClose }: { friend: api.Friend; o
   const [busy, setBusy] = useState(false);
 
   const send = async () => {
+    if (busy || !body.trim()) return;
     setBusy(true);
     try {
       await api.reportAccount(friend.id, body.trim(), version ?? "unknown", platform);
@@ -31,7 +32,7 @@ export function ReportAccountDialog({ friend, onClose }: { friend: api.Friend; o
         className="space-y-4 p-6"
         onSubmit={(e) => {
           e.preventDefault();
-          if (body.trim()) void send();
+          if (!busy && body.trim()) void send();
         }}
       >
         <div>

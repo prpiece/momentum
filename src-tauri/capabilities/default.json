@@ -48,6 +48,8 @@
     "allow-set-close-to-tray",
     "allow-quit-app",
     "allow-first-paint",
+    "allow-set-all-zoom",
+    "allow-ensure-window",
     "allow-agent-reply",
     "allow-agent-ready",
     "allow-agent-tokens",

@@ -1,16 +1,17 @@
 import { format } from "date-fns";
-import { Crosshair, Eye, GraduationCap, ListFilter, MoreHorizontal, Printer, RefreshCw, Sunrise } from "lucide-react";
+import { Crosshair, Eye, GraduationCap, LayoutGrid, ListFilter, MoreHorizontal, Printer, RefreshCw, Sunrise } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { PageHead } from "../../components/ui/PageHead";
 import { MenuItem, MenuLabel, MenuSeparator, Popover, useMenu } from "../../components/ui/Popover";
 import { currentBlocks } from "../../domain/autoPlan";
 import { calendarItems, planItems } from "../../domain/calendar";
-import { formatTime, fromLocalDate, todayLocal } from "../../domain/dates";
+import { formatTime, fromLocalDate, toLocalDate, todayLocal } from "../../domain/dates";
 import { dayLoad, dayShape, dayTimeline, freeWorkingMinutes } from "../../domain/dayPlan";
 import { isEmptyFilter, matchesFilter, parseFilter } from "../../domain/filter";
 import { hiddenAsOld, toVM } from "../../domain/taskViews";
 import type { SortBy } from "../../domain/types";
 import { vocab } from "../../domain/weekFill";
+import { keyLabel } from "../../lib/platform";
 import { useSync } from "../../lib/sync/engine";
 import { useData } from "../../stores/data";
 import { replanNow, usePlan } from "../../stores/plan";
@@ -18,6 +19,7 @@ import { useSettings } from "../../stores/settings";
 import { openPlanStudying } from "../../stores/study";
 import { openPlanning, useUi } from "../../stores/ui";
 import { GettingStartedCard } from "../help/GettingStartedCard";
+import { MatrixView } from "../matrix/MatrixView";
 import { BulkBar } from "../tasks/BulkBar";
 import { FilterBar } from "../tasks/FilterBar";
 import { OneThing } from "../tasks/OneThing";
@@ -66,10 +68,11 @@ export function TodayView({ spec }: { spec: TaskViewSpec }) {
   const events = useData((s) => s.events);
   const blocks = usePlan((s) => s.blocks);
   const query = useUi((s) => s.filters[spec.id] ?? "");
-  const adhoc = useMemo(() => parseFilter(query, new Date(), Object.values(lists).map((l) => l.name), settings.weekStart), [query, lists, settings.weekStart]);
+  const adhoc = useMemo(() => parseFilter(query, new Date(), Object.values(lists).map((l) => l.name), settings.weekStart), [query, lists, settings.weekStart, today]);
   const options = viewOptionsOf(spec.id, settings.viewOptions);
   const menu = useMenu();
   const oneThing = settings.oneThing.on;
+  const matrix = options.mode === "matrix";
   const filtered = !isEmptyFilter(adhoc);
 
   const vms = useMemo(
@@ -84,7 +87,7 @@ export function TodayView({ spec }: { spec: TaskViewSpec }) {
   const { entries, anytime, load } = useMemo(() => {
     const shown = new Set(vms.map((v) => v.task.id));
     const colorOf = (t: { listId: string }) => lists[t.listId]?.color ?? "var(--muted)";
-    const todays = plan.filter((b) => tasks[b.taskId]?.status === "open" && (!filtered || shown.has(b.taskId)) && b.start.slice(0, 10) <= today && b.end.slice(0, 10) >= today);
+    const todays = plan.filter((b) => tasks[b.taskId]?.status === "open" && (!filtered || shown.has(b.taskId)) && toLocalDate(new Date(b.start)) <= today && toLocalDate(new Date(b.end)) >= today);
     const items = [
       ...calendarItems({ tasks: vms, events: filtered ? [] : Object.values(events), colorOf, showCompleted: true }, today, today),
       ...planItems(todays, tasks, colorOf),
@@ -115,18 +118,28 @@ export function TodayView({ spec }: { spec: TaskViewSpec }) {
     <div className="flex h-full min-h-0 flex-col">
       <div className="px-[var(--gutter)] pb-[18px] pt-2">
         <PageHead title={spec.title} sub={sub}>
-          <FilterBar view={spec.id} />
-          {plannedAt && <span className="mr-1.5 text-[12.5px] text-muted tabular-nums max-[719px]:hidden">Planned at {formatTime(plannedAt, timeFormat)}</span>}
-          {settings.autoPlan.on && (
-            <button type="button" onClick={() => void replanNow()} className="btn btn-ghost text-fg-2" title="Re-plan now (Ctrl R)">
-              <RefreshCw size={15} strokeWidth={1.75} /> <span className="max-[719px]:sr-only">Re-plan</span>
+          <div data-tour="toolbar" className="flex items-center gap-1.5">
+            <FilterBar view={spec.id} />
+            {matrix && (
+              <button type="button" onClick={() => setViewOptions(spec.id, { mode: "list" })} className="btn btn-secondary">
+                Back to Today
+              </button>
+            )}
+            {plannedAt && <span className="mr-1.5 text-[12.5px] text-muted tabular-nums max-[719px]:hidden">Planned at {formatTime(plannedAt, timeFormat)}</span>}
+            {settings.autoPlan.on && (
+              <button type="button" onClick={() => void replanNow()} className="btn btn-ghost text-fg-2" title={`Re-plan now (${keyLabel("Ctrl R")})`}>
+                <RefreshCw size={15} strokeWidth={1.75} /> <span className="max-[719px]:sr-only">Re-plan</span>
+              </button>
+            )}
+            <button ref={menu.anchor} type="button" aria-label="More for Today" aria-haspopup="menu" aria-expanded={menu.open} onClick={menu.toggle} className="btn btn-ghost btn-sm icon-btn text-fg-2">
+              <MoreHorizontal size={16} strokeWidth={1.75} />
             </button>
-          )}
-          <button ref={menu.anchor} type="button" aria-label="More for Today" aria-haspopup="menu" aria-expanded={menu.open} onClick={menu.toggle} className="btn btn-ghost btn-sm icon-btn text-fg-2">
-            <MoreHorizontal size={16} strokeWidth={1.75} />
-          </button>
+          </div>
           {menu.open && (
             <Popover anchor={menu.anchor} onClose={menu.close} align="end">
+              <MenuItem icon={<LayoutGrid size={16} />} active={matrix} hint="G M" onSelect={() => (setViewOptions(spec.id, { mode: matrix ? "list" : "matrix" }), menu.close())}>
+                Matrix
+              </MenuItem>
               <MenuItem icon={<Crosshair size={16} />} active={oneThing} onSelect={() => (toggle({ oneThing: { ...settings.oneThing, on: !oneThing } }), menu.close())}>
                 One thing
               </MenuItem>
@@ -175,6 +188,10 @@ export function TodayView({ spec }: { spec: TaskViewSpec }) {
 
       {oneThing ? (
         <OneThing vms={vms} />
+      ) : matrix ? (
+        <div className="min-h-0 flex-1">
+          <MatrixView vms={vms} defaults={spec.defaults(today)} />
+        </div>
       ) : (
         <div className="flex gap-9 px-[var(--gutter)] pb-24 max-[1023px]:flex-col max-[1023px]:gap-6">
           <section aria-label="Today's plan" className="flex min-w-0 flex-1 flex-col">
@@ -188,7 +205,7 @@ export function TodayView({ spec }: { spec: TaskViewSpec }) {
                   <div className={entries.length ? "mt-4" : ""}>
                     {entries.length > 0 && <h2 className="t-label px-1 pb-1 text-muted">Anytime today</h2>}
                     {/* Rows reach 8px past the column so their checkboxes line up with the add bar, as on the other lists. */}
-                    <div className="-mx-2">
+                    <div className="-mx-2 flex max-h-[65vh] min-h-0 flex-col">
                       <TaskListView spec={spec} vms={anytime} derived={derived} options={options} flush />
                     </div>
                   </div>

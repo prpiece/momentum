@@ -214,7 +214,9 @@ export function planStudy(input: { today: LocalDate; tasks: readonly StudyTaskIn
   // 4. Cut each day into sessions.
   for (const j of jobs)
     for (const [day, s] of [...j.slots].sort(([a], [b]) => a.localeCompare(b))) {
-      const p = j.t.plan.sessionMin ? { ...prefs, sessionMin: j.t.plan.sessionMin, maxSessionMin: Math.max(prefs.maxSessionMin, j.t.plan.sessionMin) } : prefs;
+      const p = j.t.plan.sessionMin
+        ? { ...prefs, sessionMin: j.t.plan.sessionMin, minSessionMin: Math.min(prefs.minSessionMin, j.t.plan.sessionMin), maxSessionMin: Math.max(prefs.maxSessionMin, j.t.plan.sessionMin) }
+        : prefs;
       for (const minutes of sessionize(s.study, p)) wanted.push({ taskId: j.t.id, day, minutes, review: false });
       for (const minutes of sessionize(s.review, p)) wanted.push({ taskId: j.t.id, day, minutes, review: true });
     }

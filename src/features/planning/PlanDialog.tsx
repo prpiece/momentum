@@ -101,26 +101,31 @@ function Plan() {
   const hour = now.getHours();
   const hello = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
-  // Untimed tasks on today that no plan block already places.
+  // Untimed tasks on today that no plan block already places, including buffered triage/candidate choices.
+  const shown = new Map(overdue.map((vm) => [vm.task.id, choices.get(vm.task.id) ?? "keep"] as const));
   const placed = new Set(timed.flatMap((i) => (i.plan ? [i.plan.taskId] : i.source === "task" ? [i.id] : [])));
-  const anytime = plan.vms.filter((vm) => !placed.has(vm.task.id));
+  const anytime: TaskVM[] = [];
+  for (const vm of [...plan.vms, ...overdue.filter((v) => shown.get(v.task.id) === "keep"), ...candidates.filter((v) => picked.has(v.task.id))]) {
+    if (placed.has(vm.task.id)) continue;
+    placed.add(vm.task.id);
+    anytime.push(vm);
+  }
   const mine = timed.filter((i) => i.source !== "event");
   const minutes = mine.reduce((n, i) => n + minutesOf(i), 0) + anytime.reduce((n, vm) => n + (taskMinutes({ schedule: vm.schedule, durationMin: vm.task.durationMin }) ?? 0), 0);
   const count = mine.length + anytime.length;
   const last = mine.reduce<Date | null>((m, i) => (!m || i.end! > m ? i.end! : m), null);
 
   const choose = (vm: TaskVM, a: Triage) => {
-    applyTriage(vm, a, today, choices.get(vm.task.id));
     setChoices((c) => new Map(c).set(vm.task.id, a));
   };
-  // Leftovers you didn't touch go to Today.
+  // Apply buffered triage choices and picked candidates only when starting the day (Skip/Escape mutates nothing).
   const start = () => {
-    for (const vm of overdue) if (!choices.has(vm.task.id)) applyTriage(vm, "keep", today);
+    for (const vm of overdue) applyTriage(vm, choices.get(vm.task.id) ?? "keep", today);
+    for (const vm of candidates) if (picked.has(vm.task.id)) updateTask(vm.task.id, triagePatch(vm, "keep", today));
     if (count) trackFirst({ name: "day_first_scheduled", tasks_placed: count });
     trackFeature("plan:day");
     openPlanning(null);
   };
-  const shown = new Map(overdue.map((vm) => [vm.task.id, choices.get(vm.task.id) ?? "keep"] as const));
 
   return (
     <>
@@ -152,7 +157,6 @@ function Plan() {
                         checked={picked.has(vm.task.id)}
                         onChange={(e) => {
                           const on = e.target.checked;
-                          updateTask(vm.task.id, { schedule: on ? triagePatch(vm, "keep", today).schedule : vm.schedule });
                           setPicked((p) => {
                             const n = new Set(p);
                             if (on) n.add(vm.task.id);

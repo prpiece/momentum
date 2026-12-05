@@ -46,8 +46,15 @@ export function ListPresence({ listId }: { listId: string }) {
 /** Ring and name tag on a task someone else has open. */
 export function useTaskPeers(taskId: string): { color: string; label: string } | null {
   const ids = usePresence((s) => s.byTask[taskId]);
-  const first = useMembers((s) => (ids?.length ? Object.values(s.byShare).flat().find((p) => p.id === ids[0]) : undefined));
-  if (!ids || ids.length === 0) return null;
-  const name = first ? first.displayName?.split(" ")[0] || `@${first.handle}` : "Someone";
-  return { color: peerColor(ids[0]), label: ids.length > 1 ? `${name} +${ids.length - 1}` : name };
+  const byShare = useMembers((s) => s.byShare);
+  return useMemo(() => {
+    if (!ids || ids.length === 0) return null;
+    let first: Member | undefined;
+    for (const members of Object.values(byShare)) {
+      first = members.find((p) => p.id === ids[0]);
+      if (first) break;
+    }
+    const name = first ? first.displayName?.split(" ")[0] || `@${first.handle}` : "Someone";
+    return { color: peerColor(ids[0]), label: ids.length > 1 ? `${name} +${ids.length - 1}` : name };
+  }, [ids, byShare]);
 }

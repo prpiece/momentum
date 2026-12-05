@@ -3,6 +3,7 @@
  * social layer, and Join starts your own session that ends when the friend's does.
  */
 import { useEffect, useState } from "react";
+import { AppState } from "react-native";
 import { remainingMs } from "@core/domain/focus";
 import { useSync } from "@core/lib/sync/engine";
 import { setFocus, setShareFocus } from "@core/lib/sync/social";
@@ -17,8 +18,17 @@ export const joinedEnd = () => joined?.end ?? null;
 export function joinFocus(endsAt: string) {
   const end = Date.parse(endsAt);
   if (!(end > Date.now())) return;
-  startFocus("stopwatch", null);
+  if (joined) clearTimeout(joined.timeout);
   joined = { end, timeout: setTimeout(stopFocus, end - Date.now()) };
+  startFocus("stopwatch", null);
+}
+
+/** Stops an expired joined session after background/sleep froze its setTimeout. */
+export function checkJoinedFocus() {
+  if (!joined || Date.now() < joined.end) return;
+  clearTimeout(joined.timeout);
+  joined = null;
+  stopFocus();
 }
 
 let last: string | null = null;
@@ -30,7 +40,7 @@ function publish(end: string | null) {
 
 /** Call once from boot: tells the server when a focus phase is running and when it ends (null otherwise). */
 export function startFocusPublishing() {
-  useFocus.subscribe((s, p) => {
+  const unsub = useFocus.subscribe((s, p) => {
     const t = s.timer;
     if (t === p.timer) return;
     if (t.status !== "running" && joined) {
@@ -41,6 +51,8 @@ export function startFocusPublishing() {
     const end = joined?.end ?? (t.mode === "pomodoro" ? Date.now() + (remainingMs(t, Date.now(), useSettings.getState().settings.pomodoro) ?? 0) : null);
     publish(end ? new Date(end).toISOString() : null);
   });
+  const app = AppState.addEventListener("change", (s) => s === "active" && checkJoinedFocus());
+  return () => (unsub(), app.remove());
 }
 
 /** The "Let friends see when I'm focusing" switch: read from the profile, written through the shared call. */

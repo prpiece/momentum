@@ -18,7 +18,7 @@ export function freeMinutes(date: LocalDate, hours: readonly (readonly HourRange
   for (const r of hours[fromLocalDate(date).getDay()] ?? []) {
     const from = atLocalTime(date, r.start).getTime();
     let to = atLocalTime(date, r.end).getTime();
-    if (to <= from) to += 86_400_000;
+    if (to <= from) to = atLocalTime(addDaysLocal(date, 1), r.end).getTime();
     // Merge the busy parts inside this range so overlapping events count once.
     const inside = spans.filter(([s, e]) => e > from && s < to).map(([s, e]) => [Math.max(s, from), Math.min(e, to)]).sort((a, b) => a[0] - b[0]);
     let covered = 0;

@@ -1,6 +1,6 @@
 import { INBOX_ID } from "../domain/types";
 import type { ImportPlan } from "../domain/importPlan";
-import { addFolder, addList, addSection, addTask, ensureTags, removeFolder, removeList, removeSection, removeTag, useData } from "./data";
+import { addFolder, addList, addSection, addTask, ensureTags, purgeTasks, removeFolder, removeList, removeSection, removeTag, useData } from "./data";
 import { pushUndo } from "./undo";
 
 /**
@@ -15,10 +15,15 @@ export function applyImportPlan(plan: ImportPlan): void {
 
   const folders = new Map(plan.folders.map((name) => [name, addFolder(name)?.id ?? null]));
   const lists = new Map(plan.lists.map((l) => [l.id, l.inbox ? INBOX_ID : addList(l.name, l.folder ? (folders.get(l.folder) ?? null) : null).id]));
-  const sections = new Map(plan.sections.map((s) => [s.id, addSection(lists.get(s.list) ?? "", s.name).id]));
+  const sections = new Map<string, string>();
+  for (const s of plan.sections) {
+    const listId = lists.get(s.list);
+    if (listId) sections.set(s.id, addSection(listId, s.name).id);
+  }
   const tagIds = new Map(plan.tasks.flatMap((t) => t.tags).map((n) => [n.toLowerCase(), ensureTags([n])[0]]));
 
   const tasks = new Map<string, string>();
+  const inboxTasks: string[] = [];
   plan.tasks.forEach((t, i) => {
     const listId = lists.get(t.list);
     if (!listId) return;
@@ -41,6 +46,7 @@ export function applyImportPlan(plan: ImportPlan): void {
       sortOrder: i,
     });
     tasks.set(t.id, created.id);
+    if (listId === INBOX_ID) inboxTasks.push(created.id);
   });
 
   const made = {
@@ -48,9 +54,11 @@ export function applyImportPlan(plan: ImportPlan): void {
     sections: [...sections.values()],
     folders: [...folders.values()].flatMap((id) => (id && !oldFolders.has(id) ? [id] : [])),
     tags: Object.keys(useData.getState().tags).filter((id) => !oldTags.has(id)),
+    inboxTasks,
   };
   const n = tasks.size;
   pushUndo(`Imported ${n} task${n === 1 ? "" : "s"} in ${made.lists.length} list${made.lists.length === 1 ? "" : "s"}`, () => {
+    if (made.inboxTasks.length) purgeTasks(made.inboxTasks);
     made.sections.forEach(removeSection);
     made.lists.forEach(removeList);
     made.tags.forEach(removeTag);

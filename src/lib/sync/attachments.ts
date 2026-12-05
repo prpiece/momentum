@@ -4,7 +4,7 @@
  * A device missing an image downloads it. Shared with the phone: each app passes its own file access.
  */
 import { attachmentRefs, imageType, isAttachmentName, MAX_IMAGE_BYTES, toUpload, uploadOutcome } from "../../domain/attachments";
-import { setLocalState, state, useSync } from "./engine";
+import { state, updateLocalState, useSync } from "./engine";
 import { supabase } from "./supabase";
 
 const bucket = () => supabase.storage.from("attachments");
@@ -12,13 +12,26 @@ const remote = (name: string) => `notes/${name}`;
 /** Names this device has settled with the server (uploaded, or downloaded from it), per account. */
 const settledKey = (account: string) => `attachments_settled:${account}`;
 
-async function readSettled(account: string): Promise<Set<string>> {
+function parseSettled(raw: string | null): Set<string> {
   try {
-    const v: unknown = JSON.parse((await state(settledKey(account))) ?? "[]");
+    const v: unknown = JSON.parse(raw ?? "[]");
     return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
   } catch {
     return new Set(); // a bad list costs one duplicate upload per image, which the server refuses
   }
+}
+
+async function readSettled(account: string): Promise<Set<string>> {
+  return parseSettled(await state(settledKey(account)));
+}
+
+function mergeSettled(account: string, add: Iterable<string>, drop: Iterable<string> = []) {
+  return updateLocalState(settledKey(account), (raw) => {
+    const cur = parseSettled(raw);
+    for (const n of drop) cur.delete(n);
+    for (const n of add) cur.add(n);
+    return JSON.stringify([...cur]);
+  });
 }
 
 export type LocalImages = { list(): Promise<string[]>; read(name: string): Promise<Blob> };
@@ -36,21 +49,21 @@ export async function uploadNoteImages(files: LocalImages, descriptions: Iterabl
   try {
     const refs = attachmentRefs(descriptions);
     const settled = await readSettled(account);
-    const size = settled.size;
+    const dropped: string[] = [];
     // Names no note references any more drop out, so the list stays the size of the notes.
-    for (const n of settled) if (!refs.has(n)) settled.delete(n);
-    let changed = settled.size !== size;
+    for (const n of settled) if (!refs.has(n)) settled.delete(n), dropped.push(n);
+    const added: string[] = [];
     for (const name of toUpload(refs, await files.list(), settled)) {
       try {
         const blob = await files.read(name);
         const type = imageType(name);
         const ok = blob.size > MAX_IMAGE_BYTES || !type ? "done" : uploadOutcome((await bucket().upload(remote(name), blob, { contentType: type, upsert: false })).error);
-        if (ok === "done") settled.add(name), (changed = true);
+        if (ok === "done") settled.add(name), added.push(name);
       } catch (err) {
         console.warn(`Note image ${name} didn't upload; retrying next sync`, err);
       }
     }
-    if (changed) await setLocalState(settledKey(account), JSON.stringify([...settled]));
+    if (added.length || dropped.length) await mergeSettled(account, added, dropped);
   } finally {
     uploading = false;
   }
@@ -63,9 +76,7 @@ export async function downloadNoteImage(name: string): Promise<Blob | null> {
   const { data, error } = await bucket().download(remote(name));
   if (error || !data || data.size > MAX_IMAGE_BYTES) return null;
   // Came from the server, so this device needn't upload it back.
-  const settled = await readSettled(account);
-  settled.add(name);
-  await setLocalState(settledKey(account), JSON.stringify([...settled]));
+  await mergeSettled(account, [name]);
   return data;
 }
 

@@ -24,26 +24,29 @@ export function StepTasks({ onSkip, onNext, onImported }: { onSkip: () => void; 
   const plan = async () => {
     if (!tasks.length || busy) return;
     setBusy(true);
-    const made = tasks.map((t) => addTask({ title: t.title, durationMin: t.durationMin, deadline: t.deadline }, "bottom"));
-    const { settings, update } = useSettings.getState();
-    // The planner needs auto-plan on to place the tasks.
-    if (!settings.autoPlan.on) update({ autoPlan: { ...settings.autoPlan, on: true } });
-    const result = await replan();
-    const mine = new Set(made.map((t) => t.id));
-    const blocks = (result?.blocks ?? []).filter((b) => mine.has(b.key));
-    const perDay = new Map<string, number>();
-    for (const b of blocks) perDay.set(dayOf(b.start), (perDay.get(dayOf(b.start)) ?? 0) + (Date.parse(b.end) - Date.parse(b.start)) / 60_000);
-    const busiest = [...perDay].sort((a, b) => b[1] - a[1])[0];
-    const split = blocks.find((b) => b.chunks > 1);
-    setBusy(false);
-    onNext({
-      kind: "week",
-      count: tasks.length,
-      minutes: tasks.reduce((n, t) => n + t.durationMin, 0),
-      unplaced: (result?.unplaced ?? []).filter((u) => mine.has(u.key)).length,
-      busiest: busiest ? `${WEEKDAY.format(new Date(busiest[0]))} is the busiest day, with ${hoursText(busiest[1])} booked.` : null,
-      split: split ? `${made.find((t) => t.id === split.key)?.title ?? "A task"} is split into ${split.chunks} blocks.` : null,
-    });
+    try {
+      const made = tasks.map((t) => addTask({ title: t.title, durationMin: t.durationMin, deadline: t.deadline }, "bottom"));
+      const { settings, update } = useSettings.getState();
+      // The planner needs auto-plan on to place the tasks.
+      if (!settings.autoPlan.on) update({ autoPlan: { ...settings.autoPlan, on: true } });
+      const result = await replan();
+      const mine = new Set(made.map((t) => t.id));
+      const blocks = (result?.blocks ?? []).filter((b) => mine.has(b.key));
+      const perDay = new Map<string, number>();
+      for (const b of blocks) perDay.set(dayOf(b.start), (perDay.get(dayOf(b.start)) ?? 0) + (Date.parse(b.end) - Date.parse(b.start)) / 60_000);
+      const busiest = [...perDay].sort((a, b) => b[1] - a[1])[0];
+      const split = blocks.find((b) => b.chunks > 1);
+      onNext({
+        kind: "week",
+        count: tasks.length,
+        minutes: tasks.reduce((n, t) => n + t.durationMin, 0),
+        unplaced: (result?.unplaced ?? []).filter((u) => mine.has(u.key)).length,
+        busiest: busiest ? `${WEEKDAY.format(new Date(busiest[0]))} is the busiest day, with ${hoursText(busiest[1])} booked.` : null,
+        split: split ? `${made.find((t) => t.id === split.key)?.title ?? "A task"} is split into ${split.chunks} blocks.` : null,
+      });
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (

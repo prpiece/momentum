@@ -22,7 +22,7 @@ import type { CalendarEvent, CalProvider, Change, LinkedAccount, Mapped } from "
 
 export type Env = Partial<Record<
   | "SUPABASE_URL" | "SUPABASE_SERVICE_ROLE_KEY" | "GOOGLE_CLIENT_ID" | "GOOGLE_CLIENT_SECRET" | "MS_CLIENT_ID" | "MS_CLIENT_SECRET"
-  | "MS_TENANT" | "CALENDAR_TOKEN_KEY" | "CALENDAR_STATE_SECRET" | "CALENDAR_CRON_SECRET" | "CALENDAR_PUBLIC_URL",
+  | "MS_TENANT" | "CALENDAR_TOKEN_KEY" | "CALENDAR_STATE_SECRET" | "CALENDAR_CRON_SECRET" | "CALENDAR_PUBLIC_URL" | "CALENDAR_DEV_ORIGIN",
   string>>;
 export type Opts = { fetch?: typeof fetch; waitUntil?: (p: Promise<unknown>) => void; now?: () => number };
 
@@ -32,8 +32,9 @@ const toHex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(1
 const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const b64url = (b: Uint8Array) => b64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-/** The desktop webview origins (and the dev server). The phone sends no Origin; /connect and /confirm are plain navigations and need no CORS. */
-const APP_ORIGINS = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost", "http://localhost:1420"];
+/** The desktop webview origins. Dev server origin is gated behind CALENDAR_DEV_ORIGIN=1. */
+const APP_ORIGINS = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"];
+const DEV_ORIGIN = "http://localhost:1420";
 const CORS = { "access-control-allow-headers": "authorization, content-type, apikey, x-client-info", "access-control-allow-methods": "GET, POST, OPTIONS" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const page = (text: string, status = 200) => new Response(text, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
@@ -247,7 +248,13 @@ async function accessFor(c: Ctx, a: Account): Promise<string> {
   const refresh = await unseal(c.env.CALENDAR_TOKEN_KEY, data.refresh_token, a.id);
   const t = await tokenCall(c.f, cr, { grant_type: "refresh_token", refresh_token: refresh, ...(a.provider === "microsoft" ? { scope: cr.scope } : {}) }, "refresh");
   // Microsoft rotates refresh tokens; keep the newest.
-  if (t.refresh && t.refresh !== refresh) await c.db.from("calendar_tokens").update({ refresh_token: await seal(c.env.CALENDAR_TOKEN_KEY, t.refresh, a.id) }).eq("account_id", a.id);
+  if (t.refresh && t.refresh !== refresh) {
+    const { error } = await c.db.from("calendar_tokens").update({ refresh_token: await seal(c.env.CALENDAR_TOKEN_KEY, t.refresh, a.id) }).eq("account_id", a.id);
+    if (error) {
+      console.error("calendar refresh token persist failed", a.provider, String(error.code ?? error.message ?? "").slice(0, 80));
+      throw error;
+    }
+  }
   return t.access;
 }
 
@@ -662,7 +669,7 @@ const CRON_BATCH = 25;
 export async function handle(req: Request, env: Env, opts: Opts = {}): Promise<Response> {
   const res = await route(req, env, opts);
   const origin = req.headers.get("origin");
-  if (!origin || !APP_ORIGINS.includes(origin)) return res;
+  if (!origin || (!APP_ORIGINS.includes(origin) && !(env.CALENDAR_DEV_ORIGIN === "1" && origin === DEV_ORIGIN))) return res;
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries({ ...CORS, "access-control-allow-origin": origin, vary: "origin" })) out.headers.set(k, v);
   return out;
@@ -691,9 +698,21 @@ async function route(req: Request, env: Env, opts: Opts): Promise<Response> {
     const user = await userOf(req, db);
     if (!user) return json({ error: "sign in" }, 401);
     if (req.method === "POST" && verb === "connect" && isProvider(arg)) return await startConnect(c, user, arg);
-    if (req.method === "GET" && verb === "list") return await list(c, user);
-    if (req.method === "POST" && verb === "calendars" && isProvider(arg)) return await choose(c, user, arg, await req.json().catch(() => null), opts);
-    if (req.method === "POST" && verb === "disconnect" && isProvider(arg)) return await disconnect(c, user, arg, await req.json().catch(() => null));
+    if (req.method === "GET" && verb === "list") {
+      const { data: allowed } = await db.rpc("hit_rate", { p_key: `calendar-list:${user}`, p_max: 60, p_window: "1 hour" });
+      if (!allowed) return json({ error: "too many requests" }, 429);
+      return await list(c, user);
+    }
+    if (req.method === "POST" && verb === "calendars" && isProvider(arg)) {
+      const { data: allowed } = await db.rpc("hit_rate", { p_key: `calendar-choose:${user}`, p_max: 60, p_window: "1 hour" });
+      if (!allowed) return json({ error: "too many requests" }, 429);
+      return await choose(c, user, arg, await req.json().catch(() => null), opts);
+    }
+    if (req.method === "POST" && verb === "disconnect" && isProvider(arg)) {
+      const { data: allowed } = await db.rpc("hit_rate", { p_key: `calendar-disconnect:${user}`, p_max: 20, p_window: "1 hour" });
+      if (!allowed) return json({ error: "too many requests" }, 429);
+      return await disconnect(c, user, arg, await req.json().catch(() => null));
+    }
     if (req.method === "POST" && verb === "sync") {
       const { data: allowed } = await db.rpc("hit_rate", { p_key: `calendar-sync:${user}`, p_max: 120, p_window: "1 hour" });
       if (!allowed) return json({ error: "too many syncs" }, 429);

@@ -14,7 +14,8 @@ export async function openDatabase(): Promise<Driver> {
   const db = await SQLite.openDatabaseAsync("momentum.db");
   path = db.databasePath;
   // Desktop's sqlx turns foreign keys on; deletes rely on their cascades.
-  await db.execAsync("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+  // busy_timeout avoids immediate SQLITE_BUSY when foreground queries overlap VACUUM INTO or background refresh.
+  await db.execAsync("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
   const current = (await db.getFirstAsync<{ user_version: number }>("PRAGMA user_version"))?.user_version ?? 0;
   for (const m of MIGRATIONS.filter((m) => m.version > current)) {
     try {

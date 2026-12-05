@@ -36,7 +36,7 @@ export function FocusingNow() {
         return (
           <div key={friend.id} className="flex items-center gap-3 rounded-card border border-border px-3 py-2.5">
             <span aria-hidden className="relative grid size-[34px] shrink-0 place-items-center rounded-full bg-fg text-[length:var(--fs-sm)] font-semibold uppercase text-bg">
-              {(friend.displayName || friend.handle).slice(0, 2)}
+              {friend.avatar ? <img src={friend.avatar} alt="" className="size-full rounded-full object-cover" /> : (friend.displayName || friend.handle).slice(0, 2)}
               <span className="absolute -bottom-px -right-px size-2.5 rounded-full border-2 border-surface bg-success" />
             </span>
             <span className="flex min-w-0 flex-1 flex-col">

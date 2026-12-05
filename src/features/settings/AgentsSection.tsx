@@ -50,8 +50,10 @@ function LocalAgents() {
 }
 
 function RemoteAgents() {
-  const [agents, setAgents] = useState<api.RemoteAgent[] | null>(null);
-  const load = useCallback(() => void api.myAgents().then(setAgents, () => setAgents(null)), []);
+  const [agents, setAgents] = useState<api.RemoteAgent[] | "loading" | "error">("loading");
+  const load = useCallback(() => {
+    void api.myAgents().then(setAgents, () => setAgents("error"));
+  }, []);
   useEffect(load, [load]);
   const act = async (fn: () => Promise<void>, fallback: string) => {
     try {
@@ -67,7 +69,7 @@ function RemoteAgents() {
   return (
     <div>
       <span className="font-medium">Signed in to your account</span>
-      {agents?.length ? (
+      {Array.isArray(agents) && agents.length ? (
         <ul className="mt-1 divide-y divide-border">
           {agents.map((a) => (
             <ConnectionRow key={a.id} name={a.name} detail={`${a.clientName && a.clientName !== a.name ? `${a.clientName} · ` : ""}${accessLabel(a.scopes)} · ${lastUsedLabel(a.lastUsedAt)}`} sourceId={a.id} onRename={(name) => void act(() => api.renameAgent(a.id, name), "Couldn't rename it.")} onRevoke={() => void revoke(a)} revokeLabel="Disconnect">
@@ -77,7 +79,9 @@ function RemoteAgents() {
           ))}
         </ul>
       ) : (
-        <p className="mt-1 text-[length:var(--fs-sm)] text-muted">{agents ? "No agents have signed in to your account." : "Couldn't load the agents signed in to your account."}</p>
+        <p className="mt-1 text-[length:var(--fs-sm)] text-muted">
+          {agents === "loading" ? "Loading…" : agents === "error" ? "Couldn't load the agents signed in to your account." : "No agents have signed in to your account."}
+        </p>
       )}
       <div className="mt-3">
         <AddMomentumTo />

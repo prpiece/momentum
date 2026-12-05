@@ -154,8 +154,18 @@ export function autoPlan(input: PlanInput): Plan {
     );
   const clashes = (x: Span) => taken.some((o) => x.s < o.e + buf && x.e > o.s - buf);
   const reserve = (it: PlanItem, p: Placed) => {
-    taken.push(p);
-    placed.set(it.key, [...(placed.get(it.key) ?? []), p]);
+    // Keep `taken` sorted by `s` so `fill()` scans without re-sorting per window.
+    let lo = 0;
+    let hi = taken.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (taken[mid].s <= p.s) lo = mid + 1;
+      else hi = mid;
+    }
+    taken.splice(lo, 0, p);
+    let list = placed.get(it.key);
+    if (!list) placed.set(it.key, (list = []));
+    list.push(p);
     add(p.day, mins(p));
     if (it.group !== null) add(`${it.group}|${p.day}`, mins(p));
   };
@@ -233,7 +243,7 @@ export function autoPlan(input: PlanInput): Plan {
         let cur = Math.max(w.s, from);
         // Free gaps of the window, between taken spans padded by the buffer.
         const gaps: Span[] = [];
-        for (const o of [...taken].sort((a, b) => a.s - b.s)) {
+        for (const o of taken) {
           if (o.e + buf <= cur) continue;
           if (o.s - buf >= w.e) break;
           if (o.s - buf > cur) gaps.push({ s: cur, e: o.s - buf });

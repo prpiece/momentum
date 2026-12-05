@@ -58,7 +58,7 @@ export function useCalendarItems(from: LocalDate, to: LocalDate): CalItem[] {
         const start = new Date(s.startAt);
         const end = new Date(s.endAt);
         const startDate = toLocalDate(start);
-        const endDate = toLocalDate(new Date(end.getTime() - 1));
+        const endDate = end.getTime() > start.getTime() ? toLocalDate(new Date(end.getTime() - 1)) : startDate;
         if (endDate < from || startDate > to) continue;
         const task = s.taskId ? derived.byId.get(s.taskId)?.task : undefined;
         items.push({ uid: `focus:${s.id}`, source: "focus", id: s.id, key: null, title: task ? `Focus: ${task.title}` : "Focus", allDay: false, startDate, endDate, start, end, color: "var(--prio-high)", done: false, recurring: false, readOnly: true, priority: 0 });

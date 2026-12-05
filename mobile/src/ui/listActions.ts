@@ -24,7 +24,7 @@ export async function newListOrFolder(folderId: string | null = null) {
   router.push({ pathname: "/browse/list/[id]", params: { id: l.id } });
 }
 
-export async function listMenu(l: TaskList, colorOf: (v: string) => string) {
+export async function listMenu(l: TaskList, colorOf: (v: string) => string, onRemoved?: () => void) {
   const folders = Object.values(useData.getState().folders);
   const role = roleFor(useSocial.getState().shares, useData.getState().lists, useData.getState().folders, l.id);
   // Owners manage the list; members only open its sharing (D262).
@@ -41,7 +41,7 @@ export async function listMenu(l: TaskList, colorOf: (v: string) => string) {
   else if (action === "sections") await sectionsMenu(l);
   else if (action === "archive") {
     updateList(l.id, { archived: true });
-    router.canGoBack() && router.back();
+    onRemoved?.();
   } else if (action === "rename") {
     const name = await askText("Rename list", { value: l.name });
     if (name) updateList(l.id, { name });
@@ -55,18 +55,19 @@ export async function listMenu(l: TaskList, colorOf: (v: string) => string) {
     const n = Object.values(useData.getState().tasks).filter((t) => t.listId === l.id && !t.deletedAt).length;
     Alert.alert(`Delete “${l.name}”?`, n ? `Its ${n} task${n > 1 ? "s are" : " is"} deleted too, on every device.` : "It's empty.", [
       { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => (router.canGoBack() && router.back(), withStructureUndo(`Deleted “${l.name}”`, () => removeList(l.id))) },
+      { text: "Delete", style: "destructive", onPress: () => (onRemoved?.(), withStructureUndo(`Deleted “${l.name}”`, () => removeList(l.id))) },
     ]);
   }
 }
 
 export async function folderMenu(f: Folder) {
-  const action = await choose(f.name, [
-    { value: "share", label: "Share", icon: "users" },
+  const role = useSocial.getState().shares.find((s) => s.kind === "folder" && s.containerId === f.id)?.role;
+  const manage: Choice<string>[] = role === "viewer" || role === "editor" ? [] : [
     { value: "list", label: "New list in this folder", icon: "plus" },
     { value: "rename", label: "Rename", icon: "edit-2" },
     { value: "delete", label: "Delete folder", detail: "Lists are kept", icon: "trash-2", danger: true },
-  ]);
+  ];
+  const action = await choose<string>(f.name, [{ value: "share", label: role ? "Sharing" : "Share", icon: "users" }, ...manage]);
   if (action === "share") router.push({ pathname: "/share", params: { kind: "folder", id: f.id } });
   else if (action === "list") {
     const name = await askText("New list", { placeholder: "Chemistry", confirm: "Create" });

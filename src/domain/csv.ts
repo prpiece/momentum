@@ -35,9 +35,9 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
-/** A cell: quoted when it needs it, and a leading = + - @ is defused so a spreadsheet won't run it as a formula. */
+/** A cell: quoted when it needs it, and leading tabs, CRs, or formula prefixes (= + - @, even after whitespace) are defused. */
 const cell = (v: string) => {
-  const t = /^[=+\-@]/.test(v) ? `'${v}` : v;
+  const t = /^[\t\r]|^[\s]*[=+\-@]/.test(v) ? `'${v}` : v;
   return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
 };
 

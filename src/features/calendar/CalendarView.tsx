@@ -1,6 +1,6 @@
 import { Tip } from "../../components/ui/Tip";
 import { ChevronDown, ChevronLeft, ChevronRight, PanelRight, SlidersHorizontal, X } from "lucide-react";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { MenuItem, MenuLabel, MenuSeparator, Popover, useMenu } from "../../components/ui/Popover";
 import { Switch } from "../../components/ui/Switch";
 import { PageHead } from "../../components/ui/PageHead";
@@ -28,6 +28,19 @@ const LABEL: Record<CalView, [string, string]> = {
   agenda: ["Agenda", "A"],
 };
 const KEY_VIEW: Record<string, CalView> = { d: "day", x: "5day", w: "week", m: "month", a: "agenda" };
+const NARROW_QUERY = "(max-width: 899px)";
+
+function useIsNarrow() {
+  const [narrow, setNarrow] = useState(() => (typeof window !== "undefined" ? window.matchMedia(NARROW_QUERY).matches : false));
+  useEffect(() => {
+    const mql = window.matchMedia(NARROW_QUERY);
+    const onChange = (e: MediaQueryListEvent) => setNarrow(e.matches);
+    setNarrow(mql.matches);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+  return narrow;
+}
 
 export function CalendarView() {
   const settings = useSettings((s) => s.settings);
@@ -50,6 +63,17 @@ export function CalendarView() {
   const head = useMemo(() => calendarHead(span ? "5day" : view, days, anchor, settings.weekStart, deadlinesInMonth(items, anchor)), [span, view, days, anchor, settings.weekStart, items]);
   const options = useMenu();
   const viewMenu = useMenu();
+  const isNarrow = useIsNarrow();
+  const [narrowPanelOpen, setNarrowPanelOpen] = useState(false);
+  useEffect(() => {
+    if (!isNarrow) setNarrowPanelOpen(false);
+  }, [isNarrow]);
+  const panelOpen = isNarrow ? narrowPanelOpen : cal.arrangeOpen;
+  const togglePanel = () => (isNarrow ? setNarrowPanelOpen((o) => !o) : setCal({ arrangeOpen: !cal.arrangeOpen }));
+  const closePanel = useCallback(() => {
+    if (isNarrow) setNarrowPanelOpen(false);
+    else setCal({ arrangeOpen: false });
+  }, [isNarrow, setCal]);
 
   useViewKeys(
     useCallback(
@@ -71,21 +95,21 @@ export function CalendarView() {
   };
 
   return (
-    <div className="flex h-full min-h-0">
+    <div className="relative flex h-full min-h-0 overflow-hidden">
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="px-[var(--gutter)] pb-4 pt-2">
+        <div className="shrink-0 px-[var(--gutter)] pb-4 pt-2 max-[719px]:pb-2.5 max-[719px]:pt-1">
           <PageHead title={head.title} sub={head.sub}>
             {settings.autoPlan.on && (
-              <button type="button" onClick={() => void replanNow()} className="btn btn-ghost" title="Plan the unplanned work now">
+              <button type="button" onClick={() => void replanNow()} className="btn btn-ghost shrink-0 whitespace-nowrap" title="Plan the unplanned work now">
                 Re-plan
               </button>
             )}
             {span && (
-              <button type="button" onClick={() => setCalSpan(null)} title="Back to the selected view" aria-pressed="true" className="anim-pop btn btn-ghost btn-sm max-[959px]:hidden">
+              <button type="button" onClick={() => setCalSpan(null)} title="Back to the selected view" aria-pressed="true" className="anim-pop btn btn-ghost btn-sm shrink-0 max-[959px]:hidden">
                 {span} days <X size={14} strokeWidth={1.75} />
               </button>
             )}
-            <div role="radiogroup" aria-label="Calendar view" className="seg max-[959px]:hidden">
+            <div role="radiogroup" aria-label="Calendar view" className="seg shrink-0 max-[959px]:hidden">
               {CAL_VIEWS.filter((v) => v !== "5day" || (!span && view === "5day")).map((v) => (
                 <button
                   key={v}
@@ -101,7 +125,7 @@ export function CalendarView() {
               ))}
             </div>
             {/* Narrow windows: the views collapse to one menu button (it also shows a dragged day span). */}
-            <button ref={viewMenu.anchor} type="button" aria-label="Calendar view" aria-haspopup="menu" aria-expanded={viewMenu.open} onClick={viewMenu.toggle} className="btn btn-secondary min-[960px]:hidden">
+            <button ref={viewMenu.anchor} type="button" aria-label="Calendar view" aria-haspopup="menu" aria-expanded={viewMenu.open} onClick={viewMenu.toggle} className="btn btn-secondary shrink-0 whitespace-nowrap min-[960px]:hidden">
               {span ? `${span} days` : LABEL[view][0]} <ChevronDown size={14} strokeWidth={1.75} />
             </button>
             {viewMenu.open && (
@@ -113,7 +137,7 @@ export function CalendarView() {
                 ))}
               </Popover>
             )}
-            <div className="ml-1 flex items-center overflow-hidden rounded-[9px] border border-border bg-surface">
+            <div className="flex shrink-0 items-center overflow-hidden rounded-[9px] border border-border bg-surface min-[720px]:ml-1">
               <Tip label="Previous (←)">
                 <button type="button" aria-label="Previous" onClick={() => setCalAnchor(step(anchor, -1))} className="grid h-[30px] w-8 place-items-center hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent-text">
                   <ChevronLeft size={16} strokeWidth={1.75} />
@@ -129,12 +153,12 @@ export function CalendarView() {
               </Tip>
             </div>
             <Tip label="View options">
-              <button ref={options.anchor} type="button" aria-label="View options" onClick={options.toggle} className="btn btn-ghost icon-btn">
+              <button ref={options.anchor} type="button" aria-label="View options" aria-haspopup="dialog" aria-expanded={options.open} onClick={options.toggle} className="btn btn-ghost icon-btn shrink-0">
                 <SlidersHorizontal size={16} strokeWidth={1.75} />
               </button>
             </Tip>
             <Tip label="Not planned yet">
-              <button type="button" aria-label="Arrange tasks panel" aria-pressed={cal.arrangeOpen} onClick={() => setCal({ arrangeOpen: !cal.arrangeOpen })} className={`btn btn-ghost icon-btn shrink-0 ${cal.arrangeOpen ? "is-on" : ""}`}>
+              <button type="button" aria-label="Arrange tasks panel" aria-pressed={panelOpen} onClick={togglePanel} className={`btn btn-ghost icon-btn shrink-0 ${panelOpen ? "is-on" : ""}`}>
                 <PanelRight size={16} strokeWidth={1.75} />
               </button>
             </Tip>
@@ -191,13 +215,13 @@ export function CalendarView() {
           // Grid plus the Day brief, or the grid up to the Arrange panel: both sides filled, never a centred island (D209).
           <div className="@container/day flex min-h-0 flex-1">
             <TimeGrid days={days} items={items} onViewDay={openDay} />
-            {!cal.arrangeOpen && <DayBrief day={days[0]} items={items} />}
+            {!panelOpen && <DayBrief day={days[0]} items={items} />}
           </div>
         ) : (
           <TimeGrid days={days} items={items} onViewDay={openDay} />
         )}
       </div>
-      {cal.arrangeOpen && <SidePanel weekStart={settings.weekStart} visible={days} onClose={() => setCal({ arrangeOpen: false })} />}
+      {panelOpen && <SidePanel weekStart={settings.weekStart} visible={days} overlay={isNarrow} onClose={closePanel} />}
     </div>
   );
 }

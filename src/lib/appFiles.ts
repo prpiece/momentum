@@ -34,7 +34,7 @@ export const deleteImage = (kind: ImageFolder, name: string) => invoke<void>("de
 
 /** URL the webview can load; null in the browser build (no files there). */
 export async function imageUrl(kind: ImageFolder, name: string): Promise<string | null> {
-  if (!isTauri || (kind === "attachments" && !isAttachmentName(name))) return null;
+  if (!isTauri || !isAttachmentName(name)) return null;
   const dir = await dirOf(kind);
   return convertFileSrc(`${dir}${dir.includes("\\") ? "\\" : "/"}${name}`);
 }

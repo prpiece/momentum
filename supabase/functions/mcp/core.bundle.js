@@ -2451,8 +2451,9 @@ function isLocalDate(v) {
 	const d = new Date(+m[1], +m[2] - 1, +m[3]);
 	return d.getFullYear() === +m[1] && d.getMonth() === +m[2] - 1 && d.getDate() === +m[3];
 }
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
 function isInstant(v) {
-	return typeof v === "string" && v.includes("T") && !Number.isNaN(Date.parse(v));
+	return typeof v === "string" && INSTANT.test(v) && !Number.isNaN(Date.parse(v));
 }
 const toLocalDate = (d) => format(d, "yyyy-MM-dd");
 /** Local midnight of a calendar date. */
@@ -5542,9 +5543,10 @@ function splitSeries(series, key, newId, now) {
 		recurrence: {
 			rule: serialize(opts.count ? {
 				...opts,
-				count: opts.count - before
+				count: Math.max(1, opts.count - before)
 			} : opts, zoned(cut)),
-			exdates: rec.exdates.filter((k) => k >= key)
+			exdates: rec.exdates.filter((k) => k >= key),
+			tz: rec.tz ?? null
 		},
 		createdAt: now,
 		updatedAt: now
@@ -5565,7 +5567,8 @@ function splitSeries(series, key, newId, now) {
 			...series,
 			recurrence: {
 				rule: serialize(headOpts, zoned(x.rrule.options.dtstart)),
-				exdates: rec.exdates.filter((k) => k < key)
+				exdates: rec.exdates.filter((k) => k < key),
+				tz: rec.tz ?? null
 			},
 			updatedAt: now
 		},
@@ -5596,7 +5599,9 @@ function shiftSeries(t, key, to) {
 	const days = daysBetween(from, toDate);
 	const rec = t.recurrence;
 	const opts = rec ? parse(rec.rule) : {};
-	const byday = days % 7 !== 0 && Array.isArray(opts.byweekday) && opts.byweekday.length ? opts.byweekday : null;
+	const rawByday = Array.isArray(opts.byweekday) && opts.byweekday.length ? opts.byweekday : null;
+	const monthlyNth = opts.freq === RRule.MONTHLY && rawByday?.some((w) => w.n != null);
+	const byday = rawByday && (days % 7 !== 0 || monthlyNth && days !== 0) ? rawByday : null;
 	const fromWd = weekdayOf(from);
 	const moves = (date) => !byday || weekdayOf(date) === fromWd;
 	const time = to.kind === "timed" ? hhmm(new Date(to.start)) : null;
@@ -5605,10 +5610,17 @@ function shiftSeries(t, key, to) {
 		date
 	};
 	const remap = (k) => {
+		const second = k.endsWith("#2");
 		const d = moves(k.slice(0, 10)) ? addDaysLocal(k.slice(0, 10), days) : k.slice(0, 10);
-		return time ? `${d}T${time}` : d;
+		if (!time) return d;
+		const base = `${d}T${time}`;
+		if (!second) return base;
+		const first = atLocalTime(d, time);
+		return [60, 30].some((m) => wallKey(new Date(first.getTime() + m * 6e4)) === `${base}#2`) ? `${base}#2` : base;
 	};
 	const toWd = weekdayOf(toDate);
+	const toNth = Math.floor((Number(toDate.slice(8, 10)) - 1) / 7) + 1;
+	const isLastInMonth = addDaysLocal(toDate, 7).slice(0, 7) !== toDate.slice(0, 7);
 	const schedule = at(byday ? a : addDaysLocal(a, days));
 	const tz = rec && schedule.kind === "timed" ? RRule.parseString(rec.rule).tzid : null;
 	const zoned = tz && isZone(tz) && schedule.kind === "timed" ? {
@@ -5617,7 +5629,11 @@ function shiftSeries(t, key, to) {
 	} : void 0;
 	const rule = byday ? serialize({
 		...opts,
-		byweekday: [...new Map(byday.map((w) => w.weekday === fromWd ? new Weekday$1(toWd, w.n) : w).map((w) => [`${w.weekday}:${w.n ?? ""}`, w])).values()]
+		byweekday: [...new Map(byday.map((w) => {
+			if (w.weekday !== fromWd) return w;
+			const n = w.n == null ? void 0 : w.n === -1 && isLastInMonth ? -1 : toNth;
+			return new Weekday$1(toWd, n);
+		}).map((w) => [`${w.weekday}:${w.n ?? ""}`, w])).values()]
 	}, zoned) : rec?.rule;
 	return {
 		schedule,
@@ -6007,6 +6023,36 @@ const FEATURES = [
 		icon: "list",
 		group: "Tasks",
 		since: "1.3.0",
+		core: false,
+		commands: []
+	},
+	{
+		id: "list-presence",
+		title: "See who else is in a shared list",
+		howTo: "Open a shared list while signed in: the faces of members who have it open too appear next to the filter, and a task someone has open gets a ring in their colour with their name on it.",
+		icon: "list",
+		group: "Tasks",
+		since: "1.7.0",
+		core: false,
+		commands: []
+	},
+	{
+		id: "friend-progress",
+		title: "Share your progress with friends",
+		howTo: "Friends → under your friends, tick what they may see: tasks done this week, focus this week, your perfect-day streak. Each is off until you tick it. Press Progress on a friend's card to see what they share.",
+		icon: "list",
+		group: "Tasks",
+		since: "1.7.0",
+		core: false,
+		commands: []
+	},
+	{
+		id: "list-chat",
+		title: "Chat in a shared list",
+		howTo: "The list's owner turns on List settings → Chat for members. Then Chat in the list's toolbar opens the conversation. Type / for commands that change the list: /add essay fri, /done essay, /assign essay @sam (editors only).",
+		icon: "list",
+		group: "Tasks",
+		since: "1.7.0",
 		core: false,
 		commands: []
 	},
@@ -6811,6 +6857,16 @@ const FEATURES = [
 		commands: [token("@me", "Filter to tasks assigned to you"), token("@unassigned", "Filter to tasks nobody has")]
 	},
 	{
+		id: "shared-in-my-views",
+		title: "Choose which shared tasks reach your views",
+		howTo: "Tasks from a list someone shares with you show in Today, Upcoming, Calendar and stats only when they're assigned to you. Change it in Settings → General → Tasks from shared lists, or for one list from its menu → In my views. The list itself always shows everything.",
+		icon: "users",
+		group: "Friends & sharing",
+		since: "1.7.0",
+		core: false,
+		commands: []
+	},
+	{
 		id: "plan-studying",
 		title: "Plan studying",
 		howTo: "Open an exam or assignment and choose Plan studying. It adds study sessions as subtasks and the auto-plan places them.",
@@ -6988,12 +7044,28 @@ const NOTIFY_STYLES = [
 	"both"
 ];
 const NOTIFY_CORNERS = ["bottom-right", "top-right"];
+const NOTIFY_CHAT_MODES = [
+	"all",
+	"mentions",
+	"off"
+];
+const NOTIFY_FRIEND_FOCUS_MODES = [
+	"all",
+	"selected",
+	"off"
+];
 const SOUNDS = [
 	"chime",
 	"pop",
 	"ding",
 	"marimba",
 	"fanfare",
+	"none"
+];
+/** Which tasks from lists other people share with me reach my own views (D411). */
+const SHARED_TASKS_MODES = [
+	"assigned",
+	"all",
 	"none"
 ];
 const ENERGIES = ["normal", "low"];
@@ -7089,6 +7161,10 @@ function parseAnalytics(raw) {
 // src/domain/settings.ts
 const DEFAULT_SETTINGS = {
 	analytics: ANALYTICS_DEFAULTS,
+	sharedTasks: {
+		mode: "assigned",
+		lists: {}
+	},
 	weekFill: null,
 	listsLabel: "",
 	setupVersion: 0,
@@ -7157,7 +7233,13 @@ const DEFAULT_SETTINGS = {
 		digest: true,
 		digestTime: "08:00",
 		focus: true,
-		quickAdd: true
+		quickAdd: true,
+		chatMessages: "mentions",
+		chatAllowedFrom: [],
+		mutedLists: [],
+		friendFocus: "all",
+		friendFocusIds: [],
+		socialOnlyWhenAway: true
 	},
 	streakReminder: {
 		on: true,
@@ -7242,7 +7324,7 @@ const RETIRED = /* @__PURE__ */ new Set([
 	"countdown",
 	"matrix"
 ]);
-const renamed = (v) => typeof v === "string" && RENAMED_VIEWS[v] || v;
+const renamed = (v) => typeof v === "string" && Object.prototype.hasOwnProperty.call(RENAMED_VIEWS, v) ? RENAMED_VIEWS[v] : v;
 function isViewId(v) {
 	if (oneOf(SMART_LISTS, v) || oneOf(MODULE_VIEWS, v)) return true;
 	return typeof v === "string" && /^(list|tag|filter):.+/.test(v);
@@ -7252,7 +7334,7 @@ function parseViewOptions(raw) {
 	const out = {};
 	for (const [k, v] of Object.entries(raw)) {
 		const key = String(renamed(k));
-		if (!isRecord(v) || out[key] || RETIRED.has(k)) continue;
+		if (!isRecord(v) || Object.prototype.hasOwnProperty.call(out, key) || RETIRED.has(k)) continue;
 		const d = defaultViewOptions(key);
 		out[key] = {
 			groupBy: oneOf(GROUP_BYS, v.groupBy) ? v.groupBy : d.groupBy,
@@ -7397,6 +7479,7 @@ function parseNotify(raw, legacyEnabled) {
 	const r = isRecord(raw) ? raw : {};
 	const d = DEFAULT_SETTINGS.notify;
 	const flag = (v, fallback) => typeof v === "boolean" ? v : fallback;
+	const ids = (v) => Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === "string" && x.length > 0))].slice(0, 500) : [];
 	return {
 		enabled: flag(r.enabled, flag(legacyEnabled, d.enabled)),
 		style: oneOf(NOTIFY_STYLES, r.style) ? r.style : d.style,
@@ -7408,7 +7491,13 @@ function parseNotify(raw, legacyEnabled) {
 		digest: flag(r.digest, d.digest),
 		digestTime: typeof r.digestTime === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.digestTime) ? r.digestTime : d.digestTime,
 		focus: flag(r.focus, d.focus),
-		quickAdd: flag(r.quickAdd, d.quickAdd)
+		quickAdd: flag(r.quickAdd, d.quickAdd),
+		chatMessages: oneOf(NOTIFY_CHAT_MODES, r.chatMessages) ? r.chatMessages : d.chatMessages,
+		chatAllowedFrom: ids(r.chatAllowedFrom),
+		mutedLists: ids(r.mutedLists),
+		friendFocus: oneOf(NOTIFY_FRIEND_FOCUS_MODES, r.friendFocus) ? r.friendFocus : d.friendFocus,
+		friendFocusIds: ids(r.friendFocusIds),
+		socialOnlyWhenAway: flag(r.socialOnlyWhenAway, d.socialOnlyWhenAway)
 	};
 }
 function parseStreakReminder(raw) {
@@ -7521,20 +7610,30 @@ const LEGACY_TEXT = {
 };
 /** Clamps to the Scale range and snaps to its step (rounded to dodge float noise such as 1.1500000000000001). */
 function clampScale(v) {
+	if (!Number.isFinite(v)) return 1;
 	return Number((Math.round(Math.min(SCALE_MAX, Math.max(SCALE_MIN, v)) / SCALE_STEP) * SCALE_STEP).toFixed(2));
 }
 /** Before Scale there were two settings, `zoom` and `fontSize`. Their product, clamped to the range, keeps the old look. */
 function parseScale(r) {
 	if (typeof r.scale === "number" && Number.isFinite(r.scale)) return clampScale(r.scale);
-	return clampScale((typeof r.zoom === "number" && r.zoom >= .5 && r.zoom <= 3 ? r.zoom : 1) * (typeof r.fontSize === "string" ? LEGACY_TEXT[r.fontSize] ?? 1 : 1));
+	return clampScale((typeof r.zoom === "number" && Number.isFinite(r.zoom) && r.zoom >= .5 && r.zoom <= 3 ? r.zoom : 1) * (typeof r.fontSize === "string" && Object.prototype.hasOwnProperty.call(LEGACY_TEXT, r.fontSize) ? LEGACY_TEXT[r.fontSize] : 1));
 }
 const accelerator = (v, fallback) => typeof v === "string" && /^[\w+]+$/.test(v) ? v : fallback;
+function parseSharedTasks(v) {
+	const r = isRecord(v) ? v : {};
+	const lists = isRecord(r.lists) ? Object.entries(r.lists).filter((e) => oneOf(SHARED_TASKS_MODES, e[1])) : [];
+	return {
+		mode: oneOf(SHARED_TASKS_MODES, r.mode) ? r.mode : DEFAULT_SETTINGS.sharedTasks.mode,
+		lists: Object.fromEntries(lists)
+	};
+}
 /** Boundary parser: anything from disk or an import file becomes a valid Settings, field by field. */
 function parseSettings(raw) {
 	const r = isRecord(raw) ? raw : {};
 	const d = DEFAULT_SETTINGS;
 	return {
 		analytics: parseAnalytics(r.analytics),
+		sharedTasks: parseSharedTasks(r.sharedTasks),
 		weekFill: oneOf(WEEK_FILLS, r.weekFill) ? r.weekFill : !("weekFill" in r) && r.onboarded === true ? "both" : null,
 		listsLabel: typeof r.listsLabel === "string" ? r.listsLabel.trim().slice(0, 40) : "",
 		setupVersion: typeof r.setupVersion === "number" && Number.isInteger(r.setupVersion) && r.setupVersion >= 0 ? r.setupVersion : 0,
@@ -7566,7 +7665,7 @@ function parseSettings(raw) {
 		cliOnPath: typeof r.cliOnPath === "boolean" ? r.cliOnPath : d.cliOnPath,
 		checkUpdates: typeof r.checkUpdates === "boolean" ? r.checkUpdates : d.checkUpdates,
 		developerMode: typeof r.developerMode === "boolean" ? r.developerMode : d.developerMode,
-		avatar: typeof r.avatar === "string" && r.avatar.startsWith("data:image/") && r.avatar.length < 2e5 ? r.avatar : null,
+		avatar: typeof r.avatar === "string" && r.avatar.length < 2e5 && /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(r.avatar) ? r.avatar : null,
 		notify: parseNotify(r.notify, r.notifications),
 		streakReminder: parseStreakReminder(r.streakReminder),
 		autoFocus: typeof r.autoFocus === "boolean" ? r.autoFocus : d.autoFocus,
@@ -7772,22 +7871,33 @@ function weekDoneCount(h, checkins, weekStart, today) {
 	return n;
 }
 const weeklyTarget = (h) => h.frequency.kind === "perWeek" ? Math.max(1, Math.min(7, h.frequency.count)) : 0;
-/** The sum of a week's check-ins (weekly-total goals). */
-function weekTotal(checkins, weekStart) {
+/** The sum of a week's check-ins (weekly-total goals), optionally clamped to `[from, to]`. */
+function weekTotal(checkins, weekStart, from, to) {
 	let n = 0;
-	for (let i = 0; i < 7; i++) n += checkins.get(addDaysLocal(weekStart, i)) ?? 0;
+	for (let i = 0; i < 7; i++) {
+		const d = addDaysLocal(weekStart, i);
+		if (from && d < from || to && d > to) continue;
+		n += checkins.get(d) ?? 0;
+	}
 	return n;
 }
 /** Habits judged by the week: per-week frequencies and weekly-total goals. */
 const byWeek = (h) => h.frequency.kind === "perWeek" || isWeeklyTotal(h);
 function weekMet(h, checkins, w, today) {
+	let existed = 0;
 	let avail = 0;
-	for (let i = 0; i < 7; i++) if (addDaysLocal(w, i) >= h.startDate && !isPausedOn(h, addDaysLocal(w, i))) avail++;
+	for (let i = 0; i < 7; i++) {
+		const d = addDaysLocal(w, i);
+		if (d < h.startDate) continue;
+		existed++;
+		if (!isPausedOn(h, d)) avail++;
+	}
+	if (existed === 0) return false;
 	if (avail === 0 && h.pauses?.length) return true;
-	return isWeeklyTotal(h) ? weekTotal(checkins, w) >= targetOf(h) : weekDoneCount(h, checkins, w, today) >= Math.min(weeklyTarget(h), Math.max(1, avail));
+	return isWeeklyTotal(h) ? weekTotal(checkins, w, h.startDate, today) >= targetOf(h) : weekDoneCount(h, checkins, w, today) >= Math.min(weeklyTarget(h), Math.max(1, avail));
 }
 /** Progress for the habit's period: this week's total for a weekly goal, otherwise the day's value. */
-const periodValue = (h, checkins, date, ws) => isWeeklyTotal(h) ? weekTotal(checkins, weekStartOf(date, ws)) : checkins.get(date) ?? 0;
+const periodValue = (h, checkins, date, ws) => isWeeklyTotal(h) ? weekTotal(checkins, weekStartOf(date, ws), h.startDate, date) : checkins.get(date) ?? 0;
 /** Show it in Today: scheduled today and not done yet (per-week: this week's target not met yet). */
 function isDueToday(h, checkins, today, ws) {
 	if (h.archived || !isScheduled(h, today)) return false;
@@ -7795,6 +7905,7 @@ function isDueToday(h, checkins, today, ws) {
 	if (h.frequency.kind === "perWeek") return weekDoneCount(h, checkins, weekStartOf(today, ws), today) < weeklyTarget(h) || isDone(h, checkins.get(today));
 	return true;
 }
+const MAX_STREAK_WEEKS = 1500;
 /**
 * Current streak. Daily / weekday habits count consecutive *scheduled* days that were done;
 * unscheduled days neither break nor extend it, and an unfinished today doesn't break it yet.
@@ -7805,8 +7916,10 @@ function currentStreak(h, checkins, today, ws) {
 		let week = weekStartOf(today, ws);
 		let count = weekMet(h, checkins, week, today) ? 1 : 0;
 		week = addDaysLocal(week, -7);
-		while (addDaysLocal(week, 6) >= h.startDate && weekMet(h, checkins, week, today)) {
+		let steps = 0;
+		while (steps < MAX_STREAK_WEEKS && addDaysLocal(week, 6) >= h.startDate && weekMet(h, checkins, week, today)) {
 			count++;
+			steps++;
 			week = addDaysLocal(week, -7);
 		}
 		return {
@@ -7817,7 +7930,9 @@ function currentStreak(h, checkins, today, ws) {
 	let count = 0;
 	let d = today;
 	if (isScheduled(h, d) && !isDone(h, checkins.get(d)) && isBuild(h)) d = addDaysLocal(d, -1);
-	for (; d >= h.startDate; d = addDaysLocal(d, -1)) {
+	const floor = addDaysLocal(today, -1e4);
+	const start = h.startDate > floor ? h.startDate : floor;
+	for (; d >= start; d = addDaysLocal(d, -1)) {
 		if (!isScheduled(h, d)) continue;
 		if (!isDone(h, checkins.get(d))) break;
 		count++;
@@ -8218,7 +8333,8 @@ function colorOf(args) {
 	if (!("color" in args)) return void 0;
 	const v = args.color;
 	if (v === null || v === "" || v === "none") return null;
-	const hex = typeof v === "string" ? PRESETS[v.trim().toLowerCase()] : void 0;
+	const key = typeof v === "string" ? v.trim().toLowerCase() : "";
+	const hex = key && Object.prototype.hasOwnProperty.call(PRESETS, key) ? PRESETS[key] : void 0;
 	if (!hex) throw new AgentError(`color must be one of ${Object.keys(PRESETS).join(", ")}, or none.`);
 	return hex;
 }
@@ -12701,7 +12817,9 @@ function repeatMatches(text, now) {
 		}
 		for (const m of text.matchAll(/(?<=^|\s)(?:x(\d{1,3})|(\d{1,3})\s+times)\b/gi)) {
 			if (ending) break;
-			ending = `;COUNT=${m[1] ?? m[2]}`;
+			const count = Number(m[1] ?? m[2]);
+			if (count < 1) continue;
+			ending = `;COUNT=${count}`;
 			out.push({
 				kind: "repeat",
 				start: m.index ?? 0,
@@ -12712,6 +12830,7 @@ function repeatMatches(text, now) {
 		for (const m of text.matchAll(/\bfor\s+(\d{1,3})\s+(day|week|month|year)s?\b/gi)) {
 			if (ending) break;
 			const n = Number(m[1]);
+			if (n < 1) continue;
 			const unit = m[2].toLowerCase();
 			ending = (rule) => {
 				if (rule.includes(`FREQ=${FREQ_OF[unit]}`)) {
@@ -12878,7 +12997,8 @@ function planningMatches(text, now, study) {
 function tokenMatches(text, listNames) {
 	const out = [];
 	for (const m of text.matchAll(/(^|\s)!(\w+)/g)) {
-		const p = PRIORITY_WORDS[m[2].toLowerCase()];
+		const word = m[2].toLowerCase();
+		const p = Object.prototype.hasOwnProperty.call(PRIORITY_WORDS, word) ? PRIORITY_WORDS[word] : void 0;
 		if (p === void 0) continue;
 		const start = (m.index ?? 0) + m[1].length;
 		out.push({
@@ -12937,7 +13057,7 @@ const mask = (text, spans, fill = " ") => spans.reduce((t, s) => t.slice(0, s.st
 * their keyword forms, matched against `listNames` for lists), repeat phrases ("every Mon and Wed",
 * "daily", "every 2 weeks") and any date/time chrono understands.
 */
-function parseQuickAdd(input, now, enabled = true, listNames = [], origin = "typed", study = true) {
+function parseQuickAdd(input, now, enabled = true, listNames = [], origin = "typed", study = true, dedup = true) {
 	const result = {
 		title: input.trim(),
 		schedule: { kind: "none" },
@@ -12994,7 +13114,7 @@ function parseQuickAdd(input, now, enabled = true, listNames = [], origin = "typ
 	matches.sort((a, b) => a.start - b.start);
 	const seen = /* @__PURE__ */ new Set();
 	for (const m of matches) {
-		const key = m.kind === "tag" ? `tag:${m.value?.toLowerCase()}` : m.kind === "priority" || m.kind === "list" || m.kind === "deadline" || m.kind === "duration" || m.kind === "waiting" || m.kind === "study" ? m.kind : null;
+		const key = dedup ? m.kind === "tag" ? `tag:${m.value?.toLowerCase()}` : m.kind === "priority" || m.kind === "list" || m.kind === "deadline" || m.kind === "duration" || m.kind === "waiting" || m.kind === "study" ? m.kind : null : null;
 		if (key && seen.has(key)) continue;
 		if (key) seen.add(key);
 		m.apply(result);
@@ -13247,7 +13367,7 @@ function parseEvent(r) {
 		source: r.source === "ics" ? "ics" : "local",
 		subscriptionId: r.source === "ics" ? optStr(r.subscription_id) : null,
 		countdown: schedule.kind === "day" && oneOf(COUNTDOWN_MODES, r.countdown) ? r.countdown : null,
-		pinned: r.pinned === 1,
+		pinned: bool(r.pinned),
 		...oneOf(CAL_PROVIDERS, r.provider) && optStr(r.external_calendar_id) ? { link: {
 			provider: r.provider,
 			calendarId: str(r.external_calendar_id),
@@ -13401,7 +13521,7 @@ function parseHabit(r) {
 		reminders: Array.isArray(reminders) ? reminders.filter((x) => typeof x === "string" && /^\d{2}:\d{2}$/.test(x)) : [],
 		groupId: typeof r.group_id === "string" ? r.group_id : null,
 		sortOrder: typeof r.sort_order === "number" ? r.sort_order : 0,
-		archived: r.archived === 1,
+		archived: r.archived === 1 || r.archived === true,
 		startDate: isLocalDate(r.start_date) ? r.start_date : todayLocal(),
 		...pauses.length ? { pauses } : {},
 		createdAt: isInstant(r.created_at) ? r.created_at : (/* @__PURE__ */ new Date()).toISOString()
@@ -13435,6 +13555,21 @@ function parseCheckin(r) {
 		mood: isMood(r.mood) ? r.mood : null
 	};
 }
+// src/domain/assignee.ts
+/** "Assigned to me" and "Unassigned" (selectors over tasks, never stored). */
+const matchesAssignee = (t, f, me) => f === "none" ? t.assigneeId === null : me !== null && t.assigneeId === me;
+const EVERYTHING = {
+	me: null,
+	foreign: /* @__PURE__ */ new Map()
+};
+/**
+* The one rule for "does this task reach my Today, Upcoming, Calendar, Home, planning, stats and reminders" (D411).
+* My own lists always do; a list someone shared with me per its mode. The shared list's own page shows everything.
+*/
+function inMyViews(t, s) {
+	const mode = s.foreign.get(t.listId);
+	return mode === void 0 || mode === "all" || mode === "assigned" && s.me !== null && t.assigneeId === s.me;
+}
 // src/domain/taskViews.ts
 const vmCache = /* @__PURE__ */ new WeakMap();
 /** Null for a recurring series with no occurrences left. Cached per (immutable) task object. */
@@ -13463,8 +13598,10 @@ function inSmartList(id, vm, today) {
 	switch (id) {
 		case "inbox": return t.listId === INBOX_ID;
 		case "today":
-			if (waiting || vm.schedule.kind === "someday") return false;
-			return dayOf(vm) !== null && dayOf(vm) <= today || t.deadline !== null && t.deadline <= today || followUpDue(t.waiting, today);
+			if (waiting) return false;
+			if (followUpDue(t.waiting, today)) return true;
+			if (vm.schedule.kind === "someday") return false;
+			return dayOf(vm) !== null && dayOf(vm) <= today || t.deadline !== null && t.deadline <= today;
 		case "upcoming": return !waiting && dayOf(vm) !== null && dayOf(vm) > today && !(t.deadline !== null && t.deadline <= today) && !followUpDue(t.waiting, today);
 		case "someday": return vm.schedule.kind === "someday";
 		case "waiting": return waiting;
@@ -13484,10 +13621,12 @@ function dateKey(vm) {
 /** `saved`: a view's own Manual order (task ids); tasks it doesn't list follow, by their usual order (D331). */
 function sortVMs(vms, sortBy, saved) {
 	const rank = new Map(saved?.map((id, i) => [id, i]));
+	const dates = sortBy === "date" || sortBy === "priority" ? new Map(vms.map((vm) => [vm, dateKey(vm)])) : null;
+	const dk = (vm) => dates?.get(vm) ?? "";
 	const by = {
 		manual: (a, b) => (rank.get(a.task.id) ?? Infinity) - (rank.get(b.task.id) ?? Infinity) || a.task.sortOrder - b.task.sortOrder,
-		date: (a, b) => dateKey(a).localeCompare(dateKey(b)) || b.task.priority - a.task.priority,
-		priority: (a, b) => b.task.priority - a.task.priority || dateKey(a).localeCompare(dateKey(b)),
+		date: (a, b) => dk(a).localeCompare(dk(b)) || b.task.priority - a.task.priority,
+		priority: (a, b) => b.task.priority - a.task.priority || dk(a).localeCompare(dk(b)),
 		created: (a, b) => b.task.createdAt.localeCompare(a.task.createdAt),
 		title: (a, b) => a.task.title.localeCompare(b.task.title, void 0, { sensitivity: "base" })
 	}[sortBy];
@@ -13512,9 +13651,9 @@ function matchScore(text, query) {
 	return score;
 }
 let memo = null;
-/** Derived once per store change, shared by every view. */
-function derive(tasks, lists) {
-	if (memo && memo.tasks === tasks && memo.lists === lists) return memo.out;
+/** Derived once per store change, shared by every view. `scope`: whose tasks are mine (stores/members' `currentScope`). */
+function derive(tasks, lists, scope) {
+	if (memo && memo.tasks === tasks && memo.lists === lists && memo.scope === scope) return memo.out;
 	const vms = [];
 	const kids = /* @__PURE__ */ new Map();
 	for (const t of Object.values(tasks)) {
@@ -13537,20 +13676,20 @@ function derive(tasks, lists) {
 		vms,
 		byId: new Map(vms.map((v) => [v.task.id, v])),
 		childrenOf: (id) => kids.get(id) ?? [],
-		active: vms.filter((v) => !lists[v.task.listId]?.archived),
+		all: vms.filter((v) => !lists[v.task.listId]?.archived),
+		active: [],
 		roots: []
 	};
+	out.active = out.all.filter((v) => inMyViews(v.task, scope));
 	out.roots = out.active.filter((v) => !v.task.parentId);
 	memo = {
 		tasks,
 		lists,
+		scope,
 		out
 	};
 	return out;
 }
-// src/domain/assignee.ts
-/** "Assigned to me" and "Unassigned" (selectors over tasks, never stored). */
-const matchesAssignee = (t, f, me) => f === "none" ? t.assigneeId === null : me !== null && t.assigneeId === me;
 // src/domain/filter.ts
 const KEYWORDS = {
 	overdue: (f) => void (f.date = { kind: "overdue" }),
@@ -13624,7 +13763,7 @@ function parseFilter(query, now, listNames = [], weekStart = 1) {
 		for (const o of m[0].matchAll(/\sor\s/gi)) rest = rest.slice(0, at + (o.index ?? 0) + 1) + "  " + rest.slice(at + (o.index ?? 0) + 3);
 	}
 	if (!rest.trim()) return f;
-	const p = parseQuickAdd(rest, now, true, listNames, "typed", false);
+	const p = parseQuickAdd(rest, now, true, listNames, "typed", false, false);
 	const chips = p.chips.filter((c) => c.kind !== "repeat");
 	for (const c of chips) {
 		if (!negated.has(c.start)) {
@@ -13712,7 +13851,7 @@ function itemOf(base, schedule, spanDays = 1) {
 /** Every task and event (occurrence) touching [from, to], as calendar items. */
 function calendarItems(src, from, to) {
 	const fromD = fromLocalDate(from);
-	const toD = atLocalTime(to, "23:59");
+	const toD = /* @__PURE__ */ new Date(fromLocalDate(addDaysLocal(to, 1)).getTime() - 1);
 	const inRange = (i) => i.endDate >= from && i.startDate <= to;
 	const out = [];
 	for (const vm of src.tasks) {
@@ -13753,7 +13892,7 @@ function calendarItems(src, from, to) {
 			priority: 0,
 			provider: e.link?.provider
 		};
-		const lookback = fromLocalDate(addDaysLocal(from, -(e.spanDays - 1)));
+		const lookback = fromLocalDate(addDaysLocal(from, -(Math.max(1, e.spanDays) - 1)));
 		const schedules = e.recurrence ? occurrencesBetween(e, lookback, toD) : [{
 			key: null,
 			schedule: e.schedule
@@ -13788,4 +13927,4 @@ const attachmentRefs = (texts) => {
 	for (const t of texts) for (const m of t.matchAll(REF)) out.add(m[1]);
 	return out;
 };
-export { AGENT_INSTRUCTIONS, AgentError, DATA_NOTICE, INBOX_ID, MAX_SUBTASK_DEPTH, SMART_LISTS, TOOL_OP, addDaysLocal, agentEvent, agentTask, applyPlanned, askMessage, atLocalTime, attachmentRefs, calendarItems, canAddChild, checkHabit, currentBlocks, currentStreak, daysBetween, decide, denyMessage, derive, detachOccurrence, durationMinutes, effective, eventPatch, eventToRow, folderToRow, gate, goalLabel, habitToRow, hhmm, inSmartList, isAttachmentName, isBuild, isDone, isDueToday, isWeeklyTotal, listToRow, matchScore, matchesFilter, nameKey, nextOccurrence, normaliseScopes, originLabel, parseActivity, parseCheckin, parseEvent, parseFilter, parseFolder, parseHabit, parseList, parsePlanBlock, parseQuickAdd, parseRequest, parseSettings, parseTag, parseTask, periodValue, reasonOf, requestKey, resolveOne, scheduleDate, setDayEndHour, shiftSeries, sortVMs, splitSeries, targetOf, taskIdsIn, taskToRow, timed, toLocalDate, todayLocal, toolOps, toolsFor, withOrigins };
+export { AGENT_INSTRUCTIONS, AgentError, DATA_NOTICE, EVERYTHING, INBOX_ID, MAX_SUBTASK_DEPTH, SMART_LISTS, TOOL_OP, addDaysLocal, agentEvent, agentTask, applyPlanned, askMessage, atLocalTime, attachmentRefs, calendarItems, canAddChild, checkHabit, currentBlocks, currentStreak, daysBetween, decide, denyMessage, derive, detachOccurrence, durationMinutes, effective, eventPatch, eventToRow, folderToRow, gate, goalLabel, habitToRow, hhmm, inSmartList, isAttachmentName, isBuild, isDone, isDueToday, isWeeklyTotal, listToRow, matchScore, matchesFilter, nameKey, nextOccurrence, normaliseScopes, originLabel, parseActivity, parseCheckin, parseEvent, parseFilter, parseFolder, parseHabit, parseList, parsePlanBlock, parseQuickAdd, parseRequest, parseSettings, parseTag, parseTask, periodValue, reasonOf, requestKey, resolveOne, scheduleDate, setDayEndHour, shiftSeries, sortVMs, splitSeries, targetOf, taskIdsIn, taskToRow, timed, toLocalDate, todayLocal, toolOps, toolsFor, withOrigins };

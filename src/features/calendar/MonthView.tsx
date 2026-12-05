@@ -14,27 +14,31 @@ export function MonthView({ days, anchor, items, onViewDay }: { days: string[]; 
   const [draft, setDraft] = useState<Draft | null>(null);
   const month = fromLocalDate(anchor).getMonth();
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="grid shrink-0 grid-cols-7 border-b border-border">
-        {days.slice(0, 7).map((d) => (
-          <div key={d} className="flex items-center px-2 pb-2 pt-2.5 text-[length:var(--fs-xs)] font-semibold uppercase tracking-[0.04em] text-muted">
-            {format(fromLocalDate(d), "EEE")}
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+        <div className="flex min-h-[420px] min-w-[560px] flex-1 flex-col">
+          <div className="sticky top-0 z-10 grid shrink-0 grid-cols-7 border-b border-border bg-surface">
+            {days.slice(0, 7).map((d) => (
+              <div key={d} className="flex min-w-0 items-center truncate px-2 pb-2 pt-2.5 text-[length:var(--fs-xs)] font-semibold uppercase tracking-[0.04em] text-muted">
+                {format(fromLocalDate(d), "EEE")}
+              </div>
+            ))}
           </div>
-        ))}
+          <div className="grid min-h-0 flex-1 grid-cols-7 grid-rows-6">
+            {days.map((d) => (
+              <MonthCell
+                key={d}
+                day={d}
+                inMonth={fromLocalDate(d).getMonth() === month}
+                items={itemsOnDay(items, d)}
+                onViewDay={onViewDay}
+                onCreate={(a) => setDraft({ anchor: a, schedule: { kind: "day", date: d } })}
+              />
+            ))}
+          </div>
+        </div>
       </div>
-      <div className="grid min-h-0 flex-1 grid-cols-7 grid-rows-6">
-        {days.map((d) => (
-          <MonthCell
-            key={d}
-            day={d}
-            inMonth={fromLocalDate(d).getMonth() === month}
-            items={itemsOnDay(items, d)}
-            onViewDay={onViewDay}
-            onCreate={(a) => setDraft({ anchor: a, schedule: { kind: "day", date: d } })}
-          />
-        ))}
-      </div>
-      <footer className="flex shrink-0 flex-wrap gap-x-5 gap-y-1 border-t border-border px-5 py-2.5 text-[length:var(--fs-xs)] text-fg-2">
+      <footer className="flex shrink-0 flex-wrap gap-x-3 gap-y-1 border-t border-border px-3 py-2 text-[length:var(--fs-xs)] text-fg-2 min-[720px]:gap-x-5 min-[720px]:px-5 min-[720px]:py-2.5">
         {(
           [
             ["rounded-[4px] border border-dashed border-muted", "Study sessions, planned by Momentum"],
@@ -81,12 +85,12 @@ function MonthCell(props: { day: string; inMonth: boolean; items: CalItem[]; onV
         <Chip key={i.uid} item={i} scope={`month:${props.day}`} showTime />
       ))}
       {hidden > 0 && (
-        <button ref={more} type="button" onClick={() => setOpen(true)} className="px-1.5 text-left text-[length:var(--fs-xs)] font-medium text-muted hover:text-fg">
+        <button ref={more} type="button" onClick={() => setOpen(true)} className="w-full truncate px-1.5 text-left text-[length:var(--fs-xs)] font-medium text-muted hover:text-fg">
           +{hidden} more
         </button>
       )}
       {open && (
-        <Popover anchor={more} onClose={() => setOpen(false)} className="w-64 p-2">
+        <Popover anchor={more} onClose={() => setOpen(false)} className="max-h-[min(60vh,420px)] w-64 overflow-y-auto p-2">
           <div className="mb-1.5 px-1 text-[length:var(--fs-sm)] font-semibold">{format(fromLocalDate(props.day), "EEEE, MMM d")}</div>
           <div className="space-y-0.5">
             {props.items.map((i) => (

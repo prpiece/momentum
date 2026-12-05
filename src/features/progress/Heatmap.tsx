@@ -12,11 +12,22 @@ const fill = (level: number) => (level === 0 ? "var(--surface-2)" : `color-mix(i
 export function Heatmap({ values, today, weeks, weekStart }: { values: Map<LocalDate, number>; today: LocalDate; weeks: number; weekStart: WeekStart }) {
   const [hover, setHover] = useState<LocalDate | null>(null);
   const first = addDaysLocal(toLocalDate(startOfWeek(fromLocalDate(today), { weekStartsOn: weekStart })), -(weeks - 1) * 7);
-  const max = Math.max(0, ...values.values());
   const cols = Array.from({ length: weeks }, (_, w) => Array.from({ length: 7 }, (_, d) => addDaysLocal(first, w * 7 + d)));
-  const total = [...values.values()].reduce((a, b) => a + b, 0);
+  let total = 0;
+  let max = 0;
+  let busiest: LocalDate | undefined;
+  for (const col of cols) {
+    for (const d of col) {
+      if (d > today) continue;
+      const n = values.get(d) ?? 0;
+      total += n;
+      if (n > max) {
+        max = n;
+        busiest = d;
+      }
+    }
+  }
   const shown = hover ?? null;
-  const busiest = max > 0 ? [...values.entries()].find(([, n]) => n === max)?.[0] : undefined;
   const summary = `Completions per day, last ${weeks} weeks: ${total} tasks${busiest ? `, most on ${format(fromLocalDate(busiest), "MMMM d")} with ${max}` : ""}`;
 
   return (

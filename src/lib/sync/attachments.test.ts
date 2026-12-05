@@ -17,6 +17,7 @@ vi.mock("./engine", () => ({
   useSync: { getState: () => ({ account: "me" }) },
   state: async (k: string) => state.get(k) ?? null,
   setLocalState: async (k: string, v: string) => void state.set(k, v),
+  updateLocalState: async (k: string, fn: (cur: string | null) => string) => void state.set(k, fn(state.get(k) ?? null)),
 }));
 const { uploadNoteImages, downloadNoteImage, noteImageUrl } = await import("./attachments");
 

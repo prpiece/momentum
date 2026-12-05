@@ -19,7 +19,15 @@ export function templateFromTask(
 ): TaskTemplate | null {
   const root = tasks[rootId];
   if (!root) return null;
-  const kids = (pid: string) => Object.values(tasks).filter((t) => t.parentId === pid && !t.deletedAt).sort((a, b) => a.sortOrder - b.sortOrder);
+  const byParent = new Map<string, Task[]>();
+  for (const t of Object.values(tasks)) {
+    if (!t.parentId || t.deletedAt) continue;
+    let arr = byParent.get(t.parentId);
+    if (!arr) byParent.set(t.parentId, (arr = []));
+    arr.push(t);
+  }
+  for (const arr of byParent.values()) arr.sort((a, b) => a.sortOrder - b.sortOrder);
+  const kids = (pid: string) => byParent.get(pid) ?? [];
   const dates: string[] = [];
   const collect = (t: Task, depth: number) => {
     const d = scheduleDate(t.schedule);
@@ -32,6 +40,13 @@ export function templateFromTask(
   const node = (t: Task, depth: number): TemplateNode => {
     count++;
     const d = scheduleDate(t.schedule);
+    const children: TemplateNode[] = [];
+    if (depth < MAX_DEPTH) {
+      for (const k of kids(t.id)) {
+        if (count >= MAX_NODES) break;
+        children.push(node(k, depth + 1));
+      }
+    }
     return {
       title: t.title,
       description: t.description,
@@ -41,7 +56,7 @@ export function templateFromTask(
       durationMin: durationMinutes(t.schedule) ?? t.durationMin,
       when: anchor && d ? { offset: daysBetween(anchor, d), time: t.schedule.kind === "timed" ? hhmm(new Date(t.schedule.start)) : null } : null,
       reminders: t.reminders,
-      children: depth < MAX_DEPTH ? kids(t.id).filter(() => count < MAX_NODES).map((k) => node(k, depth + 1)) : [],
+      children,
     };
   };
   return { id, name: name.trim() || root.title, root: node(root, 0) };

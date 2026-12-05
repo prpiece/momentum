@@ -190,7 +190,7 @@ describe("rows, pushes and conflicts", () => {
 
   it("keys instants in the account's zone and adds days without DST drift", () => {
     expect(keyIn(new Date("2026-11-01T05:30:00Z"), NY)).toBe("2026-11-01T01:30");
-    expect(keyIn(new Date("2026-11-01T06:30:00Z"), NY)).toBe("2026-11-01T01:30"); // the repeated hour
+    expect(keyIn(new Date("2026-11-01T06:30:00Z"), NY)).toBe("2026-11-01T01:30#2"); // the repeated hour
     expect(keyIn(new Date("2026-11-01T05:30:00Z"), "Australia/Sydney")).toBe("2026-11-01T16:30");
     expect(plusDays("2026-03-07", 2)).toBe("2026-03-09");
     expect(plusDays("2026-12-31", 1)).toBe("2027-01-01");

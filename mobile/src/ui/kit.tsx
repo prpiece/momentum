@@ -92,10 +92,10 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
 }
 
 /** One field in a Card: icon, name, value and a chevron. `first` drops the divider. */
-export function FieldRow({ icon, title, value, valueColor, onPress, first, danger }: { icon: IconName; title: string; value?: string; valueColor?: string; onPress: () => void; first?: boolean; danger?: boolean }) {
+export function FieldRow({ icon, title, value, valueColor, onPress, first, danger, disabled }: { icon: IconName; title: string; value?: string; valueColor?: string; onPress: () => void; first?: boolean; danger?: boolean; disabled?: boolean }) {
   const c = useColors();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={value ? `${title}: ${value}` : title} style={({ pressed }) => [s.fieldRow, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border }, pressed && { backgroundColor: c.surface2 }]}>
+    <Pressable onPress={disabled ? undefined : onPress} disabled={disabled} accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} accessibilityLabel={value ? `${title}: ${value}` : title} style={({ pressed }) => [s.fieldRow, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border }, pressed && !disabled && { backgroundColor: c.surface2 }]}>
       <Icon name={icon} size={20} color={danger ? c.danger : c.muted} />
       <Text variant="secondary" style={{ flex: 1, color: danger ? c.danger : c.fg }}>
         {title}

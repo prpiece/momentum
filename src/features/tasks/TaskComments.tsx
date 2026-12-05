@@ -25,17 +25,49 @@ export function TaskComments({ task }: { task: Task }) {
 
 function Thread({ taskId, canWrite }: { taskId: string; canWrite: boolean }) {
   const [items, setItems] = useState<TaskComment[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const seqRef = useRef(0);
+  const liveRef = useRef(true);
+  useEffect(() => {
+    liveRef.current = true;
+    return () => {
+      liveRef.current = false;
+    };
+  }, []);
   // A ping refreshes the social store, which replaces `shares`: that is the cue to reload (and a 3-minute poll backs it).
   const pinged = useSocial((s) => s.shares);
-  const load = useCallback(() => taskComments(taskId).then(setItems, () => undefined), [taskId]);
+  const load = useCallback(() => {
+    const seq = ++seqRef.current;
+    return taskComments(taskId).then(
+      (res) => {
+        if (liveRef.current && seqRef.current === seq) {
+          setItems(res);
+          setFailed(false);
+        }
+      },
+      () => {
+        if (liveRef.current && seqRef.current === seq) setFailed(true);
+      },
+    );
+  }, [taskId]);
+  useEffect(() => {
+    setItems(null);
+    setFailed(false);
+  }, [taskId]);
   useEffect(() => void load(), [load, pinged]);
   /** Resolves true when the request worked, false (after a toast) when it failed, so callers can keep their UI open. */
   const run = (p: Promise<void>) =>
-    p.then(() => { load(); return true; }, (e) => { toast(e instanceof SocialError ? e.message : "Couldn't do that. Try again."); return false; });
+    p.then(() => { void load(); return true; }, (e) => { toast(e instanceof SocialError ? e.message : "Couldn't do that. Try again."); return false; });
 
   return (
     <details className="mt-1" open>
       <summary className="t-label cursor-pointer rounded-xs pl-0.5 text-muted hover:text-fg">Comments{items?.length ? ` · ${items.length}` : ""}</summary>
+      {failed && items === null && (
+        <div className="mt-2 flex items-center gap-2 pl-0.5 text-[length:var(--fs-sm)] text-muted">
+          <span>Couldn&apos;t load comments.</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void load()}>Retry</button>
+        </div>
+      )}
       <ul className="mt-2 space-y-3">
         {(items ?? []).map((c) => (
           <Comment key={c.commentId} c={c} onSave={(b) => run(editTaskComment(c.commentId, b))} onDelete={() => run(deleteTaskComment(c.commentId))} canWrite={canWrite} />

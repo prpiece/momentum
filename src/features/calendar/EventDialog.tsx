@@ -123,11 +123,11 @@ function EventForm({ event, occurrenceKey }: { event: CalendarEvent; occurrenceK
               name="countdown"
               label="Show countdown"
               value={countdown}
-              onChange={setCountdown}
+              onChange={(v) => !ro && setCountdown(v)}
               options={[
-                { value: "off", label: "Off" },
-                { value: "until", label: "Days until" },
-                { value: "since", label: "Days since" },
+                { value: "off", label: "Off", disabled: ro },
+                { value: "until", label: "Days until", disabled: ro },
+                { value: "since", label: "Days since", disabled: ro },
               ]}
             />
             {countdown !== "off" && (
@@ -144,9 +144,11 @@ function EventForm({ event, occurrenceKey }: { event: CalendarEvent; occurrenceK
         <textarea value={notes} disabled={ro} onChange={(e) => setNotes(e.target.value)} placeholder="Notes" aria-label="Notes" className="input min-h-20 w-full resize-y" />
 
         <div className="flex items-center gap-2 border-t border-border pt-4">
-          <Button variant="ghost" className="text-danger" onClick={() => void remove()}>
-            <Trash2 size={15} /> Delete
-          </Button>
+          {!ro && (
+            <Button variant="ghost" className="text-danger" onClick={() => void remove()}>
+              <Trash2 size={15} /> Delete
+            </Button>
+          )}
           <div className="flex-1" />
           <Button onClick={closeEvent}>{ro ? "Close" : "Cancel"}</Button>
           {!ro && (

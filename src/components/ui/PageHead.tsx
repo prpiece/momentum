@@ -14,8 +14,8 @@ export function PageHead({ title, lead, sub, children }: { title: ReactNode; lea
         </h1>
         {sub && <p className="text-[length:var(--fs-base)] leading-[var(--lh-base)] text-fg-2 tabular-nums">{sub}</p>}
       </div>
-      <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
-        <div data-toolbar-slot className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 empty:hidden" />
+      <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5">
+        <div data-toolbar-slot className="flex max-w-full flex-wrap items-center justify-end gap-1.5 empty:hidden" />
         {children}
       </div>
     </header>

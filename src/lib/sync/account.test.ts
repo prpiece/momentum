@@ -4,12 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const f = vi.hoisted(() => ({
   verifyOtp: vi.fn(),
   signInWithOtp: vi.fn(async () => ({ error: null })),
+  signOutAuth: vi.fn(async () => ({ error: null })),
   situation: "fresh" as "fresh" | "resume" | "otherAccount",
   release: null as null | (() => void),
   enableSync: vi.fn(),
   wipeLocal: vi.fn(async () => undefined),
 }));
-vi.mock("./supabase", () => ({ supabase: { auth: { verifyOtp: f.verifyOtp, signInWithOtp: f.signInWithOtp } } }));
+vi.mock("./supabase", () => ({ supabase: { auth: { verifyOtp: f.verifyOtp, signInWithOtp: f.signInWithOtp, signOut: f.signOutAuth } } }));
 vi.mock("./engine", () => ({
   deviceId: async () => "d",
   setLocalState: async () => undefined,
@@ -70,12 +71,20 @@ describe("verifyCode", () => {
     f.release!();
     await expect(r.synced).resolves.toBe("Sync is back on.");
   });
-  it("asks the merge question before returning, and removes the data on no", async () => {
+  it("asks the merge question before returning, removes data only on explicit wipe, and aborts on cancel", async () => {
     f.situation = "otherAccount";
-    const ask = vi.fn(async () => false);
-    await verifyCode("a@b.c", "123456", ask);
+    f.wipeLocal.mockClear();
+    f.signOutAuth.mockClear();
+    const cancel = await verifyCode("a@b.c", "123456", async () => "cancel");
+    expect(cancel.ok).toBe(false);
+    expect(f.wipeLocal).not.toHaveBeenCalled();
+    expect(f.signOutAuth).toHaveBeenCalled();
+
+    const ask = vi.fn(async () => "wipe" as const);
+    const wiped = await verifyCode("a@b.c", "123456", ask);
     expect(ask).toHaveBeenCalled();
-    expect(f.wipeLocal).toHaveBeenCalled();
+    expect(wiped.ok).toBe(true);
+    expect(f.wipeLocal).toHaveBeenCalledTimes(1);
   });
   it("reports a failed first sync as a message, not a rejection", async () => {
     f.enableSync.mockRejectedValue(new Error("boom"));

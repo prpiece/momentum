@@ -5,16 +5,17 @@ import { Dialog } from "../../components/ui/Dialog";
 import { Keys } from "../../components/ui/Keys";
 import { matchScore } from "../../domain/taskViews";
 import { FEATURES, GO, type PaletteId } from "../../domain/features";
-import { relativeDayLabel, todayLocal } from "../../domain/dates";
+import { relativeDayLabel, todayLocal, toLocalDate } from "../../domain/dates";
 import { dayOf } from "../../domain/taskViews";
 import { vocab } from "../../domain/weekFill";
 import { openPlanStudying } from "../tasks/studyHook";
 import type { ViewId } from "../../domain/types";
-import { useData } from "../../stores/data";
+import { isTauri } from "../../db/client";
+import { canEdit, useData } from "../../stores/data";
 import { createFromTemplate } from "../../stores/templates";
 import { openSettingsPage, useSettings } from "../../stores/settings";
 import { trackDone } from "../../stores/analytics";
-import { go, openActivity, openEvent, openPlanning, openTask, setImport, setPalette, setShortcuts, useUi } from "../../stores/ui";
+import { go, openActivity, openEvent, openPlanning, openTask, setImport, setPalette, setShortcuts, toast, useUi } from "../../stores/ui";
 import { snippet } from "../../domain/searchExtra";
 import { ListDialog } from "../tasks/ListDialog";
 import { openTour } from "./Tour";
@@ -114,15 +115,25 @@ function PaletteBody({ onNewList }: { onNewList: () => void }) {
       "pop-out": () => {
         close();
         const v = parsePopView(view);
-        void import("@tauri-apps/api/core").then((c) => c.invoke("open_pop_window", { view: v ?? "today" })).catch(console.error);
+        void import("@tauri-apps/api/core")
+          .then((c) => c.invoke("open_pop_window", { view: v ?? "today" }))
+          .catch(() => toast("Couldn't open pop-out window."));
       },
       print: () => (close(), setTimeout(() => window.print(), 100)),
-      "from-template": () => (setQ("from template "), setCursor(0)),
+      "from-template": () => {
+        if (!templates.length) {
+          close();
+          toast("No templates yet. Save any task as a template from its menu.");
+          return;
+        }
+        setQ("from template ");
+        setCursor(0);
+      },
     };
     // Every static command comes from the feature registry (D167), so each has help text.
     const commands: Omit<Item, "score">[] = FEATURES.flatMap((f) =>
       f.commands.flatMap((c) => {
-        if (c.kind !== "palette" || (c.id === "replan" && !autoPlanOn)) return [];
+        if (c.kind !== "palette" || (c.id === "replan" && !autoPlanOn) || (c.id === "pop-out" && !isTauri)) return [];
         const Icon = FEATURE_ICON[f.icon];
         const label = c.id === "sidebar" ? (collapsed ? "Expand sidebar" : "Collapse sidebar") : c.text;
         return [{ id: c.id, group: "Commands", label, hint: c.hint, icon: <Icon size={16} />, run: run[c.id], keys: COMMAND_KEYS[c.id] }];
@@ -147,7 +158,8 @@ function PaletteBody({ onNewList }: { onNewList: () => void }) {
       icon: <LayoutTemplate size={16} />,
       run: () => {
         close();
-        const id = createFromTemplate(t.id, view.startsWith("list:") ? view.slice(5) : "inbox");
+        const target = view.startsWith("list:") ? view.slice(5) : "inbox";
+        const id = createFromTemplate(t.id, canEdit(target) ? target : "inbox");
         if (id) openTask(id);
       },
     }));
@@ -181,7 +193,7 @@ function PaletteBody({ onNewList }: { onNewList: () => void }) {
       const title = matchScore(e.title, query);
       const note = title === null && matchScore(e.notes, query) !== null ? 10 : null;
       const base = title ?? note;
-      const date = e.schedule.kind === "day" ? e.schedule.date : e.schedule.kind === "timed" ? e.schedule.start.slice(0, 10) : "";
+      const date = e.schedule.kind === "day" ? e.schedule.date : e.schedule.kind === "timed" ? toLocalDate(new Date(e.schedule.start)) : "";
       if (base !== null) scored.push({ id: `event-${e.id}`, group: "Events", label: e.title, hint: note !== null ? (snippet(e.notes, query) ?? date) : date, icon: <CalendarDays size={16} />, run: () => (close(), openEvent(e.id)), score: base });
     }
     // Help (mock 05): the feature registry's own titles, so "how auto-plan decides" is one search away.
@@ -241,8 +253,8 @@ function PaletteBody({ onNewList }: { onNewList: () => void }) {
             >
               <span className="grid size-[26px] shrink-0 place-items-center rounded-[7px] border border-border bg-surface text-fg-2">{it.icon}</span>
               <span className="flex min-w-0 flex-1 items-baseline gap-2.5">
-                <span className={`whitespace-nowrap ${i === cursor ? "font-semibold" : "font-medium"}`}>{it.label}</span>
-                {it.hint && <span className="truncate text-[length:var(--fs-sm)] text-muted">{it.hint}</span>}
+                <span className={`truncate ${i === cursor ? "font-semibold" : "font-medium"}`}>{it.label}</span>
+                {it.hint && <span className="max-w-[45%] shrink-0 truncate text-[length:var(--fs-sm)] text-muted">{it.hint}</span>}
               </span>
               {it.keys && <Keys keys={it.keys} />}
             </button>

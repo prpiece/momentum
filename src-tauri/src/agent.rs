@@ -37,8 +37,16 @@ const REQUEST_DEADLINE: Duration = Duration::from_secs(10);
 const MAX_CONNECTIONS: usize = 8;
 
 #[derive(Default)]
+struct Inflight {
+    pending: HashMap<String, mpsc::Sender<String>>,
+    /// Writes whose reply came too late (504), by op and body, so a retry gets the first run's answer, not a second run.
+    late: HashMap<String, Late>,
+}
+
+#[derive(Default)]
 pub struct Agent {
-    pending: Mutex<HashMap<String, mpsc::Sender<String>>>,
+    /// Pending requests and late write replies under one lock so timeout/reply cannot race.
+    inflight: Mutex<Inflight>,
     /// The main window has registered its listener; before that, requests would vanish.
     ready: AtomicBool,
     seq: AtomicU64,
@@ -47,14 +55,15 @@ pub struct Agent {
     start_error: Mutex<Option<String>>,
     /// Secret the main window got from `agent_ready`; stamped on every forwarded request (see there).
     nonce: Mutex<String>,
-    /// Writes whose reply came too late (504), by op and body, so a retry gets the first run's answer, not a second run.
-    late: Mutex<HashMap<String, Late>>,
     /// Per-agent tokens: SHA-256 (hex) → grant id, set by the main window (`agent_tokens`).
     agents: Mutex<HashMap<String, String>>,
 }
 
-/// Ops that change data; a repeat of one that timed out must not run twice (an `add` would duplicate).
-const WRITES: &[&str] = &["add", "update", "delete", "restore", "complete", "reopen", "checkin"];
+/// Ops that never mutate state; everything else is treated as a write and deduplicated on timeout-retry by default.
+const READS: &[&str] = &[
+    "ping", "list", "search", "lists", "tags", "get", "trash", "habits",
+    "events", "focus", "plan", "doesntFit", "tools",
+];
 /// How long a timed-out write's late answer is kept for a retry.
 const LATE_KEEP: Duration = Duration::from_secs(120);
 
@@ -210,7 +219,7 @@ fn authorize<'a>(req: &'a Req, peer: IpAddr, port: u16, token: &str, agents: &Ha
         return Err((405, "use POST"));
     }
     match req.path.strip_prefix("/v1/") {
-        Some(op) if !op.is_empty() && op.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') => Ok((op, grant)),
+        Some(op) if !op.is_empty() && op.bytes().all(|b| b.is_ascii_alphabetic() || b == b'_') => Ok((op, grant)),
         _ => Err((404, "unknown path")),
     }
 }
@@ -280,27 +289,29 @@ fn forward(app: &AppHandle, op: &str, grant: &str, body: &[u8]) -> (u16, String)
             Err(_) => return (400, error_body("the body must be JSON")),
         }
     };
-    let key = WRITES.contains(&op).then(|| format!("{grant}
-{op}
-{args}"));
-    if let Some(r) = key.as_ref().and_then(|k| replay(&mut lock(&state.late), k, Instant::now())) {
-        return r;
-    }
+    let key = (!READS.contains(&op)).then(|| format!("{grant}\n{op}\n{args}"));
     let id = format!("r{}", state.seq.fetch_add(1, Ordering::SeqCst));
     let (tx, rx) = mpsc::channel();
-    lock(&state.pending).insert(id.clone(), tx);
+    {
+        let mut inflight = lock(&state.inflight);
+        if let Some(r) = key.as_ref().and_then(|k| replay(&mut inflight.late, k, Instant::now())) {
+            return r;
+        }
+        inflight.pending.insert(id.clone(), tx);
+    }
     let nonce = lock(&state.nonce).clone();
     if app.emit_to("main", "agent:request", request_payload(&id, op, grant, &args, &nonce)).is_err() {
-        lock(&state.pending).remove(&id);
+        lock(&state.inflight).pending.remove(&id);
         return (503, error_body("the main window is not available"));
     }
     match rx.recv_timeout(REPLY_TIMEOUT) {
         Ok(reply) => reply_status(&reply),
         Err(_) => {
-            lock(&state.pending).remove(&id);
+            let mut inflight = lock(&state.inflight);
+            inflight.pending.remove(&id);
             // The window may still run it (busy during a big sync apply): remember it so a retry doesn't run it twice.
             if let Some(k) = key {
-                lock(&state.late).insert(k, Late { id, reply: None, at: Instant::now() });
+                inflight.late.insert(k, Late { id, reply: None, at: Instant::now() });
                 return (504, error_body("Momentum did not answer in time, but it may still carry this out: look (search or get) before you retry"));
             }
             (504, error_body("Momentum did not answer in time"))
@@ -326,10 +337,11 @@ pub fn agent_reply(window: tauri::Window, state: State<Agent>, id: String, resul
     if window.label() != "main" {
         return;
     }
-    if let Some(tx) = lock(&state.pending).remove(&id) {
+    let mut inflight = lock(&state.inflight);
+    if let Some(tx) = inflight.pending.remove(&id) {
         let _ = tx.send(result);
     } else {
-        keep_late(&mut lock(&state.late), &id, &result);
+        keep_late(&mut inflight.late, &id, &result);
     }
 }
 
@@ -337,14 +349,14 @@ pub fn agent_reply(window: tauri::Window, state: State<Agent>, id: String, resul
 /// nonce: every `agent:request` carries it and the window drops any event without it, so a popup that can emit
 /// events (core:default) can't pose as the server. Only the main window gets it.
 #[tauri::command]
-pub fn agent_ready(window: tauri::Window, state: State<Agent>) -> serde_json::Value {
+pub fn agent_ready(window: tauri::Window, state: State<Agent>) -> Result<serde_json::Value, String> {
     if window.label() != "main" {
-        return serde_json::Value::Null;
+        return Ok(serde_json::Value::Null);
     }
-    let nonce = random_token().unwrap_or_default();
+    let nonce = random_token().map_err(|e| format!("failed to generate agent nonce: {e}"))?;
     *lock(&state.nonce) = nonce.clone();
     state.ready.store(true, Ordering::SeqCst);
-    serde_json::json!({ "failed": lock(&state.start_error).take(), "nonce": nonce })
+    Ok(serde_json::json!({ "failed": lock(&state.start_error).take(), "nonce": nonce }))
 }
 
 fn request_payload(id: &str, op: &str, grant: &str, args: &serde_json::Value, nonce: &str) -> serde_json::Value {
@@ -379,21 +391,28 @@ fn random_token() -> std::io::Result<String> {
 
 #[cfg(unix)]
 fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
-    use std::os::unix::fs::OpenOptionsExt;
-    fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)?.write_all(text.as_bytes())
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?;
+    f.set_permissions(fs::Permissions::from_mode(0o600))?;
+    f.write_all(text.as_bytes())
 }
 
 /// Windows: the app data folder is inside the user profile, which other accounts can't read.
 #[cfg(not(unix))]
 fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
-    fs::write(path, text)
+    fs::OpenOptions::new().write(true).create_new(true).open(path)?.write_all(text.as_bytes())
 }
 
 /// Writes the whole file or none of it: a reader never sees a half-written agent.json (AGENT-09).
 fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
-    let tmp = path.with_extension("json.tmp");
-    write_private(&tmp, text)?;
-    fs::rename(&tmp, path)
+    static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or(FILE);
+    let tmp = path.with_file_name(format!(".{name}.{}.{}.tmp", std::process::id(), TMP_SEQ.fetch_add(1, Ordering::Relaxed)));
+    let res = write_private(&tmp, text).and_then(|()| fs::rename(&tmp, path));
+    if res.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    res
 }
 
 fn file_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -404,16 +423,27 @@ fn file_path(app: &AppHandle) -> Result<PathBuf, String> {
 /// names a dead process and port) and the reason goes to `agent-error.log` beside it: a release build has
 /// no console, and without the file the CLI can't find the app at all.
 fn publish(path: &Path, text: &str) -> std::io::Result<()> {
-    let mut result = write_atomic(path, text);
+    publish_with(path, text, write_atomic)
+}
+
+fn publish_with(path: &Path, text: &str, write: impl Fn(&Path, &str) -> std::io::Result<()>) -> std::io::Result<()> {
+    let mut result = write(path, text);
     if result.is_err() {
         std::thread::sleep(Duration::from_millis(150));
-        result = write_atomic(path, text);
+        result = write(path, text);
     }
     if let Err(e) = &result {
         let _ = fs::remove_file(path);
         let _ = fs::write(path.with_file_name("agent-error.log"), format!("couldn't write {}: {e}\n", path.display()));
     }
     result
+}
+
+struct OpenGuard(AppHandle);
+impl Drop for OpenGuard {
+    fn drop(&mut self) {
+        self.0.state::<Agent>().open.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 /// Binds the port, writes `agent.json` and serves in a background thread.
@@ -433,12 +463,14 @@ pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             if app.state::<Agent>().open.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
                 app.state::<Agent>().open.fetch_sub(1, Ordering::SeqCst);
                 let mut conn = conn;
+                let _ = conn.set_write_timeout(Some(Duration::from_millis(100)));
                 respond(&mut conn, 503, &error_body("too many connections"));
                 continue;
             }
+            let guard = OpenGuard(app.clone());
             std::thread::spawn(move || {
+                let _guard = guard;
                 handle(conn, &app, port, &token);
-                app.state::<Agent>().open.fetch_sub(1, Ordering::SeqCst);
             });
         }
     });
@@ -486,10 +518,16 @@ pub fn agent_cli_info(app: AppHandle) -> Result<CliInfo, String> {
 
 /// Adds or removes `momentum` on PATH. Idempotent: the same call twice leaves the same state.
 #[tauri::command]
-pub fn agent_cli_path(app: AppHandle, enabled: bool) -> Result<(), String> {
+pub async fn agent_cli_path(app: AppHandle, enabled: bool) -> Result<(), String> {
     let link = link_path(&app)?;
+    tauri::async_runtime::spawn_blocking(move || agent_cli_path_sync(&link, enabled))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn agent_cli_path_sync(link: &Path, enabled: bool) -> Result<(), String> {
     if !enabled {
-        let _ = fs::remove_file(&link);
+        let _ = fs::remove_file(link);
         #[cfg(windows)]
         if let Some(dir) = link.parent() {
             windows_path(dir, false)?;
@@ -503,7 +541,7 @@ pub fn agent_cli_path(app: AppHandle, enabled: bool) -> Result<(), String> {
     {
         // A copy, not a link: it must be named `momentum.exe`, which can't live next to Momentum.exe.
         // Refreshed on every launch, so an update replaces it.
-        match refresh_copy(&cli, &link) {
+        match refresh_copy(&cli, link) {
             Refresh::Copied => {}
             Refresh::Replaced => eprintln!("momentum.exe was in use; replaced it by renaming the old copy aside"),
             Refresh::KeptOld if link.exists() => eprintln!("momentum.exe is in use and couldn't be replaced; the existing copy stays until it is closed"),
@@ -517,8 +555,8 @@ pub fn agent_cli_path(app: AppHandle, enabled: bool) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        let _ = fs::remove_file(&link);
-        std::os::unix::fs::symlink(&cli, &link).map_err(|e| e.to_string())
+        let _ = fs::remove_file(link);
+        std::os::unix::fs::symlink(&cli, link).map_err(|e| e.to_string())
     }
 }
 
@@ -571,14 +609,43 @@ fn next_path(current: &str, dir: &str, add: bool) -> Result<Option<String>, Stri
     Ok(Some(next))
 }
 
-/// Edits the user's PATH through `reg.exe` (the value stays REG_EXPAND_SZ so `%VARS%` survive), then
-/// broadcasts the change so new terminals see it. Any doubt about what the current value is aborts
+/// Broadcasts WM_SETTINGCHANGE ("Environment") directly via user32 so new terminals pick up PATH changes.
+#[cfg(windows)]
+fn broadcast_env_change() {
+    const HWND_BROADCAST: isize = 0xffff;
+    const WM_SETTINGCHANGE: u32 = 0x001A;
+    const SMTO_ABORTIFHUNG: u32 = 0x0002;
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn SendMessageTimeoutW(
+            hwnd: isize,
+            msg: u32,
+            wparam: usize,
+            lparam: *const u16,
+            flags: u32,
+            timeout: u32,
+            result: *mut usize,
+        ) -> isize;
+    }
+    let env: Vec<u16> = "Environment\0".encode_utf16().collect();
+    let mut res: usize = 0;
+    // SAFETY: `env` is a NUL-terminated UTF-16 string that outlives the synchronous Win32 call.
+    unsafe {
+        SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, env.as_ptr(), SMTO_ABORTIFHUNG, 5000, &mut res);
+    }
+}
+
+/// Edits the user's PATH through `%SystemRoot%\System32\reg.exe` (the value stays REG_EXPAND_SZ so `%VARS%` survive),
+/// then broadcasts the change so new terminals see it. Any doubt about what the current value is aborts
 /// without writing: a wrong guess would replace the user's whole PATH.
 #[cfg(windows)]
 fn windows_path(dir: &Path, add: bool) -> Result<(), String> {
     use std::{os::windows::process::CommandExt, process::Command};
     const NO_WINDOW: u32 = 0x0800_0000;
-    let run = |args: &[&str]| Command::new("reg").args(args).creation_flags(NO_WINDOW).output().map_err(|e| e.to_string());
+    let reg = std::env::var_os("SystemRoot")
+        .map(|r| PathBuf::from(r).join("System32").join("reg.exe"))
+        .unwrap_or_else(|| PathBuf::from(r"C:\Windows\System32\reg.exe"));
+    let run = |args: &[&str]| Command::new(&reg).args(args).creation_flags(NO_WINDOW).output().map_err(|e| e.to_string());
     let out = run(&["query", r"HKCU\Environment", "/v", "Path"])?;
     let current = if out.status.success() {
         parse_path_value(&String::from_utf8_lossy(&out.stdout)).ok_or("couldn't read your PATH, so it was left alone")?
@@ -598,11 +665,7 @@ fn windows_path(dir: &Path, add: bool) -> Result<(), String> {
     if !r.status.success() {
         return Err(String::from_utf8_lossy(&r.stderr).trim().to_string());
     }
-    // Setting any user variable through .NET broadcasts WM_SETTINGCHANGE; best effort.
-    let _ = Command::new("powershell")
-        .args(["-NoProfile", "-Command", "[Environment]::SetEnvironmentVariable('MOMENTUM_PATH_REFRESH','1','User'); [Environment]::SetEnvironmentVariable('MOMENTUM_PATH_REFRESH',$null,'User')"])
-        .creation_flags(NO_WINDOW)
-        .output();
+    broadcast_env_change();
     Ok(())
 }
 
@@ -792,12 +855,25 @@ mod tests {
     }
 
     #[test]
+    fn authorizes_camelcase_mcp_ops_and_deduplicates_writes() {
+        for op in ["doesntFit", "createList", "updateList", "deleteList", "createFolder", "renameFolder", "deleteFolder", "updateTag", "deleteTag", "createHabit", "updateHabit", "createEvent", "updateEvent", "deleteEvent", "startFocus", "stopFocus", "autoPlan"] {
+            let r = req(&format!("POST /v1/{op} HTTP/1.1\r\nHost: 127.0.0.1:5000\r\nAuthorization: Bearer {TOKEN}\r\n\r\n")).unwrap();
+            assert_eq!(auth(&r, LOCAL, 5000, TOKEN), Ok(op), "op {op} should be authorized");
+        }
+        assert!(READS.contains(&"doesntFit"));
+        assert!(!READS.contains(&"createList"));
+        assert!(!READS.contains(&"autoPlan"));
+        assert!(!READS.contains(&"startFocus"));
+    }
+
+    #[test]
     fn a_failed_publish_removes_the_stale_file_and_says_why() {
         let d = std::env::temp_dir().join(format!("momentum-publish-test-{}", std::process::id()));
-        fs::create_dir_all(d.join("agent.json.tmp")).unwrap(); // the temp name is taken by a folder: every write fails
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
         let f = d.join("agent.json");
         fs::write(&f, "stale").unwrap();
-        assert!(publish(&f, "new").is_err());
+        assert!(publish_with(&f, "new", |_, _| Err(std::io::Error::other("simulated write failure"))).is_err());
         assert!(!f.exists());
         assert!(fs::read_to_string(d.join("agent-error.log")).unwrap().contains("couldn't write"));
         let _ = fs::remove_dir_all(&d);

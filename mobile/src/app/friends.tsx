@@ -13,11 +13,17 @@ import { askText } from "@/ui/Sheet";
 /** Friends (v1.4): friends, Requests with a badge, Add friend, invite links and your check-in buddies' habits. */
 export default function Friends() {
   // Opening Friends always shows the latest requests, whatever Realtime missed.
-  const [blocked, setBlocked] = useState<Profile[]>([]);
-  const loadBlocked = useCallback(() => void run(myBlocks).then((b) => b && setBlocked(b)), []);
-  useFocusEffect(useCallback(() => (void refreshSocial(), loadBlocked()), [loadBlocked]));
   const c = useColors();
   const account = useSync((s) => s.account);
+  const [blocked, setBlocked] = useState<Profile[]>([]);
+  const loadBlocked = useCallback(() => void run(myBlocks).then((b) => b && setBlocked(b)), []);
+  useFocusEffect(
+    useCallback(() => {
+      if (!account) return;
+      void refreshSocial();
+      loadBlocked();
+    }, [account, loadBlocked]),
+  );
   const friends = useSocial((s) => s.friends);
   const incomingTasks = useSocial((s) => s.incomingTasks);
   const outgoingTasks = useSocial((s) => s.outgoingTasks);
@@ -36,7 +42,7 @@ export default function Friends() {
   const invited = useMemo(() => shares.filter((x) => x.status === "invited"), [shares]);
   const recentlySent = useMemo(() => outgoingTasks.filter((t) => t.status !== "pending").slice(0, 5), [outgoingTasks]);
 
-  const head = <PageHeader title="Friends" back={{ label: "Browse", onPress: () => router.back() }} actions={account ? <IconButton icon="user-plus" label="Add friend" onPress={() => void addFriend()} /> : null} />;
+  const head = <PageHeader title="Friends" back={{ label: "Browse", onPress: () => (router.canGoBack() ? router.back() : router.replace("/")) }} actions={account ? <IconButton icon="user-plus" label="Add friend" onPress={() => void addFriend()} /> : null} />;
   if (!account)
     return (
       <View style={{ flex: 1 }}>

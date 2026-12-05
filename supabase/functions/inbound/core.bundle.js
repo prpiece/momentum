@@ -5175,7 +5175,9 @@ function repeatMatches(text, now) {
 		}
 		for (const m of text.matchAll(/(?<=^|\s)(?:x(\d{1,3})|(\d{1,3})\s+times)\b/gi)) {
 			if (ending) break;
-			ending = `;COUNT=${m[1] ?? m[2]}`;
+			const count = Number(m[1] ?? m[2]);
+			if (count < 1) continue;
+			ending = `;COUNT=${count}`;
 			out.push({
 				kind: "repeat",
 				start: m.index ?? 0,
@@ -5186,6 +5188,7 @@ function repeatMatches(text, now) {
 		for (const m of text.matchAll(/\bfor\s+(\d{1,3})\s+(day|week|month|year)s?\b/gi)) {
 			if (ending) break;
 			const n = Number(m[1]);
+			if (n < 1) continue;
 			const unit = m[2].toLowerCase();
 			ending = (rule) => {
 				if (rule.includes(`FREQ=${FREQ_OF[unit]}`)) {
@@ -5352,7 +5355,8 @@ function planningMatches(text, now, study) {
 function tokenMatches(text, listNames) {
 	const out = [];
 	for (const m of text.matchAll(/(^|\s)!(\w+)/g)) {
-		const p = PRIORITY_WORDS[m[2].toLowerCase()];
+		const word = m[2].toLowerCase();
+		const p = Object.prototype.hasOwnProperty.call(PRIORITY_WORDS, word) ? PRIORITY_WORDS[word] : void 0;
 		if (p === void 0) continue;
 		const start = (m.index ?? 0) + m[1].length;
 		out.push({
@@ -5411,7 +5415,7 @@ const mask = (text, spans, fill = " ") => spans.reduce((t, s) => t.slice(0, s.st
 * their keyword forms, matched against `listNames` for lists), repeat phrases ("every Mon and Wed",
 * "daily", "every 2 weeks") and any date/time chrono understands.
 */
-function parseQuickAdd(input, now, enabled = true, listNames = [], origin = "typed", study = true) {
+function parseQuickAdd(input, now, enabled = true, listNames = [], origin = "typed", study = true, dedup = true) {
 	const result = {
 		title: input.trim(),
 		schedule: { kind: "none" },
@@ -5468,7 +5472,7 @@ function parseQuickAdd(input, now, enabled = true, listNames = [], origin = "typ
 	matches.sort((a, b) => a.start - b.start);
 	const seen = /* @__PURE__ */ new Set();
 	for (const m of matches) {
-		const key = m.kind === "tag" ? `tag:${m.value?.toLowerCase()}` : m.kind === "priority" || m.kind === "list" || m.kind === "deadline" || m.kind === "duration" || m.kind === "waiting" || m.kind === "study" ? m.kind : null;
+		const key = dedup ? m.kind === "tag" ? `tag:${m.value?.toLowerCase()}` : m.kind === "priority" || m.kind === "list" || m.kind === "deadline" || m.kind === "duration" || m.kind === "waiting" || m.kind === "study" ? m.kind : null : null;
 		if (key && seen.has(key)) continue;
 		if (key) seen.add(key);
 		m.apply(result);

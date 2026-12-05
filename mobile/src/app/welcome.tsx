@@ -1,6 +1,6 @@
 import { router } from "expo-router";
-import { useMemo, useState } from "react";
-import { Image, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { BackHandler, Image, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HABIT_HEX } from "@core/db/habitRows";
 import type { HabitFrequency, HabitGoal } from "@core/domain/habits";
@@ -40,10 +40,19 @@ export default function Welcome() {
   const [habit, setHabit] = useState(0);
   const [fill, setFill] = useState<WeekFill>(useSettings.getState().settings.weekFill ?? "studying");
   const chips = useMemo(() => (text.trim() ? parseQuickAdd(text, new Date(), true, listNames()).chips : []), [text]);
-  const finish = (how: "new" | "existing" = "new") => {
+  const finish = (how: "new" | "existing" = "new", to: "/" | "/account" | { pathname: "/habit/[id]"; params: { id: string } } = "/") => {
     void setLocalState("onboarded", how);
-    router.replace("/");
+    router.replace(to);
   };
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (step === "habit") setStep("task");
+      else if (step === "task") setStep("fill");
+      else if (step === "fill") setStep("welcome");
+      return true;
+    });
+    return () => sub.remove();
+  }, [step]);
   const skip = (next: () => void) => (
     <Pressable onPress={next} accessibilityRole="button" style={s.skip}>
       <Text style={{ color: c.fg2, fontSize: 15, fontWeight: "500" }}>Skip</Text>
@@ -63,7 +72,7 @@ export default function Welcome() {
           </Text>
         </View>
         <Button label="Get started" onPress={() => setStep("fill")} style={{ minHeight: 52 }} />
-        <Pressable onPress={() => (finish("existing"), router.push("/account"))} accessibilityRole="button" style={s.link}>
+        <Pressable onPress={() => finish("existing", "/account")} accessibilityRole="button" style={s.link}>
           <Text style={{ color: c.accentText, fontSize: 15, fontWeight: "500", textAlign: "center" }}>I use Momentum on a computer · Sign in</Text>
         </Pressable>
       </View>
@@ -209,7 +218,7 @@ export default function Welcome() {
               {i === habit ? <Icon name="check" color={c.accentText} /> : null}
             </Pressable>
           ))}
-          <Pressable onPress={() => (finish(), router.push({ pathname: "/habit/[id]", params: { id: "new" } }))} accessibilityRole="button" style={[s.option, { borderColor: c.border }]}>
+          <Pressable onPress={() => finish("new", { pathname: "/habit/[id]", params: { id: "new" } })} accessibilityRole="button" style={[s.option, { borderColor: c.border }]}>
             <Text variant="bodyStrong" style={{ flex: 1 }}>
               Something else…
             </Text>

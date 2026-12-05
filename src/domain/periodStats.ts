@@ -23,7 +23,9 @@ export function periodRanges(kind: "week" | "month", today: LocalDate, ws: WeekS
       : { from: toLocalDate(startOfMonth(d)), to: toLocalDate(endOfMonth(d)) };
   const elapsed = { from: range.from, to: today < range.to ? today : range.to };
   const prevFrom = kind === "week" ? addDaysLocal(range.from, -7) : toLocalDate(startOfMonth(addDaysLocal(range.from, -1)));
-  const prev = { from: prevFrom, to: addDaysLocal(prevFrom, daysBetween(elapsed.from, elapsed.to)) };
+  const prevMax = addDaysLocal(range.from, -1);
+  const prevTo = addDaysLocal(prevFrom, daysBetween(elapsed.from, elapsed.to));
+  const prev = { from: prevFrom, to: prevTo > prevMax ? prevMax : prevTo };
   return { range, elapsed, prev };
 }
 
@@ -84,6 +86,23 @@ export const isPerfectDay = (items: readonly DayItem[]): boolean => items.length
 
 /** Perfect days among `days`, and the run ending today (or yesterday while today is unfinished) and the best run. */
 export function perfectDays(days: readonly LocalDate[], tasks: Readonly<Record<string, Task>>, blocks: readonly PlanBlockRecord[]): { buckets: Bucket[]; count: number } {
-  const buckets = days.map((d) => ({ start: d, label: d, value: isPerfectDay(dayItems(d, tasks, blocks)) ? 1 : 0 }));
+  const byBlockDay = new Map<LocalDate, DayItem[]>();
+  for (const b of currentBlocks(blocks)) {
+    const t = tasks[b.taskId];
+    if (!t || t.deletedAt) continue;
+    const d = todayLocal(new Date(b.start), 0);
+    let list = byBlockDay.get(d);
+    if (!list) byBlockDay.set(d, (list = []));
+    list.push({ done: t.status === "done" });
+  }
+  const byTaskDay = new Map<LocalDate, DayItem[]>();
+  for (const t of Object.values(tasks)) {
+    if (t.deletedAt || t.status === "wont_do" || t.recurrence || t.schedule.kind === "none" || t.schedule.kind === "someday") continue;
+    const d = t.schedule.kind === "day" ? t.schedule.date : toLocalDate(new Date(t.schedule.start));
+    let list = byTaskDay.get(d);
+    if (!list) byTaskDay.set(d, (list = []));
+    list.push({ done: t.status === "done" });
+  }
+  const buckets = days.map((d) => ({ start: d, label: d, value: isPerfectDay(byBlockDay.get(d) ?? byTaskDay.get(d) ?? []) ? 1 : 0 }));
   return { buckets, count: buckets.reduce((n, b) => n + b.value, 0) };
 }

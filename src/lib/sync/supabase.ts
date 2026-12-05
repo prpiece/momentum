@@ -55,11 +55,17 @@ export function configureSync(url: string | undefined, key: string | undefined, 
   });
 }
 
+let restoring: Promise<"ok" | "ended" | "offline"> | null = null;
+
 /**
  * Signs back in from the stored refresh token. `ended`: there's no token or the server
  * rejected it (revoked, signed out everywhere), so the device must sign in again. `offline`: try later.
  */
-export async function restoreSession(): Promise<"ok" | "ended" | "offline"> {
+export function restoreSession(): Promise<"ok" | "ended" | "offline"> {
+  return (restoring ??= restoreOnce().finally(() => (restoring = null)));
+}
+
+async function restoreOnce(): Promise<"ok" | "ended" | "offline"> {
   if (!secrets) return "ended";
   let token: string | null;
   try {
@@ -73,9 +79,10 @@ export async function restoreSession(): Promise<"ok" | "ended" | "offline"> {
   stored = token;
   const { data, error } = await supabase.auth.refreshSession({ refresh_token: token });
   if (error) {
-    // Revoked or expired for good: forget it. A network error keeps it for the next launch.
-    if (!error.status || error.status >= 500) return "offline";
-    await secrets.delete().catch(() => undefined);
+    // Revoked or expired for good: forget it. Transient / rate-limit / network errors keep it for the next launch.
+    if (!error.status || error.status >= 500 || error.status === 429 || error.status === 408) return "offline";
+    // Only delete if a concurrent rotation hasn't already replaced the stored token.
+    if ((await secrets.get().catch(() => null)) === token) await secrets.delete().catch(() => undefined);
     return "ended";
   }
   return data.session ? "ok" : "ended";

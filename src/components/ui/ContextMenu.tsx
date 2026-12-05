@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 import { closeContextMenu, useUi } from "../../stores/ui";
-import { rovingFocus } from "./rovingFocus";
 import { MenuItem, MenuSeparator, Popover } from "./Popover";
 
 /** The one right-click menu. Components fill it with `openContextMenu(e, items)`. */
@@ -11,8 +10,7 @@ export function ContextMenu() {
   // Suppress the webview's own menu (Reload / Inspect) except where text editing needs it.
   useEffect(() => {
     const onMenu = (e: MouseEvent) => {
-      const t = e.target as HTMLElement;
-      if (!t.closest("input, textarea, [contenteditable=true]")) e.preventDefault();
+      if (!(e.target instanceof Element) || !e.target.closest('input, textarea, [contenteditable]:not([contenteditable="false"])')) e.preventDefault();
     };
     document.addEventListener("contextmenu", onMenu);
     return () => document.removeEventListener("contextmenu", onMenu);
@@ -23,15 +21,9 @@ export function ContextMenu() {
   }, [menu]);
 
   if (!menu) return null;
-  const move = (e: React.KeyboardEvent) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    e.preventDefault();
-    const items = [...(box.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
-    rovingFocus(items, e.key);
-  };
   return (
     <Popover anchor={menu} onClose={closeContextMenu} className="min-w-52 max-h-[calc(100vh-16px)] overflow-y-auto overscroll-contain">
-      <div ref={box} role="menu" onKeyDown={move}>
+      <div ref={box} role="menu">
         {menu.items.map((it, i) =>
           it === "sep" ? (
             <MenuSeparator key={i} />

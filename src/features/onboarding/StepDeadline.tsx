@@ -35,17 +35,20 @@ export function StepDeadline({ onSkip, onNext }: { onSkip: () => void; onNext: (
   const plan = async () => {
     if (!ready || busy) return;
     setBusy(true);
-    const title = what.trim();
-    const t = addTask({ title, deadline: when, study: { kind: "plan", mode, targetMin: STUDY_TARGET_MIN[mode], weight: 2, leadDays: null, paused: false } });
-    const { settings, update } = useSettings.getState();
-    // The planner needs auto-plan on to place the sessions.
-    if (!settings.autoPlan.on) update({ autoPlan: { ...settings.autoPlan, on: true } });
-    const out = await planStudying();
-    const sessions = Object.values(useData.getState().tasks).filter((x) => x.generatedFrom === t.id && !x.deletedAt);
-    const ids = new Set(sessions.map((x) => x.id));
-    const first = Object.values(usePlan.getState().blocks).filter((b) => ids.has(b.taskId)).sort((a, b) => a.start.localeCompare(b.start))[0];
-    setBusy(false);
-    onNext({ kind: "study", title, deadline: when, sessions: sessions.length, minutes: sessions.reduce((n, x) => n + (x.durationMin ?? 0), 0), short: out.short[t.id] ?? 0, first: first?.start ?? null });
+    try {
+      const title = what.trim();
+      const t = addTask({ title, deadline: when, study: { kind: "plan", mode, targetMin: STUDY_TARGET_MIN[mode], weight: 2, leadDays: null, paused: false } });
+      const { settings, update } = useSettings.getState();
+      // The planner needs auto-plan on to place the sessions.
+      if (!settings.autoPlan.on) update({ autoPlan: { ...settings.autoPlan, on: true } });
+      const out = await planStudying();
+      const sessions = Object.values(useData.getState().tasks).filter((x) => x.generatedFrom === t.id && !x.deletedAt);
+      const ids = new Set(sessions.map((x) => x.id));
+      const first = Object.values(usePlan.getState().blocks).filter((b) => ids.has(b.taskId)).sort((a, b) => a.start.localeCompare(b.start))[0];
+      onNext({ kind: "study", title, deadline: when, sessions: sessions.length, minutes: sessions.reduce((n, x) => n + (x.durationMin ?? 0), 0), short: out.short[t.id] ?? 0, first: first?.start ?? null });
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (

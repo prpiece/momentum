@@ -83,7 +83,7 @@ export function parseFilter(query: string, now: Date, listNames: readonly string
   }
   if (!rest.trim()) return f;
 
-  const p = parseQuickAdd(rest, now, true, listNames, "typed", false);
+  const p = parseQuickAdd(rest, now, true, listNames, "typed", false, false);
   // Repeat phrases mean nothing in a filter; drop their chips.
   const chips = p.chips.filter((c) => c.kind !== "repeat");
   for (const c of chips) {

@@ -134,7 +134,7 @@ function TaskTab({ snap }: { snap: MiniSnapshot }) {
       <p className="t-label px-2 pb-1 text-muted">{snap.focusing ? "Focusing on" : "Today"}</p>
       <ul className="space-y-0.5">
         {snap.tasks.map((t) => (
-          <li key={t.id} className="flex h-[var(--row-compact)] items-center gap-2.5 rounded-control px-2 hover:bg-surface-2">
+          <li key={t.key ?? t.id} className="flex h-[var(--row-compact)] items-center gap-2.5 rounded-control px-2 hover:bg-surface-2">
             <DoneBox t={t} />
             <button type="button" onClick={() => void send({ type: "open", id: t.id, key: t.key })} title="Open in Momentum" className="min-w-0 flex-1 truncate text-left text-[length:var(--fs-sm)]">
               {t.title}
@@ -148,6 +148,8 @@ function TaskTab({ snap }: { snap: MiniSnapshot }) {
 
 const PRESETS = [15, 25, 45, 60];
 
+const MODES: readonly FocusMode[] = ["pomodoro", "stopwatch"];
+
 function FocusTab({ snap, now }: { snap: MiniSnapshot; now: number }) {
   const t = snap.timer;
   // The length chosen here; the main window stores it as the focus length when Start arrives (D33).
@@ -156,18 +158,27 @@ function FocusTab({ snap, now }: { snap: MiniSnapshot; now: number }) {
   const [mode, setMode] = useState<FocusMode>("pomodoro");
   const active = t.status === "running" || t.status === "paused";
   const startTask = snap.tasks[0] ?? null;
+  const moveRadio = <T,>(items: readonly T[], current: T, set: (v: T) => void) => (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    const idx = items.indexOf(current);
+    const next = ((idx < 0 ? 0 : idx) + step + items.length) % items.length;
+    set(items[next]);
+    e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=radio]")[next]?.focus();
+    e.preventDefault();
+  };
   return (
     <div className="flex flex-col items-center gap-3 px-1 pb-1 pt-4">
       <p className="t-label text-muted">{active ? (t.mode === "stopwatch" ? "Stopwatch" : PHASE[t.phase]) : t.status === "done" ? "Session done" : "Focus"}</p>
       <p className="t-timer text-[length:var(--fs-timer-sm)] leading-[var(--lh-timer-sm)]" aria-live="off">
         {formatClock(active ? miniClockMs(t, snap.at, now) : mode === "stopwatch" ? 0 : minutes * 60_000)}
       </p>
-      <p className="max-w-full truncate text-[length:var(--fs-sm)] font-medium">{snap.focusing ? (snap.tasks.length > 1 ? `${snap.tasks.length} subtasks` : snap.tasks[0].title) : !active && startTask ? `On: ${startTask.title}` : " "}</p>
+      <p className="max-w-full truncate text-[length:var(--fs-sm)] font-medium">{snap.focusing ? (snap.tasks.length > 1 ? `${snap.tasks.length} subtasks` : (snap.tasks[0]?.title ?? "\u00a0")) : !active && startTask ? `On: ${startTask.title}` : "\u00a0"}</p>
       {!active && (
         <div className="flex flex-col items-center gap-2">
-          <div role="radiogroup" aria-label="Timer mode" className="seg">
-            {(["pomodoro", "stopwatch"] as const).map((m) => (
-              <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)} className={`seg-item ${mode === m ? "is-on" : ""}`}>
+          <div role="radiogroup" aria-label="Timer mode" className="seg" onKeyDown={moveRadio(MODES, mode, setMode)}>
+            {MODES.map((m) => (
+              <button key={m} type="button" role="radio" aria-checked={mode === m} tabIndex={mode === m ? 0 : -1} onClick={() => setMode(m)} className={`seg-item ${mode === m ? "is-on" : ""}`}>
                 {m === "pomodoro" ? "Timer" : "Stopwatch"}
               </button>
             ))}
@@ -182,9 +193,9 @@ function FocusTab({ snap, now }: { snap: MiniSnapshot; now: number }) {
               <Plus size={14} strokeWidth={1.75} />
             </button>
           </div>
-          <div role="radiogroup" aria-label="Focus length" className="seg">
-            {PRESETS.map((p) => (
-              <button key={p} type="button" role="radio" aria-checked={minutes === p} onClick={() => setChosen(p)} className={`seg-item tabular-nums ${minutes === p ? "is-on" : ""}`}>
+          <div role="radiogroup" aria-label="Focus length" className="seg" onKeyDown={moveRadio(PRESETS, minutes, setChosen)}>
+            {PRESETS.map((p, i) => (
+              <button key={p} type="button" role="radio" aria-checked={minutes === p} tabIndex={minutes === p || (!PRESETS.includes(minutes) && i === 0) ? 0 : -1} onClick={() => setChosen(p)} className={`seg-item tabular-nums ${minutes === p ? "is-on" : ""}`}>
                 {p}
               </button>
             ))}
@@ -232,7 +243,7 @@ function MatrixTab({ snap }: { snap: MiniSnapshot }) {
             </h3>
             <ul className="mt-0.5 min-h-0 flex-1 space-y-0.5 overflow-y-auto" tabIndex={0} aria-label={`${QUADRANT_INFO[q].title} tasks`}>
               {top.map((t: MiniTask) => (
-                <li key={t.id} className="flex items-center gap-1 rounded-control px-0.5 hover:bg-surface-2">
+                <li key={t.key ?? t.id} className="flex items-center gap-1 rounded-control px-0.5 hover:bg-surface-2">
                   <DoneBox t={t} small />
                   <button type="button" onClick={() => void send({ type: "open", id: t.id, key: t.key })} title={t.title} className="min-w-0 flex-1 truncate text-left text-[length:var(--fs-xs)] text-fg-2 hover:text-fg">
                     {t.title}

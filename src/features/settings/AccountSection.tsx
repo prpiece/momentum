@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { deleteAccount, keepAccount, loadAccount, saveHandle, sendCode, statusText, verifyCode, type Device, type Profile } from "../../lib/sync/account";
+import { deleteAccount, keepAccount, loadAccount, saveHandle, sendCode, statusText, verifyCode, type Device, type OtherAccountChoice, type Profile } from "../../lib/sync/account";
 import { clearSyncIssues, signOut, syncNow, useSync } from "../../lib/sync/engine";
 import { setFocus } from "../../lib/sync/social";
 import { syncConfigured } from "../../lib/sync/supabase";
@@ -9,9 +9,25 @@ import { useOnline } from "../../lib/useOnline";
 import { useResendWait } from "../../lib/useResendWait";
 import { SiteLink } from "./SiteLink";
 import { AvatarPicker } from "./AvatarPicker";
-import { confirm, toast } from "../../stores/ui";
+import { toast, useUi } from "../../stores/ui";
 
 const btn = "btn btn-secondary";
+
+/** 3-way choice when signing into a different account on a device with existing data: Cancel/Escape never wipes. */
+const askOtherAccount = (): Promise<OtherAccountChoice> =>
+  new Promise((resolve) => {
+    const end = (c: OtherAccountChoice) => (useUi.setState({ confirmAsk: null }), resolve(c));
+    useUi.getState().confirmAsk?.resolve(false);
+    useUi.setState({
+      confirmAsk: {
+        title: "Add this device's data to your account?",
+        body: "The data here belongs to another account. Add it to the account you're signing in to, or remove it from this device (a backup is kept).",
+        confirm: "Add it",
+        resolve: (ok) => end(ok ? "merge" : "cancel"),
+        alt: { label: "Remove local data", run: () => end("wipe") },
+      },
+    });
+  });
 
 /** Settings → Account (v1.1): email-code sign-in, handle, sync status, devices, sign-out. */
 export function AccountSection() {
@@ -36,29 +52,31 @@ function SignIn() {
   const online = useOnline();
 
   const send = async () => {
+    if (busy) return;
     setBusy(true);
-    const error = await sendCode(email);
-    setBusy(false);
-    if (error) return toast(error);
-    setSentAt(Date.now());
-    setProblem(null);
-    setCode("");
-    setSent(true);
+    try {
+      const error = await sendCode(email);
+      if (error) return toast(error);
+      setSentAt(Date.now());
+      setProblem(null);
+      setCode("");
+      setSent(true);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const verify = async () => {
+    if (busy) return;
     setBusy(true);
-    const { ok, message, reason, synced } = await verifyCode(email, code, () =>
-      confirm(
-        "Add this device's data to your account?",
-        "The data here belongs to another account. Add it to the account you're signing in to, or remove it from this device (a backup is kept).",
-        "Add it",
-      ),
-    );
-    setBusy(false);
-    toast(message);
-    setProblem(ok ? null : { message, expired: reason === "expired" });
-    void synced?.then(toast);
+    try {
+      const { ok, message, reason, synced } = await verifyCode(email, code, askOtherAccount);
+      toast(message);
+      setProblem(ok ? null : { message, expired: reason === "expired" });
+      void synced?.then(toast, (err) => toast(`Sync failed: ${err instanceof Error ? err.message : String(err)}`));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -70,7 +88,7 @@ function SignIn() {
           className="space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
-            if (agreed && email.includes("@")) void send();
+            if (!busy && agreed && email.includes("@")) void send();
           }}
         >
           <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" aria-label="Email" className="input w-full max-w-sm" autoComplete="email" />
@@ -90,7 +108,7 @@ function SignIn() {
           className="space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
-            if (/^\d{6}$/.test(code.trim())) void verify();
+            if (!busy && /^\d{6}$/.test(code.trim())) void verify();
           }}
         >
           <p className="text-[length:var(--fs-sm)] text-fg-2">We sent a 6-digit code to {email.trim()}. The code lasts 10 minutes.</p>
@@ -131,44 +149,81 @@ function SignedIn({ account }: { account: string }) {
   const [deletesAt, setDeletesAt] = useState<Date | null>(null);
   const [handle, setHandle] = useState("");
   const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setEmail(null);
+    setProfile(null);
+    setDevices([]);
+    setMe(null);
+    setDeletesAt(null);
+    setLeaving(null);
+  }, [account]);
 
   useEffect(() => {
     let live = true;
-    void loadAccount(account).then((a) => {
-      if (!live) return;
-      setEmail(a.email);
-      setProfile((p) => a.profile ?? p);
-      setDevices(a.devices);
-      setMe(a.me);
-      setDeletesAt(a.deletesAt);
-    });
+    void loadAccount(account)
+      .then((a) => {
+        if (!live) return;
+        setEmail(a.email);
+        setProfile((p) => a.profile ?? p);
+        setDevices(a.devices);
+        setMe(a.me);
+        setDeletesAt(a.deletesAt);
+      })
+      .catch((err) => console.error("Couldn't load account", err));
     return () => void (live = false);
   }, [account, status.kind]);
 
   const saveProfile = async () => {
-    const res = await saveHandle(account, handle, name);
-    if (!res.ok) return toast(res.message);
-    setProfile(res.profile);
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await saveHandle(account, handle, name);
+      if (!res.ok) return toast(res.message);
+      setProfile(res.profile);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const leave = async (how: "keep" | "remove") => {
+    if (busy) return;
     const everywhere = leaving === "everywhere";
-    setLeaving(null);
-    // Stop a published focus session first: afterwards there is no session to clear it with (SOC-18).
-    await setFocus(null).catch(() => undefined);
-    await signOut(how, everywhere);
-    toast(how === "keep" ? "Signed out. Your data stays on this device." : "Signed out and removed this device's data. A backup was kept.");
+    setBusy(true);
+    try {
+      // Stop a published focus session first: afterwards there is no session to clear it with (SOC-18).
+      await setFocus(null).catch(() => undefined);
+      await signOut(how, everywhere);
+      setLeaving(null);
+      toast(how === "keep" ? "Signed out. Your data stays on this device." : "Signed out and removed this device's data. A backup was kept.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const remove = async () => {
-    setLeaving(null);
-    toast((await deleteAccount()).message);
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await deleteAccount();
+      setLeaving(null);
+      toast(res.message);
+    } finally {
+      setBusy(false);
+    }
   };
   const keep = async () => {
-    const err = await keepAccount(account);
-    if (err) return toast(err);
-    setDeletesAt(null);
-    toast("Your account won't be deleted.");
+    if (busy) return;
+    setBusy(true);
+    try {
+      const err = await keepAccount(account);
+      if (err) return toast(err);
+      setDeletesAt(null);
+      toast("Your account won't be deleted.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -184,7 +239,7 @@ function SignedIn({ account }: { account: string }) {
           <p>
             This account will be deleted on {deletesAt.toLocaleDateString([], { day: "numeric", month: "long" })}, with everything synced to it.
           </p>
-          <button type="button" onClick={() => void keep()} className="btn btn-primary">
+          <button type="button" disabled={busy} onClick={() => void keep()} className="btn btn-primary">
             Keep my account
           </button>
         </div>
@@ -207,7 +262,7 @@ function SignedIn({ account }: { account: string }) {
               <input value={handle} onChange={(e) => setHandle(e.target.value.replace(/^\s*@+/, ""))} placeholder="handle" aria-label="Handle" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
             </label>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Display name" aria-label="Display name" className="input w-48" />
-            <button type="submit" className="btn btn-primary">
+            <button type="submit" disabled={busy} className="btn btn-primary">
               Save
             </button>
           </div>
@@ -277,10 +332,10 @@ function SignedIn({ account }: { account: string }) {
             Every device is signed out, and in 7 days your account and everything synced to it are deleted for good. Signing in before then lets you keep it. This device keeps its own copy of your data.
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => void remove()} className="btn btn-danger">
+            <button type="button" disabled={busy} onClick={() => void remove()} className="btn btn-danger">
               Delete account
             </button>
-            <button type="button" onClick={() => setLeaving(null)} className={btn}>
+            <button type="button" disabled={busy} onClick={() => setLeaving(null)} className={btn}>
               Cancel
             </button>
           </div>
@@ -289,13 +344,13 @@ function SignedIn({ account }: { account: string }) {
         <div className="space-y-2">
           <p className="font-medium">Keep a copy of your data on this device?</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => void leave("keep")} className="btn btn-primary">
+            <button type="button" disabled={busy} onClick={() => void leave("keep")} className="btn btn-primary">
               Keep a copy
             </button>
-            <button type="button" onClick={() => void leave("remove")} className="btn btn-danger">
+            <button type="button" disabled={busy} onClick={() => void leave("remove")} className="btn btn-danger">
               Remove from this device
             </button>
-            <button type="button" onClick={() => setLeaving(null)} className={btn}>
+            <button type="button" disabled={busy} onClick={() => setLeaving(null)} className={btn}>
               Cancel
             </button>
           </div>

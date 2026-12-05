@@ -4,7 +4,9 @@ import { exitGhost } from "../../lib/motion";
 import { rovingFocus } from "./rovingFocus";
 import { keyLabel } from "../../lib/platform";
 
-const FOCUSABLE = "[role=menuitem]:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex='0']";
+const FOCUSABLE = "[role=menuitem]:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex='0']";
+const visibleFocusable = (el: HTMLElement) =>
+  [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => !x.hidden && (x.offsetParent !== null || getComputedStyle(x).position === "fixed"));
 
 /**
  * Floating panel anchored to an element (or a point). Portaled so it escapes scroll clipping;
@@ -58,7 +60,7 @@ export function Popover(props: {
   // Keyboard path (UI-02): focus moves in on open and back to the opener on close; Tab stays inside.
   useEffect(() => {
     const el = ref.current;
-    if (el && !el.contains(document.activeElement)) el.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
+    if (el && !el.contains(document.activeElement)) visibleFocusable(el)[0]?.focus({ preventScroll: true });
     const a = anchorRef.current;
     const back = "current" in a ? a.current : a.from;
     return () => {
@@ -70,10 +72,15 @@ export function Popover(props: {
     const el = ref.current;
     if (!el) return;
     if (e.key === "Tab") {
-      const items = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)];
+      const items = visibleFocusable(el);
+      if (!items.length) {
+        e.preventDefault();
+        return;
+      }
       const [a, b] = [items[0], items[items.length - 1]];
-      if (e.shiftKey && document.activeElement === a) (e.preventDefault(), b?.focus());
-      else if (!e.shiftKey && document.activeElement === b) (e.preventDefault(), a?.focus());
+      if (!el.contains(document.activeElement)) (e.preventDefault(), (e.shiftKey ? b : a).focus());
+      else if (e.shiftKey && document.activeElement === a) (e.preventDefault(), b.focus());
+      else if (!e.shiftKey && document.activeElement === b) (e.preventDefault(), a.focus());
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       const items = [...el.querySelectorAll<HTMLElement>("[role=menuitem]:not([disabled])")];
       const i = items.findIndex((x) => x === document.activeElement);
@@ -85,21 +92,30 @@ export function Popover(props: {
 
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
+      const el = ref.current;
+      if (!el) return;
       const target = e.target as Node;
       const anchorEl = "current" in anchor ? anchor.current : anchor.from;
-      if (!ref.current?.contains(target) && !anchorEl?.contains(target)) onClose();
+      if (el.contains(target) || anchorEl?.contains(target)) return;
+      // Ignore clicks inside a nested popover/dialog mounted later in DOM order.
+      const other = target instanceof Element ? target.closest("[role=dialog], [role=menu]") : null;
+      if (other && other !== el && el.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) return;
+      onClose();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onClose();
-      }
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const el = ref.current;
+      const top = [...document.querySelectorAll("[role=dialog], [role=menu]")].pop();
+      if (!el || (top && top !== el && !el.contains(top))) return;
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
     };
     document.addEventListener("pointerdown", onDown, true);
-    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("pointerdown", onDown, true);
-      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("keydown", onKey);
     };
   }, [anchor, onClose]);
 

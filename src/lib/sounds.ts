@@ -32,13 +32,20 @@ const NOTES: Record<Exclude<SoundName, "none">, Note[]> = {
 
 export const SOUND_LABELS: Record<SoundName, string> = { chime: "Chime", pop: "Pop", ding: "Ding", marimba: "Marimba", fanfare: "Fanfare", none: "None" };
 
+let sharedCtx: AudioContext | null = null;
+function audioContext(): AudioContext {
+  if (!sharedCtx || sharedCtx.state === "closed") sharedCtx = new AudioContext();
+  if (sharedCtx.state === "suspended") void sharedCtx.resume().catch(() => undefined);
+  return sharedCtx;
+}
+
 /** Plays a sound at `volume` (0..1). Silent when there's no audio device. */
 export function playSound(name: SoundName, volume: number, times = 1) {
   if (name === "none" || volume <= 0) return;
   const notes = NOTES[name];
   const period = Math.max(...notes.map((n) => n.at + n.dur)) + 0.15;
   try {
-    const ctx = new AudioContext();
+    const ctx = audioContext();
     for (let r = 0; r < times; r++) {
       for (const n of notes) {
         const o = ctx.createOscillator();
@@ -55,7 +62,6 @@ export function playSound(name: SoundName, volume: number, times = 1) {
         o.stop(t + n.dur + 0.05);
       }
     }
-    setTimeout(() => void ctx.close(), (times * period + 0.5) * 1000);
   } catch {
     // No audio device: everything else still works.
   }

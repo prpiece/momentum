@@ -63,7 +63,12 @@ function Panel({ value, onPick }: { value: FocusPick; onPick: (p: FocusPick) => 
   useEffect(() => {
     const end = () => (drag.current = null);
     window.addEventListener("pointerup", end);
-    return () => window.removeEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    return () => {
+      window.clearTimeout(hover.current);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+    };
   }, []);
 
   const rows = useMemo(() => {
@@ -110,10 +115,14 @@ function Panel({ value, onPick }: { value: FocusPick; onPick: (p: FocusPick) => 
     const move = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
     if (move || e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "Enter" || (e.key === " " && zone === "sub")) setKbd(true);
     if (zone === "sub" && fly) {
+      const activeSub = subIds[subActive];
       if (move) setSubActive((i) => Math.min(subs.length - 1, Math.max(0, i + move)));
-      else if (e.key === " ") toggleAt(subIds[subActive], e.shiftKey);
-      else if (e.key === "Enter") commitSubs(draft.length ? draft : [subIds[subActive]]);
-      else if (e.key !== "ArrowLeft") return;
+      else if (e.key === " ") {
+        if (activeSub) toggleAt(activeSub, e.shiftKey);
+      } else if (e.key === "Enter") {
+        if (draft.length) commitSubs(draft);
+        else if (activeSub) commitSubs([activeSub]);
+      } else if (e.key !== "ArrowLeft") return;
       else closeFly();
       return e.preventDefault();
     }
@@ -153,7 +162,17 @@ function Panel({ value, onPick }: { value: FocusPick; onPick: (p: FocusPick) => 
           role="combobox"
           aria-expanded
           aria-controls="pk-list"
-          aria-activedescendant={zone === "sub" && fly ? `pks-${subIds[subActive]}` : active === 0 ? "pk-none" : `pk-${rows[active - 1]?.t.id}`}
+          aria-activedescendant={
+            zone === "sub" && fly
+              ? subIds[subActive]
+                ? `pks-${subIds[subActive]}`
+                : undefined
+              : active === 0
+                ? "pk-none"
+                : rows[active - 1]
+                  ? `pk-${rows[active - 1].t.id}`
+                  : undefined
+          }
           className="h-8 min-w-0 flex-1 rounded-xs bg-transparent text-[length:var(--fs-sm)] outline-none placeholder:text-muted focus-visible:shadow-[var(--focus-ring-input)]"
         />
       </div>
@@ -228,13 +247,16 @@ function Panel({ value, onPick }: { value: FocusPick; onPick: (p: FocusPick) => 
                     setSubActive(i);
                     if (drag.current && e.buttons === 1) applyRange(drag.current.anchor, s.id, drag.current.on, drag.current.base);
                   }}
-                  className={rowCls(zone === "sub" ? subActive === i : false, kbd) + " hover:bg-surface-2"}
+                  onClick={() => commitSubs([s.id])}
+                  title="Focus on just this one"
+                  className={rowCls(zone === "sub" ? subActive === i : false, kbd) + " cursor-pointer hover:bg-surface-2"}
                 >
                   <span
                     aria-hidden
                     aria-checked={on}
                     className="check sm"
                     style={{ touchAction: "none" }}
+                    onClick={(e) => e.stopPropagation()}
                     onPointerDown={(e) => {
                       stopDrag(e);
                       if (e.shiftKey) return toggleAt(s.id, true);
@@ -245,9 +267,9 @@ function Panel({ value, onPick }: { value: FocusPick; onPick: (p: FocusPick) => 
                   >
                     <Check strokeWidth={2.75} />
                   </span>
-                  <button type="button" onClick={() => commitSubs([s.id])} title="Focus on just this one" aria-label={"Focus on just this one: " + (s.title || "Untitled")} className="min-w-0 flex-1 cursor-pointer truncate text-left">
+                  <span className="min-w-0 flex-1 truncate text-left">
                     {s.title || "Untitled"}
-                  </button>
+                  </span>
                 </li>
               );
             })}

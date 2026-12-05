@@ -8,22 +8,148 @@ import { create } from "zustand";
 import { findAssignee } from "../../domain/assignee";
 import { parseChatCommand, pickTask } from "../../domain/chatCommand";
 import { fromLocalDate, toLocalDate } from "../../domain/dates";
+import { sharesCoveringList } from "../../domain/shareAccess";
 import type { Task } from "../../domain/types";
 import { useSync } from "../../lib/sync/engine";
 import * as api from "../../lib/sync/social";
 import { mayEdit, updateTask, useData } from "../../stores/data";
-import { peopleOf } from "../../stores/members";
+import { peopleOf, useMembers } from "../../stores/members";
 import { createFromText } from "../../stores/quickAddSubmit";
+import { useSocial } from "../../stores/social";
 import { toast } from "../../stores/toast";
 import { toggleDone } from "../tasks/actions";
 import { onChatPing, pingChat } from "./presence";
 
-type Chat = { listId: string | null; chat: api.ListChat | null; open: boolean };
-export const useChat = create<Chat>(() => ({ listId: null, chat: null, open: false }));
+export type UnreadInfo = { count: number; mentions: number };
+type Chat = { listId: string | null; chat: api.ListChat | null; open: boolean; unread: Record<string, UnreadInfo> };
+export const useChat = create<Chat>(() => ({ listId: null, chat: null, open: false, unread: {} }));
 
-export async function loadChat(listId: string): Promise<void> {
+const READ_KEY = "momentum:chat-read";
+const POLL_MS = 45_000;
+
+function loadLastRead(): Record<string, number> {
+  try {
+    const raw = typeof localStorage !== "undefined" ? localStorage.getItem(READ_KEY) : null;
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === "number" && Number.isFinite(v) && v > 0) out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveLastRead(map: Record<string, number>): void {
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(READ_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+let lastRead: Record<string, number> = loadLastRead();
+let loadSeq = 0;
+const seenMessages = new Set<string>();
+const seededLists = new Set<string>();
+
+function myIdentities(): { handle: string | null; name: string | null } {
+  const me = useSync.getState().account;
+  if (!me) return { handle: null, name: null };
+  for (const members of Object.values(useMembers.getState().byShare)) {
+    const found = members.find((m) => m.id === me);
+    if (found) return { handle: found.handle?.toLowerCase() ?? null, name: found.displayName?.trim() || null };
+  }
+  return { handle: null, name: null };
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function isMentioned(body: string, id: { handle: string | null; name: string | null }): boolean {
+  const tokens = [id.handle, id.name, id.name?.split(/\s+/)[0]].filter((x): x is string => !!x && x.length >= 2);
+  return tokens.some((tok) => new RegExp(`(^|[^\\w])@${escapeRegExp(tok)}(?![\\w-])`, "i").test(body));
+}
+
+function setUnreadEntry(listId: string, info: UnreadInfo | null): void {
+  const cur = useChat.getState().unread;
+  const prev = cur[listId];
+  if (!info || info.count <= 0) {
+    if (!prev) return;
+    const next = { ...cur };
+    delete next[listId];
+    useChat.setState({ unread: next });
+    return;
+  }
+  if (prev && prev.count === info.count && prev.mentions === info.mentions) return;
+  useChat.setState({ unread: { ...cur, [listId]: info } });
+}
+
+export function markChatRead(listId: string, at?: number): void {
+  const ts = Math.max(lastRead[listId] ?? 0, at ?? Date.now());
+  lastRead = { ...lastRead, [listId]: ts };
+  saveLastRead(lastRead);
+  setUnreadEntry(listId, null);
+}
+
+function ingestChat(listId: string, chat: api.ListChat | null): void {
+  if (!chat || !chat.on) {
+    seededLists.add(listId);
+    setUnreadEntry(listId, null);
+    return;
+  }
+  const wasSeeded = seededLists.has(listId);
+  const meId = myIdentities();
+  const listName = useData.getState().lists[listId]?.name ?? "Shared list";
+  let latestTs = 0;
+  for (const m of chat.messages) {
+    const t = Date.parse(m.createdAt) || 0;
+    if (t > latestTs) latestTs = t;
+    if (!seenMessages.has(m.messageId)) {
+      seenMessages.add(m.messageId);
+      if (wasSeeded && !m.mine && typeof window !== "undefined") {
+        const mentioned = isMentioned(m.body, meId);
+        const senderName = m.displayName?.trim() || `@${m.handle}`;
+        window.dispatchEvent(
+          new CustomEvent("momentum:chat-incoming", {
+            detail: { listId, listName, senderId: m.id, senderName, body: m.body, message: m, mentioned },
+          }),
+        );
+      }
+    }
+  }
+  seededLists.add(listId);
+
+  const st = useChat.getState();
+  if (st.listId === listId && st.open) {
+    markChatRead(listId, Math.max(Date.now(), latestTs));
+    return;
+  }
+  const lr = lastRead[listId] ?? 0;
+  let count = 0;
+  let mentions = 0;
+  for (const m of chat.messages) {
+    if (m.mine) continue;
+    const t = Date.parse(m.createdAt) || 0;
+    if (t > lr) {
+      count += 1;
+      if (isMentioned(m.body, meId)) mentions += 1;
+    }
+  }
+  setUnreadEntry(listId, count > 0 ? { count, mentions } : null);
+}
+
+export async function loadChat(listId: string): Promise<api.ListChat | null> {
+  const seq = ++loadSeq;
   const chat = await api.listChat(listId).catch(() => null);
+  if (seq !== loadSeq) return chat;
   if (useChat.getState().listId === listId) useChat.setState({ chat });
+  ingestChat(listId, chat);
+  return chat;
 }
 
 /** Follows the open shared list's chat: loads it, and reloads when another member pings the channel. */
@@ -37,16 +163,88 @@ export function watchChat(listId: string): () => void {
   };
 }
 
-export const setChatOpen = (open: boolean) => useChat.setState({ open });
+export function setChatOpen(open: boolean): void {
+  useChat.setState({ open });
+  if (open) {
+    const id = useChat.getState().listId;
+    if (id) markChatRead(id);
+  }
+}
 
-export async function setChatOn(listId: string, on: boolean): Promise<void> {
+export async function setChatOn(listId: string, on: boolean): Promise<boolean> {
   try {
     await api.setListChat(listId, on);
-    pingChat();
-    await loadChat(listId);
+    if (useChat.getState().listId === listId) {
+      pingChat();
+      await loadChat(listId);
+    } else if (!on) {
+      setUnreadEntry(listId, null);
+    }
+    return true;
   } catch (e) {
     toast(e instanceof api.SocialError ? e.message : "Couldn't change the chat.");
+    return false;
   }
+}
+
+/** Polls active shared lists for unread chat counts & mentions. */
+export async function refreshChatUnread(): Promise<void> {
+  if (!useSync.getState().account) {
+    if (Object.keys(useChat.getState().unread).length > 0) useChat.setState({ unread: {} });
+    return;
+  }
+  const activeShares = useSocial.getState().shares.filter((s) => s.status === "active");
+  if (activeShares.length === 0) {
+    if (Object.keys(useChat.getState().unread).length > 0) useChat.setState({ unread: {} });
+    return;
+  }
+  const { lists, folders } = useData.getState();
+  const sharedIds = Object.values(lists)
+    .filter((l) => l.id !== "inbox" && !l.archived && sharesCoveringList(activeShares, folders, l).length > 0)
+    .map((l) => l.id);
+
+  const seq = loadSeq;
+  const results = await Promise.all(sharedIds.map(async (id) => [id, await api.listChat(id).catch(() => null)] as const));
+  for (const [id, chat] of results) {
+    if (seq === loadSeq && useChat.getState().listId === id) useChat.setState({ chat });
+    ingestChat(id, chat);
+  }
+
+  const activeSet = new Set(sharedIds);
+  const cur = useChat.getState().unread;
+  const stale = Object.keys(cur).filter((id) => !activeSet.has(id));
+  if (stale.length > 0) {
+    const next = { ...cur };
+    for (const id of stale) delete next[id];
+    useChat.setState({ unread: next });
+  }
+}
+
+const isTestEnv = typeof process !== "undefined" && Boolean((process as { env?: Record<string, string | undefined> }).env?.VITEST);
+if (!isTestEnv && typeof window !== "undefined") {
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let currentAccount: string | null = null;
+  const syncPoll = (account: string | null) => {
+    if (account === currentAccount) return;
+    currentAccount = account;
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+    if (account) {
+      void refreshChatUnread();
+      pollTimer = setInterval(() => void refreshChatUnread(), POLL_MS);
+    } else {
+      seenMessages.clear();
+      seededLists.clear();
+      if (Object.keys(useChat.getState().unread).length > 0) useChat.setState({ unread: {} });
+    }
+  };
+  syncPoll(useSync.getState().account);
+  useSync.subscribe((s) => syncPoll(s.account));
+  useSocial.subscribe((s, p) => {
+    if (s.shares !== p.shares && useSync.getState().account) void refreshChatUnread();
+  });
 }
 
 const when = (t: Task): string => {

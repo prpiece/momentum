@@ -1,7 +1,7 @@
 import { Pin, Search, UserCheck, X } from "lucide-react";
-import { MenuItem, Popover, useMenu } from "../../components/ui/Popover";
+import { Popover, useMenu } from "../../components/ui/Popover";
 import { useSocial } from "../../stores/social";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { parseFilter } from "../../domain/filter";
 import type { ViewId } from "../../domain/types";
 import { uid } from "../../stores/data";
@@ -21,15 +21,13 @@ export function FilterBar({ view }: { view: ViewId }) {
   const chips = useMemo(() => parseFilter(query, new Date()).chips, [query]);
   const canPin = query.trim() !== "" && !view.startsWith("filter:");
   const input = useRef<HTMLInputElement>(null);
-  const who = useMenu();
+  const menu = useMenu();
   const inShare = useSocial((s) => s.shares.length > 0);
   const words = query.split(/\s+/).filter(Boolean);
-  // A search button until used, so it sits in the controls row; it stays a field while it holds a filter.
-  const [opened, setOpened] = useState(false);
-  const open = opened || query !== "";
+  const active = query.trim() !== "";
 
   useEffect(() => {
-    const focus = () => (setOpened(true), requestAnimationFrame(() => input.current?.focus()));
+    const focus = () => (menu.setOpen(true), requestAnimationFrame(() => input.current?.focus()));
     window.addEventListener(FOCUS_FILTER_EVENT, focus);
     return () => window.removeEventListener(FOCUS_FILTER_EVENT, focus);
   }, []);
@@ -38,71 +36,98 @@ export function FilterBar({ view }: { view: ViewId }) {
     const f = { id: uid(), name: query.trim(), query: query.trim() };
     update({ savedFilters: [...saved, f] });
     setFilter(view, "");
+    menu.close();
     go(`filter:${f.id}`);
   };
 
-  if (!open)
-    return (
-      <button type="button" aria-label="Filter tasks" title="Filter" onClick={focusFilter} className="btn btn-ghost btn-sm icon-btn text-muted">
-        <Search size={15} strokeWidth={1.75} />
-      </button>
-    );
+  const toggleAssignee = (tok: string) => {
+    setFilter(view, [...words.filter((w) => !ASSIGNEE_TOKENS.includes(w)), ...(words.includes(tok) ? [] : [tok])].join(" "));
+    input.current?.focus();
+  };
 
   return (
-    <div
-      onBlur={(e) => !query && !(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) && setOpened(false)}
-      className="input-wrap anim-rise h-8 w-52 min-w-0 border-transparent bg-surface-2 max-[719px]:w-40"
-    >
-      <Search size={14} className="shrink-0 text-muted" />
-      <input
-        ref={input}
-        value={query}
-        onChange={(e) => setFilter(view, e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.stopPropagation();
-            if (query) setFilter(view, "");
-            else setOpened(false);
-          }
-        }}
-        placeholder="Filter"
-        aria-label="Filter tasks"
-        title="Filter with quick-add syntax: #tag !high ~list tomorrow. Also: overdue, nodate, done, wontdo, someday, 30m, by fri, waiting @name. A minus excludes: -#tag -~list -!high"
-        className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted"
-      />
-      {chips.length > 0 && (
-        <span className="shrink-0 rounded-full bg-accent-soft px-1.5 tabular-nums text-[length:var(--fs-xs)] text-accent" title={chips.map((c) => c.text).join(" ")}>
-          {chips.length}
-        </span>
-      )}
-      {inShare && (
-        <>
-          <button ref={who.anchor} type="button" aria-label="Filter by assignee" title="Assigned to me, unassigned" aria-haspopup="menu" aria-expanded={who.open} onClick={who.toggle} className={`grid size-5 shrink-0 place-items-center rounded-control hover:bg-surface-2 hover:text-fg ${words.some((w) => ASSIGNEE_TOKENS.includes(w)) ? "text-accent-text" : "text-muted"}`}>
-            <UserCheck size={13} />
-          </button>
-          {who.open && (
-            <Popover anchor={who.anchor} onClose={who.close}>
-              <div role="menu" aria-label="Assignee">
-                {Object.entries(ASSIGNEE).map(([tok, label]) => (
-                  <MenuItem key={tok} active={words.includes(tok)} onSelect={() => (who.close(), setFilter(view, [...words.filter((w) => !(ASSIGNEE_TOKENS.includes(w))), ...(words.includes(tok) ? [] : [tok])].join(" ")))}>
+    <>
+      <button
+        ref={menu.anchor}
+        type="button"
+        aria-label={active ? `Filter tasks: ${query}` : "Filter tasks"}
+        aria-haspopup="dialog"
+        aria-expanded={menu.open}
+        title={active ? `Filter: ${query}` : "Filter"}
+        onClick={menu.toggle}
+        className={
+          active
+            ? "btn btn-ghost btn-sm bg-accent-soft text-accent-text"
+            : `btn btn-ghost btn-sm icon-btn ${menu.open ? "is-on text-fg" : "text-muted"}`
+        }
+      >
+        <Search size={15} strokeWidth={1.75} />
+        {active && <span className="tabular-nums text-[length:var(--fs-xs)] font-semibold">{chips.length || 1}</span>}
+      </button>
+      {menu.open && (
+        <Popover anchor={menu.anchor} onClose={menu.close} align="end" className="w-72 max-w-[calc(100vw-1rem)] p-2">
+          <div className="input-wrap h-8 border-transparent bg-surface-2">
+            <Search size={14} className="shrink-0 text-muted" />
+            <input
+              ref={input}
+              value={query}
+              onChange={(e) => setFilter(view, e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") menu.close();
+              }}
+              placeholder="Filter tasks…"
+              aria-label="Filter tasks"
+              title="Filter with quick-add syntax: #tag !high ~list tomorrow. Also: overdue, nodate, done, wontdo, someday, 30m, by fri, waiting @name. A minus excludes: -#tag -~list -!high"
+              className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted"
+            />
+            {chips.length > 0 && (
+              <span className="shrink-0 rounded-full bg-accent-soft px-1.5 tabular-nums text-[length:var(--fs-xs)] text-accent" title={chips.map((c) => c.text).join(" ")}>
+                {chips.length}
+              </span>
+            )}
+            {query && (
+              <button
+                type="button"
+                aria-label="Clear filter"
+                onClick={() => (setFilter(view, ""), input.current?.focus())}
+                className="grid size-5 shrink-0 place-items-center rounded-control text-muted hover:bg-surface-2 hover:text-fg"
+              >
+                <X size={13} />
+              </button>
+            )}
+            {canPin && (
+              <button
+                type="button"
+                aria-label="Pin filter to sidebar"
+                title="Pin to sidebar"
+                onClick={pin}
+                className="grid size-5 shrink-0 place-items-center rounded-control text-muted hover:bg-surface-2 hover:text-accent"
+              >
+                <Pin size={13} />
+              </button>
+            )}
+          </div>
+          {inShare && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1" role="group" aria-label="Filter by assignee">
+              {Object.entries(ASSIGNEE).map(([tok, label]) => {
+                const on = words.includes(tok);
+                return (
+                  <button
+                    key={tok}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => toggleAssignee(tok)}
+                    className={`chip ${on ? "bg-accent-soft text-accent-text" : "hover:bg-border hover:text-fg"}`}
+                  >
+                    <UserCheck size={12} />
                     {label}
-                  </MenuItem>
-                ))}
-              </div>
-            </Popover>
+                  </button>
+                );
+              })}
+            </div>
           )}
-        </>
+        </Popover>
       )}
-      {query && (
-        <button type="button" aria-label="Clear filter" onClick={() => setFilter(view, "")} className="grid size-5 shrink-0 place-items-center rounded-control text-muted hover:bg-surface-2 hover:text-fg">
-          <X size={13} />
-        </button>
-      )}
-      {canPin && (
-        <button type="button" aria-label="Pin filter to sidebar" title="Pin to sidebar" onClick={pin} className="grid size-5 shrink-0 place-items-center rounded-control text-muted hover:bg-surface-2 hover:text-accent">
-          <Pin size={13} />
-        </button>
-      )}
-    </div>
+    </>
   );
 }

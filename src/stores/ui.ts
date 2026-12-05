@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { toast as sonner } from "sonner";
 import { create } from "zustand";
+import { onWipe } from "../lib/sync/engine";
 import { withTransition } from "../lib/motion";
 import { setToast, type ToastAction } from "./toast";
 import { setTaskOpener } from "./quickAddSubmit";
@@ -146,6 +147,25 @@ setToast(toast);
 setTaskOpener((id) => openTask(id));
 // Shared actions ask "which occurrences?" through stores/ask.ts; on desktop that's this dialog.
 setScopeAsker((verb) => askScope(verb));
+onWipe(() => {
+  const s = useUi.getState();
+  s.scopeAsk?.resolve(null);
+  s.confirmAsk?.resolve(false);
+  set({
+    drawer: null,
+    selection: [],
+    paletteOpen: false,
+    importOpen: false,
+    externalImport: null,
+    scopeAsk: null,
+    confirmAsk: null,
+    eventDialog: null,
+    contextMenu: null,
+    planning: null,
+    filters: {},
+    activityLink: null,
+  });
+});
 
 /** Ask which occurrences a change to a recurring task applies to. Resolves null on cancel. */
 export const askScope = (verb: ScopeAsk["verb"]) =>

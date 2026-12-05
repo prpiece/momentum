@@ -114,7 +114,7 @@ async function snapshot(c: Ctx): Promise<Snap> {
 function view(s: Snap) {
   // As the app: tasks of a deleted list are gone with it.
   const shown = Object.fromEntries(Object.values(s.tasks).filter((t) => t.listId === core.INBOX_ID || s.lists[t.listId]).map((t) => [t.id, t]));
-  const d = core.derive(shown, s.lists);
+  const d = core.derive(shown, s.lists, core.EVERYTHING);
   const shape = (vm: TaskVM): AgentTask =>
     core.agentTask(vm.task, vm.schedule, { lists: s.lists, tags: s.tags, subtasks: d.childrenOf(vm.task.id).length, assignee: vm.task.assigneeId ? s.handles.get(vm.task.assigneeId) ?? null : null });
   return { d, shape };
@@ -195,25 +195,36 @@ async function ensureTags(c: Ctx, s: Snap, names: string[]): Promise<string[]> {
 
 // ---------- reads ----------
 
-function list(c: Ctx, s: Snap, r: Extract<AgentRequest, { op: "list" }>) {
-  core.setDayEndHour(c.settings.dayEndHour); // timed blocks follow End-of-day too; set synchronously before filtering
-  const { d, shape } = view(s);
-  const pool = r.includeArchived ? d.vms : d.active;
-  const key = r.view.toLowerCase();
-  const day = today(c);
-  let vms: TaskVM[];
-  if ((core.SMART_LISTS as readonly string[]).includes(key)) vms = pool.filter((v) => core.inSmartList(key as core.SmartListId, v, day));
-  else {
-    const named = byName(s, r.view);
-    if (named) vms = pool.filter((v) => v.task.status === "open" && v.task.listId === named.id);
-    else {
-      const f = core.parseFilter(r.view, nowWall(c), listNames(s), c.settings.weekStart);
-      const ctx = { today: day, lists: s.lists, tags: s.tags, me: c.account };
-      vms = pool.filter((v) => core.matchesFilter(v, f, ctx) && (f.status !== null || v.task.status === "open"));
-    }
+/** Runs a synchronous domain callback under the caller's dayEndHour, resetting afterward so isolates never leak state. */
+function withDayEndHour<T>(h: number, fn: () => T): T {
+  core.setDayEndHour(h);
+  try {
+    return fn();
+  } finally {
+    core.setDayEndHour(0);
   }
-  const sorted = core.sortVMs(vms, "date");
-  return { view: r.view, total: sorted.length, tasks: sorted.slice(0, r.limit).map(shape) };
+}
+
+function list(c: Ctx, s: Snap, r: Extract<AgentRequest, { op: "list" }>) {
+  return withDayEndHour(c.settings.dayEndHour, () => {
+    const { d, shape } = view(s);
+    const pool = r.includeArchived ? d.vms : d.active;
+    const key = r.view.toLowerCase();
+    const day = today(c);
+    let vms: TaskVM[];
+    if ((core.SMART_LISTS as readonly string[]).includes(key)) vms = pool.filter((v) => core.inSmartList(key as core.SmartListId, v, day));
+    else {
+      const named = byName(s, r.view);
+      if (named) vms = pool.filter((v) => v.task.status === "open" && v.task.listId === named.id);
+      else {
+        const f = core.parseFilter(r.view, nowWall(c), listNames(s), c.settings.weekStart);
+        const ctx = { today: day, lists: s.lists, tags: s.tags, me: c.account };
+        vms = pool.filter((v) => core.matchesFilter(v, f, ctx) && (f.status !== null || v.task.status === "open"));
+      }
+    }
+    const sorted = core.sortVMs(vms, "date");
+    return { view: r.view, total: sorted.length, tasks: sorted.slice(0, r.limit).map(shape) };
+  });
 }
 
 function search(s: Snap, r: Extract<AgentRequest, { op: "search" }>) {
@@ -336,6 +347,7 @@ async function add(c: Ctx, s: Snap, b: Batch, r: Extract<AgentRequest, { op: "ad
   if (!task.title.trim()) throw new AgentError("Nothing to add.");
   // Structured fields win over what the parser picked out of the text.
   const made = r.fields ? { ...task, ...(await patchOf(c, s, { task, schedule: task.schedule, date: null, key: null, blocked: false }, r.fields)) } : task;
+  if (!mayEdit(s, made.listId)) throw new AgentError(VIEW_ONLY);
   await save(c, s, b, made);
   return { task: get(s, made.id).task, ...(notes.length ? { note: notes.join(" ") } : {}) };
 }
@@ -362,7 +374,7 @@ async function update(c: Ctx, s: Snap, b: Batch, r: Extract<AgentRequest, { op: 
   const key = t.recurrence ? core.effective(t)?.key ?? null : null;
   if (key && r.scope === "this" && patch.recurrence !== undefined) throw new AgentError('Changing how a task repeats needs scope "all" (or "following").');
   if (r.patch.parentId !== undefined) moveUnder(s, t, r.patch.parentId, patch);
-  if (!mayEdit(s, patch.listId ?? t.listId)) throw new AgentError(VIEW_ONLY);
+  if (!mayEdit(s, t.listId) || (patch.listId && !mayEdit(s, patch.listId))) throw new AgentError(VIEW_ONLY);
   const at = iso();
   let shownId = t.id;
   if (key && r.scope === "this") {
@@ -639,7 +651,7 @@ async function manage(c: Ctx, s: Snap | null, b: Batch, r: ManageRequest) {
       const sn = s as Snap;
       const t = tagFor(sn, r.tag);
       const at = iso();
-      const on = Object.values(sn.tasks).filter((x) => x.tags.includes(t.id));
+      const on = Object.values(sn.tasks).filter((x) => x.tags.includes(t.id) && mayEdit(sn, x.listId));
       for (const x of on) await save(c, sn, b, { ...x, tags: x.tags.filter((id) => id !== t.id), updatedAt: at });
       await tombstone(c, "tags", t.id);
       return { removed: { id: t.id, name: t.name }, tasksChanged: on.length };
@@ -780,6 +792,9 @@ async function dispatch(c: Ctx, s: Snap | null, b: Batch, r: AgentRequest): Prom
 async function labelled(c: Ctx, s: Snap, result: unknown) {
   const ids = new Set(core.taskIdsIn(result));
   if (!ids.size) return result;
-  const made = (await rows(c, "task_activity")).flatMap((r) => core.parseActivity(r.rec) ?? []).filter((a) => ids.has(a.taskId));
+  const { data, error } = await c.db.rpc("agent_task_activity", { p_account: c.account, p_task_ids: [...ids] });
+  if (error) throw error;
+  const made = ((data ?? []) as { id: string; data: Record<string, unknown> }[])
+    .flatMap((r) => core.parseActivity({ ...r.data, id: r.id }) ?? []);
   return core.withOrigins(result, (id) => core.originLabel(made.filter((a) => a.taskId === id), s.tasks[id]?.createdAt ?? "", c.account));
 }

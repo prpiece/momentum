@@ -10,10 +10,10 @@ import { pickDate } from "./pickDate";
 import { choose } from "./Sheet";
 
 /** Today, Tomorrow, This weekend, Next week, Pick a date…, No date (F3). Resolves the day, null for no date, undefined when dismissed. */
-export async function askDay(current: LocalDate | null): Promise<LocalDate | null | undefined>;
+export async function askDay(current: LocalDate | null, opts?: { title?: string }): Promise<LocalDate | null | undefined>;
 /** With `someday`, Someday is offered too (the task sheet's Planned field, D267). */
 export async function askDay(current: LocalDate | null, opts: { someday: true; title?: string }): Promise<LocalDate | null | "someday" | undefined>;
-export async function askDay(current: LocalDate | null, opts?: { someday: true; title?: string }): Promise<LocalDate | null | "someday" | undefined> {
+export async function askDay(current: LocalDate | null, opts?: { someday?: true; title?: string }): Promise<LocalDate | null | "someday" | undefined> {
   const today = todayLocal();
   const dow = fromLocalDate(today).getDay();
   const weekStart = useSettings.getState().settings.weekStart;

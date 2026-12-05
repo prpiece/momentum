@@ -23,7 +23,11 @@ export function originText(source: ChangeSource): string | null {
 export function originLines(created: readonly Activity[]): Record<string, string> {
   const out: Record<string, string> = {};
   const byTask = new Map<string, Activity[]>();
-  for (const a of created) byTask.set(a.taskId, [...(byTask.get(a.taskId) ?? []), a]);
+  for (const a of created) {
+    let arr = byTask.get(a.taskId);
+    if (!arr) byTask.set(a.taskId, (arr = []));
+    arr.push(a);
+  }
   for (const [id, entries] of byTask) {
     if (!entries.some((e) => e.log)) continue;
     const text = originText(originOf(entries));

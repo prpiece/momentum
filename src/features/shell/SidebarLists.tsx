@@ -1,5 +1,5 @@
 import { useDndContext, useDraggable, useDroppable } from "@dnd-kit/core";
-import { ArrowDown, ArrowUp, Archive, ArchiveRestore, ChevronRight, Eye, EyeOff, FolderPlus, ListPlus, MoreHorizontal, Pencil, Pin, PinOff, Plus, Share2, Trash2, UserCheck } from "lucide-react";
+import { ArrowDown, ArrowUp, Archive, ArchiveRestore, ChevronRight, Eye, EyeOff, FolderPlus, ListPlus, MoreHorizontal, Pencil, Pin, PinOff, Plus, Settings2, Share2, Trash2, UserCheck } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Collapse } from "../../components/ui/Collapse";
 import { canAddChild, canNest, childFolders } from "../../domain/folders";
@@ -7,7 +7,7 @@ import { SHARED_TASKS_LABEL, SHARED_TASKS_MODES, type Folder, type SharedTasksMo
 import { vocab } from "../../domain/weekFill";
 import { justDragged, onDrop, type DragData, type DropData } from "../../lib/dnd";
 import { withStructureUndo, withUndo } from "../../stores/undo";
-import { addFolder, moveFolder, moveTasks, removeFolder, removeList, updateFolder, updateList, useData } from "../../stores/data";
+import { addFolder, canEdit, moveFolder, moveTasks, removeFolder, removeList, updateFolder, updateList, useData } from "../../stores/data";
 import { currentScope } from "../../stores/members";
 import { useSettings } from "../../stores/settings";
 import { confirm, go, openContextMenu, openMenuAt, useUi, type MenuEntry } from "../../stores/ui";
@@ -16,12 +16,14 @@ import type { useCounts } from "../tasks/selectors";
 import { confirmShareMove } from "../friends/moveGuard";
 import { openShare } from "../friends/friendsUi";
 import { SharedMark } from "../friends/SharedMark";
+import { useChat } from "../together/chat";
 import { dropListOn, listSiblings, moveListToFolder, stepFolder, stepList } from "./sidebarMoves";
 import { dragged, iconBtn, InlineName, listIcon, NavItem, SectionHeader } from "./SidebarParts";
 
 onDrop("list", (drag, drop) => {
   if (drag.type === "listrow") return void dropListOn(drag.id, drop.listId);
   if (drag.type !== "task") return;
+  if (!canEdit(drop.listId)) return;
   const ids = dragged(drag.id);
   const name = useData.getState().lists[drop.listId]?.name ?? "list";
   void confirmShareMove("list", drop.listId, ids.length > 1 ? "these tasks" : "this task", useData.getState().tasks[ids[0]]?.listId).then(
@@ -37,6 +39,18 @@ onDrop("folder", (drag, drop) => {
 });
 
 type Open = { lists: boolean; archived: boolean };
+
+function ListChatBadge({ listId }: { listId: string }) {
+  const info = useChat((s) => s.unread[listId]);
+  if (!info || info.count <= 0) return null;
+  const text = info.mentions > 0 ? (info.count > 1 ? `@${info.count}` : "@") : info.count > 99 ? "99+" : String(info.count);
+  const label = info.mentions > 0 ? `${info.count} unread, ${info.mentions} mention${info.mentions === 1 ? "" : "s"}` : `${info.count} unread message${info.count === 1 ? "" : "s"}`;
+  return (
+    <span className="badge bg-accent text-accent-fg" aria-label={label} title={label}>
+      {text}
+    </span>
+  );
+}
 
 /** The Lists section: folders, lists and the archive. */
 const MODE_ICON: Record<SharedTasksMode, ReactNode> = { assigned: <UserCheck size={14} />, all: <Eye size={14} />, none: <EyeOff size={14} /> };
@@ -102,9 +116,14 @@ export function ListsSection({ counts }: { counts: ReturnType<typeof useCounts> 
       drop={l.archived ? undefined : { type: "list", listId: l.id }}
       indent={indent}
       dragList={l.archived ? undefined : l.id}
-      badge={<SharedMark kind="list" id={l.id} />}
+      badge={
+        <>
+          <SharedMark kind="list" id={l.id} />
+          <ListChatBadge listId={l.id} />
+        </>
+      }
       menu={() => [
-        { label: "Edit list…", icon: <Pencil size={14} />, run: () => setEditList(l) },
+        { label: "List settings…", icon: <Settings2 size={14} />, run: () => setEditList(l) },
         { label: "Share…", icon: <Share2 size={14} />, run: () => openShare("list", l.id) },
         { label: l.pinned ? "Unpin" : "Pin to top", icon: l.pinned ? <PinOff size={14} /> : <Pin size={14} />, run: () => updateList(l.id, { pinned: !l.pinned }) },
         { label: l.archived ? "Unarchive" : "Archive", icon: l.archived ? <ArchiveRestore size={14} /> : <Archive size={14} />, run: () => updateList(l.id, { archived: !l.archived }) },

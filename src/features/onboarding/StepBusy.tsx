@@ -54,11 +54,15 @@ function PasteLink() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const add = async () => {
+    if (!isTauri || busy || !url.trim()) return;
     setBusy(true);
-    const err = await addSubscription(url.trim(), feedHost(url.trim()) || "Calendar", ACCENT_PRESETS[1].hex);
-    setBusy(false);
-    setNote(err ?? "Added. Its events will show here shortly.");
-    if (!err) setUrl("");
+    try {
+      const err = await addSubscription(url.trim(), feedHost(url.trim()) || "Calendar", ACCENT_PRESETS[1].hex);
+      setNote(err ?? "Added. Its events will show here shortly.");
+      if (!err) setUrl("");
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <form

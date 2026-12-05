@@ -24,26 +24,38 @@ export function Dialog(props: { onClose: () => void; children: ReactNode; label:
 
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
-    const first = ref.current?.querySelector<HTMLElement>("[autofocus], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled])");
+    const first =
+      ref.current?.querySelector<HTMLElement>("[autofocus]") ??
+      ref.current?.querySelector<HTMLElement>("input:not([disabled]), textarea:not([disabled]), select:not([disabled])") ??
+      ref.current;
     first?.focus();
     const onKey = (e: KeyboardEvent) => {
       // Stacked dialogs (an image viewer over a task window): only the top one reacts.
-      if (ref.current !== [...document.querySelectorAll("[role=dialog], [role=menu]")].pop()) return;
-      if (e.key === "Escape") {
+      const el = ref.current;
+      const top = [...document.querySelectorAll("[role=dialog], [role=menu]")].pop();
+      if (!el || (top && top !== el && !el.contains(top))) return;
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        e.preventDefault();
         e.stopPropagation();
         onClose();
       }
-      if (e.key === "Tab" && ref.current) {
+      if (e.key === "Tab") {
         // Minimal focus trap.
-        const items = [...ref.current.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex='0']")];
+        const items = [...el.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex='0']")]
+          .filter((x) => !x.hidden && (x.offsetParent !== null || getComputedStyle(x).position === "fixed"));
+        if (!items.length) {
+          e.preventDefault();
+          return;
+        }
         const [a, b] = [items[0], items[items.length - 1]];
-        if (e.shiftKey && document.activeElement === a) (e.preventDefault(), b?.focus());
-        else if (!e.shiftKey && document.activeElement === b) (e.preventDefault(), a?.focus());
+        if (!el.contains(document.activeElement) || document.activeElement === el) (e.preventDefault(), (e.shiftKey ? b : a).focus());
+        else if (e.shiftKey && document.activeElement === a) (e.preventDefault(), b.focus());
+        else if (!e.shiftKey && document.activeElement === b) (e.preventDefault(), a.focus());
       }
     };
-    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("keydown", onKey);
       prev?.focus?.();
     };
   }, []);
@@ -58,7 +70,8 @@ export function Dialog(props: { onClose: () => void; children: ReactNode; label:
         role="dialog"
         aria-modal="true"
         aria-label={props.label}
-        className={`layer layer-raised anim-dialog max-h-full w-full overflow-auto rounded-panel ${props.width ?? "max-w-[var(--dialog)]"}`}
+        tabIndex={-1}
+        className={`layer layer-raised anim-dialog max-h-full w-full overflow-auto rounded-panel outline-none ${props.width ?? "max-w-[var(--dialog)]"}`}
       >
         {props.children}
       </div>

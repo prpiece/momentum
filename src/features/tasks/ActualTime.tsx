@@ -1,10 +1,17 @@
 import { useMemo } from "react";
+import { formatMinutes } from "../../domain/dates";
 import { useFocus } from "../../stores/focus";
 import { actualMinutes, actualVsEstimate } from "../../domain/timeReport";
 
-/** "Actual 45m vs estimate 30m" from the task's focus sessions (FEAT-11); nothing until it has some. */
+/** Actual focus time from the task's sessions (FEAT-11); compact in the Length row, full comparison in `title`. */
 export function ActualTime({ taskId, estimate }: { taskId: string; estimate: number | null }) {
   const sessions = useFocus((s) => s.sessions);
-  const text = useMemo(() => actualVsEstimate(actualMinutes(Object.values(sessions), taskId), estimate), [sessions, taskId, estimate]);
-  return text ? <span className="tabular-nums">{text}</span> : null;
+  const actual = useMemo(() => actualMinutes(Object.values(sessions), taskId), [sessions, taskId]);
+  if (actual === null) return null;
+  const full = actualVsEstimate(actual, estimate) ?? undefined;
+  return (
+    <span title={full} className="block truncate whitespace-nowrap tabular-nums">
+      Actual {formatMinutes(actual)}
+    </span>
+  );
 }

@@ -59,9 +59,10 @@ function focusCommand(verb: string, noun: string): VoiceCommand | null {
  */
 export function matchVoiceCommand(text: string, listNames: readonly string[] = []): VoiceCommand | null {
   const words = text
+    .normalize("NFKC")
     .toLowerCase()
     .replace(/['’]/g, "")
-    .split(/[^a-z0-9]+/)
+    .split(/[^\p{L}\p{N}]+/u)
     .filter((w) => w && !FILLERS.has(w));
   if (words[words.length - 1] === "window" && words[words.length - 2] === "mini") words.pop();
   if (words.length < 2) return null;
@@ -70,7 +71,7 @@ export function matchVoiceCommand(text: string, listNames: readonly string[] = [
   if (OPEN.has(verb) && COMPLETED.has(rest.join(" "))) return { kind: "showCompleted" };
   if (rest.length === 1) {
     const noun = rest[0];
-    if (OPEN.has(verb) && noun in VIEWS) return { kind: "view", view: VIEWS[noun] };
+    if (OPEN.has(verb) && Object.prototype.hasOwnProperty.call(VIEWS, noun)) return { kind: "view", view: VIEWS[noun] };
     if (noun === "mini" && (OPEN.has(verb) || CLOSE.has(verb))) return { kind: "mini", open: OPEN.has(verb) };
     const f = focusCommand(verb, noun);
     if (f) return f;

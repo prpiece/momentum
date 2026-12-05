@@ -36,17 +36,27 @@ function SenderMenu({ sender }: { sender: api.Profile }) {
   );
 }
 
-function Item({ title, detail, sender, onAccept, onDecline }: { title: string; detail?: string; sender?: api.Profile; onAccept: () => void; onDecline: () => void }) {
+function Item({ title, detail, sender, onAccept, onDecline }: { title: string; detail?: string; sender?: api.Profile; onAccept: () => Promise<unknown> | void; onDecline: () => Promise<unknown> | void }) {
+  const [busy, setBusy] = useState(false);
+  const run = async (fn: () => Promise<unknown> | void) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await fn();
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 pl-3.5 pr-3">
       <span className="min-w-0 flex-1">
         <span className="block truncate font-semibold">{title}</span>
         {detail && <span className="block truncate text-[length:var(--fs-sm)] text-fg-2">{detail}</span>}
       </span>
-      <button type="button" className="btn btn-ghost btn-sm text-fg-2" onClick={onDecline}>
+      <button type="button" disabled={busy} className="btn btn-ghost btn-sm text-fg-2" onClick={() => void run(onDecline)}>
         Decline
       </button>
-      <button type="button" className="btn btn-secondary btn-sm" onClick={onAccept}>
+      <button type="button" disabled={busy} className="btn btn-secondary btn-sm" onClick={() => void run(onAccept)}>
         Accept
       </button>
       {sender && <SenderMenu sender={sender} />}
@@ -73,12 +83,12 @@ export function RequestsSection() {
       <h2 className="mb-2 text-[length:var(--fs-base)] font-semibold text-fg-2">Sent to you</h2>
       <ul className="overflow-hidden rounded-card border border-border bg-surface [&>li+li]:border-t [&>li+li]:border-border">
         {asked.map((f) => (
-          <Item key={f.id} sender={f} title={`${who(f)} wants to be friends`} onAccept={() => void attempt(() => api.respondFriend(f.id, true))} onDecline={() => void attempt(() => api.respondFriend(f.id, false))} />
+          <Item key={f.id} sender={f} title={`${who(f)} wants to be friends`} onAccept={() => attempt(() => api.respondFriend(f.id, true))} onDecline={() => attempt(() => api.respondFriend(f.id, false))} />
         ))}
         {tasks.map((t) => {
           const p = t.payload;
           const bits = [`from @${t.sender.handle}`, p.subtasks?.length ? `${p.subtasks.length} subtask${p.subtasks.length === 1 ? "" : "s"}` : "", p.description ? p.description.replace(/\s+/g, " ").slice(0, 80) : ""].filter(Boolean);
-          return <Item key={t.id} sender={t.sender} title={p.title} detail={bits.join(" · ")} onAccept={() => void attempt(() => api.respondSentTask(t.id, true), true)} onDecline={() => void attempt(() => api.respondSentTask(t.id, false))} />;
+          return <Item key={t.id} sender={t.sender} title={p.title} detail={bits.join(" · ")} onAccept={() => attempt(() => api.respondSentTask(t.id, true), true)} onDecline={() => attempt(() => api.respondSentTask(t.id, false))} />;
         })}
         {invited.map((s) => (
           <Item
@@ -86,8 +96,8 @@ export function RequestsSection() {
             sender={owner(s.ownerId)}
             title={`Invitation to ${shareName(s)}`}
             detail={`${owner(s.ownerId) ? `from @${owner(s.ownerId)?.handle} · ` : ""}${s.role === "viewer" ? "view only" : "you can edit"}`}
-            onAccept={() => void attempt(() => api.respondShare(s.shareId, true), true)}
-            onDecline={() => void attempt(() => api.respondShare(s.shareId, false))}
+            onAccept={() => attempt(() => api.respondShare(s.shareId, true), true)}
+            onDecline={() => attempt(() => api.respondShare(s.shareId, false))}
           />
         ))}
       </ul>

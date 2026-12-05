@@ -13,9 +13,14 @@ export function folderDepth(folders: ById, id: string): number {
 export const childFolders = <T extends Node>(folders: Readonly<Record<string, T>>, parentId: string | null): T[] =>
   Object.values(folders).filter((f) => f.parentId === parentId);
 
-/** Levels in the subtree rooted at `id` (1 for a leaf). Callers must have ruled out cycles. */
-function height(folders: ById, id: string): number {
-  return 1 + Math.max(0, ...childFolders(folders, id).map((c) => height(folders, c.id)));
+/** Levels in the subtree rooted at `id` (1 for a leaf). Cycle-safe via `seen`. */
+function height(folders: ById, id: string, seen = new Set<string>()): number {
+  if (seen.has(id)) return 0;
+  seen.add(id);
+  let best = 0;
+  for (const c of childFolders(folders, id)) best = Math.max(best, height(folders, c.id, seen));
+  seen.delete(id);
+  return 1 + best;
 }
 
 /** Can `id` (with its subtree) move under `newParentId` (null = top level)? */
@@ -23,7 +28,11 @@ export function canNest(folders: ById, id: string, newParentId: string | null): 
   if (!folders[id] || (newParentId !== null && !folders[newParentId])) return false;
   if (newParentId === null) return true;
   if (newParentId === id) return false;
-  for (let p: string | null = newParentId; p && folders[p]; p = folders[p].parentId) if (p === id) return false;
+  const seen = new Set<string>();
+  for (let p: string | null = newParentId; p && folders[p]; p = folders[p].parentId) {
+    if (p === id || seen.has(p)) return false;
+    seen.add(p);
+  }
   return folderDepth(folders, newParentId) + height(folders, id) <= MAX_FOLDER_DEPTH;
 }
 

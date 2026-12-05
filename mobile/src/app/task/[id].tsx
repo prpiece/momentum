@@ -103,6 +103,7 @@ export default function TaskSheet() {
   }, [t?.durationMin, t?.listId, tasks, sessions, settings.learn]);
   const complete = useComplete(t ? { task: t, key: occurrence ?? vm?.key ?? null } : null);
 
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace("/"));
   if (!t || t.deletedAt)
     return (
       <View style={[s.page, { padding: GUTTER, gap: 16 }]}>
@@ -110,7 +111,7 @@ export default function TaskSheet() {
         <Text variant="secondary" style={{ color: c.fg2 }}>
           It was deleted on this phone or another device, so there's nothing to open.
         </Text>
-        <Button label="Close" kind="secondary" onPress={() => router.back()} />
+        <Button label="Close" kind="secondary" onPress={goBack} />
       </View>
     );
 
@@ -123,17 +124,20 @@ export default function TaskSheet() {
   const rule = t.recurrence?.rule ?? null;
 
   const chooseDay = async () => {
+    if (viewer) return;
     const day = await askDay(date, { someday: true, title: "Planned" });
     if (day === undefined) return;
     setSchedule(day === "someday" ? { kind: "someday" } : day ? droppedSchedule(schedule, day, "keepTime", 0) : { kind: "none" });
   };
   // Planning fields (D267), the same ones desktop edits.
   const chooseDeadline = async () => {
-    const day = await askDay(t.deadline, { someday: true, title: "Deadline" });
-    if (day !== undefined && day !== "someday") updateTask(t.id, { deadline: day });
+    if (viewer) return;
+    const day = await askDay(t.deadline, { title: "Deadline" });
+    if (day !== undefined) updateTask(t.id, { deadline: day });
   };
   const timedMin = durationMinutes(schedule);
   const chooseDuration = async () => {
+    if (viewer) return;
     if (timedMin !== null) return void (await chooseTime());
     const m = await choose<number>("Duration", [
       ...[5, 10, 15, 30, 45, 60, 90, 120].map((v) => ({ value: v, label: formatMinutes(v), icon: "clock" as const, selected: t.durationMin === v })),
@@ -142,6 +146,7 @@ export default function TaskSheet() {
     if (m !== null) updateTask(t.id, { durationMin: m || null });
   };
   const chooseWaiting = async () => {
+    if (viewer) return;
     const k = await choose<"person" | "task" | "none">("Waiting for", [
       { value: "person", label: "A person…", icon: "user" },
       { value: "task", label: "Another task…", icon: "check-circle" },
@@ -166,6 +171,7 @@ export default function TaskSheet() {
     if (other) updateTask(t.id, { waiting: { kind: "task", taskId: other } });
   };
   const chooseTime = async () => {
+    if (viewer) return;
     const day = date ?? today;
     const choice = schedule.kind === "timed" ? await choose("Time", [{ value: "change", label: "Change time", icon: "clock" }, { value: "none", label: "No time", icon: "slash" }]) : "change";
     if (choice === "none") return setSchedule({ kind: "day", date: day });
@@ -174,6 +180,7 @@ export default function TaskSheet() {
     if (picked) setSchedule(timed(atLocalTime(day, hhmm(picked)), durationMinutes(schedule) ?? 60));
   };
   const chooseReminder = async () => {
+    if (viewer) return;
     if (schedule.kind === "none") return void (await chooseDay());
     const r = await choose<Reminder | "none">("Remind me", [
       ...reminderChoices(schedule, t.reminders).map((r) => ({ value: r, label: reminderLabel(r), icon: "bell" as const, selected: t.reminders.some((x) => same(x, r)) })),
@@ -186,12 +193,14 @@ export default function TaskSheet() {
     if (!on) void askNotificationPermission().then(() => (t.priority === 3 ? askAlarmPermission() : undefined));
   };
   const choosePriority = async () => {
+    if (viewer) return;
     const p = await choose<Priority>("Priority", ([3, 2, 1, 0] as Priority[]).map((p) => ({ value: p, label: PRIORITY_LABEL[p], icon: "flag", color: p ? resolveColor(c, PRIORITY_VAR[p]) : c.muted, selected: t.priority === p })));
     if (p === null) return;
     updateTask(t.id, { priority: p });
     if (p === 3 && t.reminders.length) void askAlarmPermission();
   };
   const chooseList = async () => {
+    if (viewer) return;
     const options = Object.values(lists)
       .filter((l) => !l.archived && canEdit(l.id))
       .sort((a, b) => Number(b.id === INBOX_ID) - Number(a.id === INBOX_ID) || a.sortOrder - b.sortOrder)
@@ -200,6 +209,7 @@ export default function TaskSheet() {
     if (to && to !== t.listId) moveTasks([t.id], to);
   };
   const chooseAssignee = async () => {
+    if (viewer) return;
     const who = await choose<string>("Assign to", [
       { value: "", label: "Unassigned", icon: "slash", selected: !t.assigneeId },
       ...assignable(people).map((p) => ({ value: p.id, label: p.id === me ? "You" : `@${p.handle}${p.displayName ? ` · ${p.displayName}` : ""}`, icon: "user" as const, selected: p.id === t.assigneeId })),
@@ -207,6 +217,7 @@ export default function TaskSheet() {
     if (who !== null) updateTask(t.id, { assigneeId: who || null });
   };
   const chooseTag = async () => {
+    if (viewer) return;
     const tid = await choose<string>("Tags", [
       ...Object.values(tagsById)
         .sort((a, b) => a.name.localeCompare(b.name))
@@ -219,6 +230,7 @@ export default function TaskSheet() {
     if (name) updateTask(t.id, { tags: [...new Set([...t.tags, ...ensureTags([name.replace(/^#/, "")])])] });
   };
   const chooseRepeat = async () => {
+    if (viewer) return;
     const r = await choose<string>("Repeat", [{ value: "", label: "Doesn't repeat", selected: !rule }, ...REPEAT_PRESETS.map((p) => ({ value: p.rule, label: p.label, selected: p.rule === rule })), ...(rule && !REPEAT_PRESETS.some((p) => p.rule === rule) ? [{ value: rule, label: describeRule(rule), selected: true }] : [])]);
     if (r === null || r === (rule ?? "")) return;
     // A repeat needs a start date: today when the task has none; a Someday task has to pick one, or the repeat would be dropped.
@@ -228,10 +240,12 @@ export default function TaskSheet() {
       if (!day) return;
       anchored = { schedule: { kind: "day", date: day } as Schedule };
     }
-    updateTask(t.id, { ...anchored, recurrence: r ? { rule: r, exdates: [], tz: null } : null });
+    const tz = t.recurrence?.tz ?? (schedule.kind === "timed" ? Intl.DateTimeFormat().resolvedOptions().timeZone : null);
+    const exdates = t.recurrence?.exdates ?? [];
+    updateTask(t.id, { ...anchored, recurrence: r ? { rule: r, exdates, tz } : null });
   };
   const addSub = () => {
-    if (!sub.trim()) return;
+    if (viewer || !sub.trim()) return;
     addTask({ title: sub.trim(), parentId: t.id, listId: t.listId }, "bottom");
     setSub("");
   };
@@ -284,19 +298,19 @@ export default function TaskSheet() {
           </Text>
         ) : null}
         <Card style={[{ marginTop: 16 }, viewer && { opacity: 0.6, pointerEvents: "none" }]}>
-          <FieldRow first icon="calendar" title="Planned" value={planned || "No date"} valueColor={date && date < today && !done ? c.danger : undefined} onPress={chooseDay} />
-          <FieldRow icon="check-square" title="Deadline" value={t.deadline ? `by ${relativeDayLabel(t.deadline, today)}` : "None"} valueColor={t.deadline && t.deadline < today && !done ? c.danger : undefined} onPress={chooseDeadline} />
-          <FieldRow icon="clock" title="Duration" value={minutes ? formatMinutes(minutes) : "None"} onPress={chooseDuration} />
-          <FieldRow icon="pause-circle" title="Waiting for" value={waitingLabel || "Nothing"} onPress={chooseWaiting} />
-          <FieldRow icon="bell" title="Reminder" value={t.reminders.map(reminderLabel).join(", ") || (date ? "None" : "Set a date first")} onPress={chooseReminder} />
-          <FieldRow icon="flag" title="Priority" value={PRIORITY_LABEL[t.priority]} valueColor={t.priority ? resolveColor(c, PRIORITY_VAR[t.priority]) : undefined} onPress={choosePriority} />
-          <FieldRow icon="list" title="List" value={list?.name ?? "Inbox"} onPress={chooseList} />
-          {shared ? <FieldRow icon="user" title="Assign to" value={t.assigneeId ? (assignee === "You" ? "You" : assignee ? `@${assignee}` : "Someone") : "Unassigned"} onPress={chooseAssignee} /> : null}
-          <FieldRow icon="tag" title="Tags" value={tagNames || "None"} onPress={chooseTag} />
+          <FieldRow first disabled={viewer} icon="calendar" title="Planned" value={planned || "No date"} valueColor={date && date < today && !done ? c.danger : undefined} onPress={chooseDay} />
+          <FieldRow disabled={viewer} icon="check-square" title="Deadline" value={t.deadline ? `by ${relativeDayLabel(t.deadline, today)}` : "None"} valueColor={t.deadline && t.deadline < today && !done ? c.danger : undefined} onPress={chooseDeadline} />
+          <FieldRow disabled={viewer} icon="clock" title="Duration" value={minutes ? formatMinutes(minutes) : "None"} onPress={chooseDuration} />
+          <FieldRow disabled={viewer} icon="pause-circle" title="Waiting for" value={waitingLabel || "Nothing"} onPress={chooseWaiting} />
+          <FieldRow disabled={viewer} icon="bell" title="Reminder" value={t.reminders.map(reminderLabel).join(", ") || (date ? "None" : "Set a date first")} onPress={chooseReminder} />
+          <FieldRow disabled={viewer} icon="flag" title="Priority" value={PRIORITY_LABEL[t.priority]} valueColor={t.priority ? resolveColor(c, PRIORITY_VAR[t.priority]) : undefined} onPress={choosePriority} />
+          <FieldRow disabled={viewer} icon="list" title="List" value={list?.name ?? "Inbox"} onPress={chooseList} />
+          {shared ? <FieldRow disabled={viewer} icon="user" title="Assign to" value={t.assigneeId ? (assignee === "You" ? "You" : assignee ? `@${assignee}` : "Someone") : "Unassigned"} onPress={chooseAssignee} /> : null}
+          <FieldRow disabled={viewer} icon="tag" title="Tags" value={tagNames || "None"} onPress={chooseTag} />
           {more ? (
             <>
-              <FieldRow icon="clock" title="Time" value={schedule.kind === "timed" ? formatTime(new Date(schedule.start), timeFormat) : "No time"} onPress={chooseTime} />
-              <FieldRow icon="repeat" title="Repeat" value={rule ? (REPEAT_PRESETS.find((p) => p.rule === rule)?.label ?? describeRule(rule)) : "Doesn't repeat"} onPress={chooseRepeat} />
+              <FieldRow disabled={viewer} icon="clock" title="Time" value={schedule.kind === "timed" ? formatTime(new Date(schedule.start), timeFormat) : "No time"} onPress={chooseTime} />
+              <FieldRow disabled={viewer} icon="repeat" title="Repeat" value={rule ? (REPEAT_PRESETS.find((p) => p.rule === rule)?.label ?? describeRule(rule)) : "Doesn't repeat"} onPress={chooseRepeat} />
             </>
           ) : null}
         </Card>
@@ -343,7 +357,7 @@ export default function TaskSheet() {
         </Card>
         {viewer ? null : (
           <View style={{ paddingHorizontal: 16, paddingTop: 24 }}>
-            <Button label="Delete task" icon="trash-2" kind="outline" onPress={async () => (await deleteTasks([t.id], occurrence)) && router.back()} />
+            <Button label="Delete task" icon="trash-2" kind="outline" onPress={async () => (await deleteTasks([t.id], occurrence)) && goBack()} />
           </View>
         )}
         <View style={[s.footer, { borderColor: c.border, paddingBottom: insets.bottom + 16 }]}>

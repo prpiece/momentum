@@ -111,11 +111,11 @@ export function SettingsView() {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || !(e.key === "Escape" || (e.altKey && e.key === "ArrowLeft"))) return;
       if (query) return setQuery("");
-      if (current) (e.preventDefault(), open(null));
+      if (current) (e.preventDefault(), openSettingsPage(null), setTarget(null), setQuery(""));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, [query, current]);
   useEffect(() => {
     const root = pane.current;
     if (!root) return;

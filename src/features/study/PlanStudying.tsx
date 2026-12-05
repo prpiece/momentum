@@ -8,10 +8,10 @@ import { deadlineOf } from "../../domain/onTrack";
 import { planStudy, studyDay, summarizeSessions, workingMinutes, type StudyPlanTask } from "../../domain/study";
 import type { Task } from "../../domain/types";
 import { vocab } from "../../domain/weekFill";
-import { useData } from "../../stores/data";
+import { updateTask, useData } from "../../stores/data";
 import { useFocus } from "../../stores/focus";
 import { useSettings } from "../../stores/settings";
-import { closePlanStudying, openPlanStudying, placeStudyPlan, usePlanStudying } from "../../stores/study";
+import { closePlanStudying, openPlanStudying, placeStudyPlan, undoStudyPlan, usePlanStudying } from "../../stores/study";
 import { DoesntFitStep } from "./DoesntFitStep";
 import { dayLabel, inDays } from "./format";
 import { PlacedStep } from "./PlacedStep";
@@ -22,25 +22,31 @@ export { openPlanStudying };
 export function PlanStudyingSheet() {
   const step = usePlanStudying((s) => s.step);
   const tasks = useData((s) => s.tasks);
-  if (step.kind === "closed") return null;
-  const task = step.kind === "pick" ? null : tasks[step.taskId];
-  if (step.kind !== "pick" && !task) return null;
+  const task = step.kind === "closed" || step.kind === "pick" ? null : tasks[step.taskId];
+  const missing = step.kind !== "closed" && step.kind !== "pick" && (!task || !!task.deletedAt);
+  useEffect(() => {
+    if (missing) closePlanStudying();
+  }, [missing]);
+  if (step.kind === "closed" || missing) return null;
+  const onDismiss = step.kind === "doesntFit" ? () => void undoStudyPlan(step.taskId, step.before) : closePlanStudying;
   return (
-    <Sheet>
+    <Sheet onDismiss={onDismiss}>
       {step.kind === "pick" ? <PickStep /> : step.kind === "form" ? <FormStep task={task!} /> : step.kind === "placed" ? <PlacedStep task={task!} before={step.before} /> : <DoesntFitStep task={task!} shortMin={step.shortMin} before={step.before} />}
     </Sheet>
   );
 }
 
-function Sheet({ children }: { children: ReactNode }) {
+function Sheet({ children, onDismiss }: { children: ReactNode; onDismiss: () => void }) {
   const ref = useRef<HTMLElement>(null);
+  const dismissRef = useRef(onDismiss);
+  dismissRef.current = onDismiss;
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     ref.current?.querySelector<HTMLElement>("[autofocus], button:not([disabled])")?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || ref.current !== [...document.querySelectorAll("[role=dialog]")].pop()) return;
       e.stopPropagation();
-      closePlanStudying();
+      dismissRef.current();
     };
     document.addEventListener("keydown", onKey, true);
     return () => {
@@ -49,7 +55,7 @@ function Sheet({ children }: { children: ReactNode }) {
     };
   }, []);
   return createPortal(
-    <div className="anim-fade fixed inset-0 z-50 bg-[var(--scrim)]" onPointerDown={(e) => e.target === e.currentTarget && closePlanStudying()}>
+    <div className="anim-fade fixed inset-0 z-50 bg-[var(--scrim)]" onPointerDown={(e) => e.target === e.currentTarget && dismissRef.current()}>
       <section
         ref={ref}
         role="dialog"
@@ -65,7 +71,7 @@ function Sheet({ children }: { children: ReactNode }) {
 }
 
 /** The sheet's head: the action name, the task, its course and date. */
-export function SheetHead({ task, extra }: { task: Task; extra?: string }) {
+export function SheetHead({ task, extra, onClose }: { task: Task; extra?: string; onClose?: () => void }) {
   const fill = useSettings((s) => s.settings.weekFill);
   const timeFormat = useSettings((s) => s.settings.timeFormat);
   const list = useData((s) => s.lists[task.listId]);
@@ -83,7 +89,7 @@ export function SheetHead({ task, extra }: { task: Task; extra?: string }) {
           {[list?.name, day && `${dayLabel(day)}${at}`, day && inDays(daysBetween(todayLocal(), day)), extra].filter(Boolean).join(" · ")}
         </span>
       </div>
-      <button type="button" aria-label="Close" onClick={closePlanStudying} className="btn btn-ghost btn-sm icon-btn bg-surface-2">
+      <button type="button" aria-label="Close" onClick={onClose ?? closePlanStudying} className="btn btn-ghost btn-sm icon-btn bg-surface-2">
         <X size={16} strokeWidth={1.75} />
       </button>
     </div>
@@ -151,13 +157,16 @@ function FormStep({ task }: { task: Task }) {
   const today = todayLocal();
   const prefs = settings.study;
   const existing = task.study.kind === "plan" ? task.study : null;
-  const examDay = studyDay(task, zone) ?? addDaysLocal(today, 14);
+  const storedDay = studyDay(task, zone);
+  const [customDay, setCustomDay] = useState(() => storedDay ?? addDaysLocal(today, 14));
+  const examDay = storedDay ?? customDay;
   const hours = settings.autoPlan.workingHours;
 
   const [target, setTarget] = useState(existing?.targetMin ?? prefs.subjectMin[task.listId] ?? task.durationMin ?? 360);
   const [length, setLength] = useState(existing?.sessionMin ?? prefs.sessionMin);
   const [days, setDays] = useState<number[]>(existing?.days ?? WEEK.filter((d) => (hours[d] ?? []).length));
   const [finishBy, setFinishBy] = useState(addDaysLocal(examDay, -(existing?.leadDays ?? prefs.leadDays)));
+  const [busy, setBusy] = useState(false);
   const leadDays = Math.max(0, Math.min(60, daysBetween(finishBy, examDay)));
   const mode = existing?.mode ?? "exam";
   const weight = existing?.weight ?? 2;
@@ -171,7 +180,7 @@ function FormStep({ task }: { task: Task }) {
   const suggested = learned ? Math.max(30, Math.round((target * learned.factor) / 30) * 30) : null;
 
   const preview = useMemo(() => {
-    const sessions = Object.values(tasks).filter((t) => t.generatedFrom === task.id);
+    const sessions = Object.values(tasks).filter((t) => t.generatedFrom === task.id && !t.deletedAt);
     const s = summarizeSessions(sessions, today, zone);
     const r = planStudy({
       today,
@@ -184,12 +193,25 @@ function FormStep({ task }: { task: Task }) {
     return { byDay, count: r.wanted.length, short: r.short[task.id] ?? 0 };
   }, [tasks, task.id, task.listId, today, zone, examDay, prefs, hours, plan]);
 
-  const placedDays = [...preview.byDay.keys()].sort();
+  const placedDays = useMemo(() => [...preview.byDay.keys()].sort(), [preview.byDay]);
   const busiest = [...preview.byDay].sort(([a, x], [b, y]) => y.reduce((m, n) => m + n, 0) - x.reduce((m, n) => m + n, 0) || a.localeCompare(b))[0];
   const eventCount = useMemo(() => {
     if (!placedDays.length) return 0;
     return calendarItems({ tasks: [], events: Object.values(events), colorOf: () => "", showCompleted: false }, placedDays[0], placedDays[placedDays.length - 1]).filter((i) => !i.allDay).length;
   }, [events, placedDays]);
+
+  const onPlace = async () => {
+    if (busy || !days.length || !preview.count) return;
+    setBusy(true);
+    try {
+      if (!storedDay) updateTask(task.id, { deadline: examDay });
+      const st = useSettings.getState();
+      if (!st.settings.autoPlan.on) st.update({ autoPlan: { ...st.settings.autoPlan, on: true } });
+      await placeStudyPlan(task.id, plan);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const step = 30;
   const toggleDay = (d: number) => setDays((ds) => (ds.includes(d) ? ds.filter((x) => x !== d) : [...ds, d]));
@@ -245,6 +267,25 @@ function FormStep({ task }: { task: Task }) {
               ))}
             </div>
           </Row>
+          {!storedDay && (
+            <Row label="Deadline">
+              <label className="flex h-[30px] items-center gap-1.5 rounded-[9px] border border-border px-2.5">
+                <CalendarDays size={14} strokeWidth={1.75} className="text-muted" />
+                <span className="sr-only">Deadline</span>
+                <input
+                  type="date"
+                  value={customDay}
+                  min={addDaysLocal(today, 1)}
+                  onChange={(e) => {
+                    if (!e.target.value) return;
+                    setCustomDay(e.target.value);
+                    setFinishBy((f) => (f > e.target.value ? e.target.value : f));
+                  }}
+                  className="bg-transparent tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-accent-text"
+                />
+              </label>
+            </Row>
+          )}
           <Row label="Finish by">
             <label className="flex h-[30px] items-center gap-1.5 rounded-[9px] border border-border px-2.5">
               <CalendarDays size={14} strokeWidth={1.75} className="text-muted" />
@@ -265,8 +306,8 @@ function FormStep({ task }: { task: Task }) {
         <button type="button" onClick={closePlanStudying} className="btn btn-secondary">
           Cancel
         </button>
-        <button type="button" disabled={!days.length || !preview.count} onClick={() => void placeStudyPlan(task.id, plan)} className="btn btn-primary">
-          Place {preview.count} {preview.count === 1 ? "session" : "sessions"}
+        <button type="button" disabled={busy || !days.length || !preview.count} onClick={() => void onPlace()} className="btn btn-primary">
+          {busy ? "Placing…" : `Place ${preview.count} ${preview.count === 1 ? "session" : "sessions"}`}
         </button>
       </div>
     </>

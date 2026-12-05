@@ -58,6 +58,7 @@ function Row({ id }: { id: string }) {
             onKeyDown={(e) => {
               if (e.key === "Enter") e.currentTarget.blur();
               if (e.key === "Escape") {
+                e.preventDefault();
                 e.currentTarget.value = sub.name;
                 e.currentTarget.blur();
               }

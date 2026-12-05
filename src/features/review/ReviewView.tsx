@@ -28,7 +28,7 @@ export function ReviewView() {
   const blocks = usePlan((s) => s.blocks);
   const ws = useSettings((s) => s.settings.weekStart);
   const today = todayLocal();
-  const now = useMemo(() => new Date(), []);
+  const now = useMemo(() => new Date(), [today]);
   const r = useMemo(() => weeklyReview(derived.active, Object.values(tasks), today, ws), [derived, tasks, today, ws]);
 
   const stats = useMemo(() => {

@@ -50,6 +50,25 @@ type Base = { resource: string; origin: string; cors: Record<string, string> };
 const json = (b: Base, body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...b.cors, ...headers } });
 const oauthError = (b: Base, error: string, description: string, status = 400) => json(b, { error, error_description: description }, status);
+const MAX_BODY = 64 * 1024;
+/** Streams the request body up to MAX_BODY bytes, or null when over the limit. */
+async function readBody(req: Request): Promise<string | null> {
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return null;
+  const rd = req.body?.getReader();
+  if (!rd) return "";
+  const dec = new TextDecoder();
+  let s = "", n = 0;
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    n += value.length;
+    if (n > MAX_BODY) { await rd.cancel(); return null; }
+    s += dec.decode(value, { stream: true });
+  }
+  return s + dec.decode();
+}
+const tooBig = (b: Base) => json(b, { error: "payload_too_large" }, 413);
+const parseJson = (raw: string): unknown => { try { return JSON.parse(raw); } catch { return null; } };
 
 /** 401 with where to start signing in (MCP authorization, RFC 9728 §5.1). */
 const unauthorized = (b: Base, bad: boolean) =>
@@ -104,7 +123,9 @@ const serverMetadata = (b: Base) => ({
 async function register(req: Request, b: Base, db: SupabaseClient, now: number): Promise<Response> {
   if (!(await hit(db, `mcp:reg:${ipOf(req)}`, 10, "1 hour"))) return json(b, { error: "slow_down" }, 429, { "retry-after": retryAfter(now, 3600) });
   if (!(await hit(db, "mcp:reg:all", 300, "1 hour"))) return json(b, { error: "slow_down" }, 429, { "retry-after": retryAfter(now, 3600) });
-  const body = await req.json().catch(() => null);
+  const raw = await readBody(req);
+  if (raw === null) return tooBig(b);
+  const body = parseJson(raw) as Record<string, unknown> | null;
   if (typeof body !== "object" || body === null) return oauthError(b, "invalid_client_metadata", "Send the client metadata as JSON.");
   const uris = body.redirect_uris;
   if (!Array.isArray(uris) || uris.length < 1 || uris.length > 5 || !uris.every(redirectOk)) {
@@ -137,6 +158,8 @@ async function signedIn(req: Request, db: SupabaseClient): Promise<string | null
 async function csrf(req: Request, b: Base, db: SupabaseClient, now: number): Promise<Response> {
   const account = await signedIn(req, db);
   if (!account) return oauthError(b, "login_required", "Sign in first.", 401);
+  if (!(await hit(db, `mcp:csrf:${account}`, 30, "1 hour"))) return json(b, { error: "slow_down" }, 429, { "retry-after": retryAfter(now, 3600) });
+  await db.from("agent_csrf").delete().eq("account_id", account).lt("expires_at", new Date(now).toISOString());
   const value = secret();
   const { error } = await db.from("agent_csrf").insert({ hash: await hashOf(value), account_id: account, expires_at: at(now, 600) });
   if (error) throw error;
@@ -152,7 +175,9 @@ async function authorize(req: Request, b: Base, db: SupabaseClient, now: number)
   const account = await signedIn(req, db);
   if (!account) return oauthError(b, "login_required", "Sign in first.", 401);
   if (!(await hit(db, `mcp:auth:${account}`, 30, "1 hour"))) return json(b, { error: "slow_down" }, 429, { "retry-after": retryAfter(now, 3600) });
-  const p = await req.json().catch(() => null);
+  const raw = await readBody(req);
+  if (raw === null) return tooBig(b);
+  const p = parseJson(raw) as Record<string, unknown> | null;
   if (typeof p !== "object" || p === null) return oauthError(b, "invalid_request", "Send the request as JSON.");
   const { data: token } = await db.from("agent_csrf").delete().eq("hash", await hashOf(String(p.csrf ?? ""))).eq("account_id", account).select("expires_at").maybeSingle();
   if (!token || Date.parse(token.expires_at) <= now) return oauthError(b, "invalid_request", "This approval form expired. Start again from the agent.", 403);
@@ -161,8 +186,9 @@ async function authorize(req: Request, b: Base, db: SupabaseClient, now: number)
   if (!client) return oauthError(b, "invalid_client", "Unknown client.");
   // Never redirect to an address the client didn't register: the code would go to whoever owns it.
   if (typeof p.redirect_uri !== "string" || !(client.redirect_uris as string[]).includes(p.redirect_uri)) return oauthError(b, "invalid_request", "redirect_uri isn't one this client registered.");
+  const redirectUri = p.redirect_uri;
   const back = (params: Record<string, string>) => {
-    const u = new URL(p.redirect_uri);
+    const u = new URL(redirectUri);
     for (const [k, v] of Object.entries({ ...params, ...(typeof p.state === "string" ? { state: p.state } : {}) })) u.searchParams.set(k, v);
     return u.toString();
   };
@@ -204,9 +230,11 @@ async function issue(b: Base, db: SupabaseClient, grant: GrantRow, resource: str
 }
 
 async function token(req: Request, b: Base, db: SupabaseClient, now: number): Promise<Response> {
-  const f = new URLSearchParams(await req.text());
-  const clientId = f.get("client_id") ?? "";
   if (!(await hit(db, `mcp:token:${ipOf(req)}`, 60, "1 minute"))) return json(b, { error: "slow_down" }, 429, { "retry-after": retryAfter(now, 60) });
+  const raw = await readBody(req);
+  if (raw === null) return tooBig(b);
+  const f = new URLSearchParams(raw);
+  const clientId = f.get("client_id") ?? "";
   const resource = f.get("resource");
   if (resource !== null && resource !== b.resource) return oauthError(b, "invalid_target", `resource must be ${b.resource}.`);
   const grantCols = "grant:agent_grants(id, client_id, account_id, name, scopes, confirm_delete)";
@@ -243,7 +271,9 @@ async function token(req: Request, b: Base, db: SupabaseClient, now: number): Pr
 /** Revoking any of a connection's tokens revokes the connection (RFC 7009 allows it); always 200. */
 async function revoke(req: Request, b: Base, db: SupabaseClient, now: number): Promise<Response> {
   if (!(await hit(db, `mcp:revoke:${ipOf(req)}`, 60, "1 minute"))) return json(b, { error: "slow_down" }, 429, { "retry-after": retryAfter(now, 60) });
-  const f = new URLSearchParams(await req.text());
+  const raw = await readBody(req);
+  if (raw === null) return tooBig(b);
+  const f = new URLSearchParams(raw);
   const { data } = await db.from("agent_tokens").select("grant_id").eq("hash", await hashOf(f.get("token") ?? "")).maybeSingle();
   if (data) await db.from("agent_grants").delete().eq("id", data.grant_id);
   return json(b, {});
@@ -276,7 +306,9 @@ async function mcp(req: Request, b: Base, db: SupabaseClient, now: number): Prom
   if (!(await hit(db, `mcp:${grant.id}`, CALLS_PER_MINUTE, "1 minute"))) return json(b, { error: "rate_limited" }, 429, { "retry-after": retryAfter(now, 60) });
   if (!(await hit(db, "mcp:all", 20_000, "1 minute"))) return json(b, { error: "rate_limited" }, 429, { "retry-after": retryAfter(now, 60) });
   await db.from("agent_grants").update({ last_used_at: new Date(now).toISOString() }).eq("id", grant.id);
-  const msg = (await req.json().catch(() => undefined)) as Rpc | undefined;
+  const raw = await readBody(req);
+  if (raw === null) return tooBig(b);
+  const msg = (parseJson(raw) ?? undefined) as Rpc | undefined;
   if (typeof msg !== "object" || msg === null || Array.isArray(msg)) return json(b, { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Send one JSON-RPC request per POST." } }, 400);
   // A notification or a response to us: accepted, nothing to answer.
   if (msg.id === undefined || typeof msg.method !== "string") return new Response(null, { status: 202, headers: b.cors });

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ComponentType } from "react";
+import { Component, lazy, Suspense, useEffect, type ComponentType, type ReactNode } from "react";
 import { ContextMenu } from "./components/ui/ContextMenu";
 import { EmptyState } from "./components/ui/EmptyState";
 import { Toaster } from "./components/ui/Toaster";
@@ -87,12 +87,31 @@ function Header({ controls, layout }: { controls: "always" | "phone"; layout: st
   const hiddenSidebar = useSettings((s) => s.settings.sidebarCollapsed);
   return (
     <header data-tauri-drag-region className="relative z-20 flex h-9 shrink-0 select-none items-center justify-end gap-1.5 px-1.5">
-      {layout === "sidebar" && hiddenSidebar && <SidebarReveal />}
+      {layout === "sidebar" && hiddenSidebar && <span className="contents max-[719px]:hidden"><SidebarReveal /></span>}
       <div data-toolbar-slot className="@container/tb flex min-w-0 items-center gap-1.5 empty:hidden" />
       {/* With the bar at the top, the controls are in the bar, except below 720px where the bar hides. */}
       {controls === "always" ? <WindowControls /> : <span className="contents min-[720px]:hidden"><WindowControls /></span>}
     </header>
   );
+}
+
+/** Catches failed lazy chunks or view crashes so one broken view doesn't blank the app. */
+class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm text-fg-2">
+        <p>Something went wrong loading this view.</p>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => this.setState({ failed: false })}>
+          Try again
+        </button>
+      </div>
+    );
+  }
 }
 
 export default function App() {
@@ -107,6 +126,13 @@ export default function App() {
   // A floating bar leaves the window controls to the page header (D210).
   const controlsInBar = topBar && barStyle === "flat";
   const view = useUi((s) => s.view);
+  const drawerOpen = useUi((s) => s.drawer !== null);
+  const planningOpen = useUi((s) => s.planning !== null);
+  const importOpen = useUi((s) => s.importOpen);
+  const externalImportOpen = useUi((s) => s.externalImport !== null);
+  const eventDialogOpen = useUi((s) => s.eventDialog !== null);
+  const tourOpen = useUi((s) => s.tourOpen);
+  const onboarded = useSettings((s) => s.settings.onboarded);
   const lists = useData((s) => s.lists);
   const tags = useData((s) => s.tags);
   const savedFilters = useSettings((s) => s.settings.savedFilters);
@@ -120,8 +146,8 @@ export default function App() {
     <TipProvider delayDuration={400} skipDelayDuration={300} disableHoverableContent>
     <DndRoot>
       {/* Below 720px the sidebar or bar hides and the phone bar sits under the content (D200). */}
-      <div className="flex h-full flex-col">
-      <div className={`relative isolate flex min-h-0 flex-1 ${layout === "bar" ? "flex-col" : side === "right" ? "flex-row-reverse" : ""}`}>
+      <div className="flex h-full min-w-0 flex-col overflow-hidden">
+      <div className={`relative isolate flex min-h-0 min-w-0 flex-1 ${layout === "bar" ? "flex-col" : side === "right" ? "flex-row-reverse" : ""}`}>
         <div className="contents max-[719px]:hidden">{layout === "sidebar" ? <Sidebar /> : topBar && <NavBar position="top" style={barStyle} />}</div>
         {/* The content sits on a white panel inset 8px into the grey window, with a 16px radius (D385). */}
         <main className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-panel border border-border shell-surface max-[719px]:m-0 max-[719px]:rounded-none max-[719px]:border-0 ${panelInset}`}>
@@ -130,38 +156,38 @@ export default function App() {
           <div className="relative flex min-h-0 flex-1 flex-col">
             {spec && !PAGE_VIEWS.includes(view) && <BackgroundLayer />}
             <div key={view} data-scroller className="anim-view relative flex min-h-0 flex-1 flex-col overflow-auto">
-              <Suspense fallback={null}><View view={view} spec={spec} /></Suspense>
+              <ErrorBoundary key={view}>
+                <Suspense fallback={null}><View view={view} spec={spec} /></Suspense>
+              </ErrorBoundary>
             </div>
           </div>
           {/* Below the toolbar, so the window controls stay reachable while a task is open. */}
-          <Suspense fallback={null}><TaskDrawer /></Suspense>
+          {drawerOpen && <ErrorBoundary><Suspense fallback={null}><TaskDrawer /></Suspense></ErrorBoundary>}
         </main>
         <div className="contents max-[719px]:hidden">{layout === "bar" && !topBar && <NavBar position="bottom" style={barStyle} />}</div>
       </div>
-      <div className="min-[720px]:hidden">
+      <div className="shrink-0 min-[720px]:hidden">
         <PhoneBar />
       </div>
       </div>
       <CommandPalette />
-      <Suspense fallback={null}>
-      <PlanDialog />
-      <PlanStudyingSheet />
       <ShortcutSheet />
-      <ImportDialog />
-      <SnoozeDialog />
-      <ImportExternalDialog />
       <ScopeDialog />
       <ConfirmDialog />
-      <ApprovalDialog />
-      <EventDialog />
-      <FriendDialogs />
       <ContextMenu />
-      <Tour />
-      <Onboarding />
       <Toaster />
-      <WhatsNew />
-      <UpdatePrompt />
-      </Suspense>
+      {planningOpen && <ErrorBoundary><Suspense fallback={null}><PlanDialog /></Suspense></ErrorBoundary>}
+      <ErrorBoundary><Suspense fallback={null}><PlanStudyingSheet /></Suspense></ErrorBoundary>
+      {importOpen && <ErrorBoundary><Suspense fallback={null}><ImportDialog /></Suspense></ErrorBoundary>}
+      <ErrorBoundary><Suspense fallback={null}><SnoozeDialog /></Suspense></ErrorBoundary>
+      {externalImportOpen && <ErrorBoundary><Suspense fallback={null}><ImportExternalDialog /></Suspense></ErrorBoundary>}
+      <ErrorBoundary><Suspense fallback={null}><ApprovalDialog /></Suspense></ErrorBoundary>
+      {eventDialogOpen && <ErrorBoundary><Suspense fallback={null}><EventDialog /></Suspense></ErrorBoundary>}
+      <ErrorBoundary><Suspense fallback={null}><FriendDialogs /></Suspense></ErrorBoundary>
+      {tourOpen && <ErrorBoundary><Suspense fallback={null}><Tour /></Suspense></ErrorBoundary>}
+      {!onboarded && <ErrorBoundary><Suspense fallback={null}><Onboarding /></Suspense></ErrorBoundary>}
+      <ErrorBoundary><Suspense fallback={null}><WhatsNew /></Suspense></ErrorBoundary>
+      <ErrorBoundary><Suspense fallback={null}><UpdatePrompt /></Suspense></ErrorBoundary>
     </DndRoot>
     </TipProvider>
   );

@@ -52,7 +52,7 @@ export function ScheduleEditor(props: {
           <button type="button" aria-pressed={s.kind === "someday"} onClick={() => props.onSchedule({ kind: "someday" })} className={`h-7 rounded-full px-2.5 text-xs ${s.kind === "someday" ? "bg-accent text-accent-fg" : "bg-surface-2 text-fg-2 hover:text-fg"}`}>
             Someday
           </button>
-          <input type="date" aria-label="Date" value={date ?? ""} onChange={(e) => setDate(e.target.value)} className={field} />
+          <input type="date" aria-label="Date" value={date ?? ""} onChange={(e) => { if (!e.target.value && props.recurrence) return; setDate(e.target.value); }} className={field} />
           {s.kind !== "none" && (
             <button type="button" aria-label="Clear date" onClick={() => props.onSchedule({ kind: "none" })} className="btn btn-ghost btn-sm icon-btn text-muted">
               <X size={14} />
@@ -72,7 +72,15 @@ export function ScheduleEditor(props: {
                 onChange={(e) => e.target.value && props.onSchedule(timed(atLocalTime(date, e.target.value), dur))}
                 className={field}
               />
-              <select aria-label="Duration" value={DURATIONS.includes(dur) ? dur : ""} onChange={(e) => props.onSchedule(timed(start, Number(e.target.value)))} className={field}>
+              <select
+                aria-label="Duration"
+                value={DURATIONS.includes(dur) ? dur : ""}
+                onChange={(e) => {
+                  const m = Number(e.target.value);
+                  if (m > 0) props.onSchedule(timed(start, m));
+                }}
+                className={field}
+              >
                 {!DURATIONS.includes(dur) && <option value="">{dur} min</option>}
                 {DURATIONS.map((m) => (
                   <option key={m} value={m}>
@@ -160,23 +168,47 @@ export function ScheduleEditor(props: {
 
 function RuleBuilder({ date, onDone }: { date: string; onDone: (rule: string) => void }) {
   const [interval, setInterval] = useState(1);
+  const [intervalText, setIntervalText] = useState("1");
   const [freq, setFreq] = useState("WEEKLY");
   const [days, setDays] = useState<string[]>([]);
   const ws = useSettings((s) => s.settings.weekStart);
   const d = fromLocalDate(date);
   const [byNth, setByNth] = useState(false);
-  const [nthN, setNthN] = useState(Math.ceil(d.getDate() / 7));
+  const rawNth = Math.ceil(d.getDate() / 7);
+  const [nthN, setNthN] = useState(rawNth > 4 ? -1 : rawNth);
   const [nthDay, setNthDay] = useState(WEEKDAYS[(d.getDay() + 6) % 7]);
   const [endKind, setEndKind] = useState<RuleEnd["kind"]>("never");
   const [count, setCount] = useState(10);
+  const [countText, setCountText] = useState("10");
   const [until, setUntil] = useState(date);
+  const clamp = (s: string, min: number, max: number, fallback: number) => {
+    const n = Math.round(Number(s));
+    return Number.isFinite(n) && s.trim() !== "" ? Math.min(max, Math.max(min, n)) : fallback;
+  };
   const end: RuleEnd = endKind === "count" ? { kind: "count", n: count } : endKind === "until" && until ? { kind: "until", date: until } : { kind: "never" };
   const rule = customRule(freq, interval, days, ws, { end, nth: byNth ? { n: nthN, day: nthDay } : undefined });
   return (
     <div className="space-y-2 rounded-card border border-border p-2.5">
       <div className="flex items-center gap-1.5 text-sm">
         Every
-        <input type="number" min={1} max={99} value={interval} onChange={(e) => setInterval(Math.max(1, Number(e.target.value) || 1))} className={`${field} w-14`} aria-label="Interval" />
+        <input
+          type="number"
+          min={1}
+          max={99}
+          value={intervalText}
+          onChange={(e) => {
+            setIntervalText(e.target.value);
+            const n = Math.round(Number(e.target.value));
+            if (Number.isFinite(n) && n >= 1 && n <= 99) setInterval(n);
+          }}
+          onBlur={() => {
+            const n = clamp(intervalText, 1, 99, 1);
+            setInterval(n);
+            setIntervalText(String(n));
+          }}
+          className={`${field} w-14`}
+          aria-label="Interval"
+        />
         <select value={freq} onChange={(e) => setFreq(e.target.value)} className={field} aria-label="Unit">
           <option value="DAILY">day(s)</option>
           <option value="WEEKLY">week(s)</option>
@@ -233,7 +265,26 @@ function RuleBuilder({ date, onDone }: { date: string; onDone: (rule: string) =>
           <option value="count">After a number of times</option>
         </select>
         {endKind === "until" && <input type="date" value={until} min={date} onChange={(e) => setUntil(e.target.value)} className={field} aria-label="End date" />}
-        {endKind === "count" && <input type="number" min={1} max={999} value={count} onChange={(e) => setCount(Math.max(1, Number(e.target.value) || 1))} className={`${field} w-16`} aria-label="Occurrences" />}
+        {endKind === "count" && (
+          <input
+            type="number"
+            min={1}
+            max={999}
+            value={countText}
+            onChange={(e) => {
+              setCountText(e.target.value);
+              const n = Math.round(Number(e.target.value));
+              if (Number.isFinite(n) && n >= 1 && n <= 999) setCount(n);
+            }}
+            onBlur={() => {
+              const n = clamp(countText, 1, 999, 10);
+              setCount(n);
+              setCountText(String(n));
+            }}
+            className={`${field} w-16`}
+            aria-label="Occurrences"
+          />
+        )}
       </div>
       <div className="flex items-center justify-between">
         <span className="text-xs text-muted">{describeRule(rule)}</span>

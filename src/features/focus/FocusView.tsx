@@ -46,11 +46,12 @@ addProgressSection({
 function FocusStats() {
   const sessions = useFocus((s) => s.sessions);
   const ws = useSettings((s) => s.settings.weekStart);
-  const days = useMemo(() => focusPerDay(Object.values(sessions), todayLocal(), 14).map((b) => ({ ...b, value: Math.round(b.value) })), [sessions]);
+  const today = todayLocal();
+  const days = useMemo(() => focusPerDay(Object.values(sessions), today, 14).map((b) => ({ ...b, value: Math.round(b.value) })), [sessions, today]);
   const week = useMemo(() => {
-    const map = new Map(focusPerDay(Object.values(sessions), todayLocal(), 21).map((b) => [b.start, b.value]));
-    return Math.round(perWeek((d) => map.get(d) ?? 0, todayLocal(), 1, ws)[0]?.value ?? 0);
-  }, [sessions, ws]);
+    const map = new Map(focusPerDay(Object.values(sessions), today, 21).map((b) => [b.start, b.value]));
+    return Math.round(perWeek((d) => map.get(d) ?? 0, today, 1, ws)[0]?.value ?? 0);
+  }, [sessions, today, ws]);
   if (!Object.keys(sessions).length) return null;
   return (
     <section className="card mt-6">
@@ -89,11 +90,15 @@ export function FocusView() {
   const total = live && t.mode === "pomodoro" ? phaseMs(t.phase, cfg) : 0;
   const clock = t.status === "done" ? `${Math.round(t.focusMs / 60_000)}m` : t.status === "idle" ? (mode === "pomodoro" ? formatClock(cfg.focusMin * 60_000) : "00:00") : formatClock(remaining ?? elapsed);
   const today = todayLocal();
-  const todays = Object.values(sessions)
-    .filter((s) => sessionParts(s).some((p) => p.day === today))
-    .sort((a, b) => b.startAt.localeCompare(a.startAt));
-  const todayMin = Math.round(secondsOn(todays, today) / 60);
-  const boundPick: FocusPick = t.status === "idle" ? pick : t.status === "done" ? { taskId: t.taskId, subIds: [] } : { taskId: t.taskId, subIds: t.subIds };
+  const todays = useMemo(
+    () =>
+      Object.values(sessions)
+        .filter((s) => sessionParts(s).some((p) => p.day === today))
+        .sort((a, b) => b.startAt.localeCompare(a.startAt)),
+    [sessions, today],
+  );
+  const todayMin = useMemo(() => Math.round(secondsOn(todays, today) / 60), [todays, today]);
+  const boundPick: FocusPick = t.status === "idle" || t.status === "done" ? pick : { taskId: t.taskId, subIds: t.subIds };
   const list = boundPick.taskId ? lists[tasks[boundPick.taskId]?.listId ?? ""] : undefined;
   const phase = live ? (t.mode === "stopwatch" ? "Stopwatch" : t.phase === "focus" ? `Session ${t.round}${t.cycles.kind === "finite" ? ` of ${t.cycles.count}` : ""}` : PHASE_NAME[t.phase]) : t.status === "done" ? "Session done" : "";
   const chip = [list?.name, phase].filter(Boolean).join(" · ");
@@ -146,7 +151,7 @@ export function FocusView() {
           <div className="flex flex-wrap items-center justify-center gap-2">
             {t.status === "done" ? (
               <>
-                <button type="button" onClick={() => startFocus("pomodoro", t.taskId)} className="btn btn-primary btn-lg">
+                <button type="button" onClick={() => startFocus("pomodoro", pick.taskId, pick.subIds)} className="btn btn-primary btn-lg">
                   <Play size={16} strokeWidth={2} /> Start again
                 </button>
                 <button type="button" onClick={stopFocus} className="btn btn-secondary btn-lg">

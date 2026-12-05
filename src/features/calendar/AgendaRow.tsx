@@ -9,7 +9,20 @@ import { onItemMenu, openItem } from "./Blocks";
 /** One calendar item as a list row: time, checkbox or colour mark, title. Agenda view and the Day brief. */
 export function AgendaRow({ item: i, timeFormat, timeWidth = "w-28" }: { item: CalItem; timeFormat: Settings["timeFormat"]; timeWidth?: string }) {
   return (
-    <div role="button" tabIndex={0} onClick={() => openItem(i)} onContextMenu={onItemMenu(i)} onKeyDown={(e) => e.key === "Enter" && openItem(i)} className="flex items-center gap-3 rounded-control px-2 py-1.5 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent-text">
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => openItem(i)}
+      onContextMenu={onItemMenu(i)}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openItem(i);
+        }
+      }}
+      className="flex items-center gap-3 rounded-control px-2 py-1.5 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent-text"
+    >
       <span className={`${timeWidth} shrink-0 tabular-nums text-[length:var(--fs-sm)] text-muted`}>
         {i.allDay || !i.start || !i.end ? "All day" : `${formatTime(i.start, timeFormat)} – ${formatTime(i.end, timeFormat)}`}
       </span>

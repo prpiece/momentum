@@ -1,3 +1,4 @@
+import { isLocalDate } from "./dates";
 import { isRecord } from "./settings";
 import { clean, finalize, type ImportPlan, type PlanList, type PlanTask, type Skipped } from "./importPlan";
 
@@ -30,7 +31,8 @@ export function parseGoogleTasks(input: unknown): ImportPlan | null {
     l.items.forEach((t, i) => {
       const title = isRecord(t) ? clean(str(t.title)) : "";
       if (!isRecord(t) || !title) return void skipped.push({ line: null, reason: "task without a title" });
-      const due = /^(\d{4}-\d\d-\d\d)/.exec(str(t.due))?.[1];
+      const rawDue = /^(\d{4}-\d\d-\d\d)/.exec(str(t.due))?.[1];
+      const due = rawDue && isLocalDate(rawDue) ? rawDue : undefined;
       const done = t.status === "completed";
       const completed = new Date(str(t.completed));
       tasks.push({

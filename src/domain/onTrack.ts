@@ -29,13 +29,44 @@ export function deadlineOf(t: Task): LocalDate | null {
 const dayOf = (iso: string) => toLocalDate(new Date(iso));
 const endOfDay = (d: LocalDate) => atLocalTime(addDaysLocal(d, 1), "00:00").getTime();
 
+const blocksByTaskCache = new WeakMap<readonly PlanBlockRecord[], Map<string, PlanBlockRecord[]>>();
+function blocksByTask(plan: readonly PlanBlockRecord[]): Map<string, PlanBlockRecord[]> {
+  let m = blocksByTaskCache.get(plan);
+  if (!m) {
+    m = new Map();
+    for (const b of currentBlocks(plan)) {
+      let arr = m.get(b.taskId);
+      if (!arr) m.set(b.taskId, (arr = []));
+      arr.push(b);
+    }
+    blocksByTaskCache.set(plan, m);
+  }
+  return m;
+}
+
+const sessionsByExamCache = new WeakMap<Readonly<Record<string, Task>>, Map<string, Task[]>>();
+function sessionsByExam(tasks: Readonly<Record<string, Task>>): Map<string, Task[]> {
+  let m = sessionsByExamCache.get(tasks);
+  if (!m) {
+    m = new Map();
+    for (const s of Object.values(tasks)) {
+      if (!s.generatedFrom || s.deletedAt || s.status === "wont_do") continue;
+      let arr = m.get(s.generatedFrom);
+      if (!arr) m.set(s.generatedFrom, (arr = []));
+      arr.push(s);
+    }
+    sessionsByExamCache.set(tasks, m);
+  }
+  return m;
+}
+
 export function deadlineTrack(task: Task, tasks: Readonly<Record<string, Task>>, plan: readonly PlanBlockRecord[], now: Date): DeadlineTrack {
   const deadline = deadlineOf(task);
   if (!deadline || task.deletedAt || task.status === "wont_do") return NONE;
   const today = toLocalDate(now);
   const nowMs = now.getTime();
-  const blocks = currentBlocks(plan);
-  const sessions = Object.values(tasks).filter((s) => s.generatedFrom === task.id && !s.deletedAt && s.status !== "wont_do");
+  const byTask = blocksByTask(plan);
+  const sessions = sessionsByExam(tasks).get(task.id) ?? [];
   const passed = task.status === "open" && deadline < today;
   const finish = (done: number, total: number, behindBy: number, nextAt: string | null): DeadlineTrack => ({
     kind: "track",
@@ -49,10 +80,10 @@ export function deadlineTrack(task: Task, tasks: Readonly<Record<string, Task>>,
   if (sessions.length) {
     let behind = 0;
     let nextAt: string | null = null;
-    const planned = sessions.some((s) => blocks.some((b) => b.taskId === s.id));
+    const planned = sessions.some((s) => (byTask.get(s.id)?.length ?? 0) > 0);
     for (const s of sessions) {
       if (s.status === "done") continue;
-      const own = blocks.filter((b) => b.taskId === s.id);
+      const own = byTask.get(s.id) ?? [];
       const start = s.schedule.kind === "timed" ? (Date.parse(s.schedule.end) > nowMs ? s.schedule.start : null) : (own.find((b) => Date.parse(b.end) > nowMs)?.start ?? null);
       const end = s.schedule.kind === "timed" ? Date.parse(s.schedule.end) : own.length ? Date.parse(own[own.length - 1].end) : null;
       const lateBlock = own.some((b) => dayOf(b.start) > deadline);
@@ -64,7 +95,7 @@ export function deadlineTrack(task: Task, tasks: Readonly<Record<string, Task>>,
     return finish(sessions.filter((s) => s.status === "done").length, sessions.length, behind, nextAt);
   }
 
-  const own = blocks.filter((b) => b.taskId === task.id);
+  const own = byTask.get(task.id) ?? [];
   if (!own.length) return passed ? finish(0, 0, 0, null) : task.status === "done" && task.study.kind === "plan" ? finish(0, 0, 0, null) : NONE;
   const done = task.status === "done" ? own.length : own.filter((b) => Date.parse(b.end) <= nowMs).length;
   return finish(done, own.length, own.filter((b) => dayOf(b.start) > deadline).length, own[own.length - 1].start);

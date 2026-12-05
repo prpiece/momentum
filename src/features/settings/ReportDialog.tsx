@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button, Dialog } from "../../components/ui/Dialog";
 import { isMac } from "../../lib/platform";
-import { reportProblem, sendReport, SCREENSHOT_TYPES, type Screenshot } from "../../lib/sync/report";
+import { reportProblem, sendReport, SCREENSHOT_MAX, SCREENSHOT_TYPES, type Screenshot } from "../../lib/sync/report";
 import { supabase, syncConfigured } from "../../lib/sync/supabase";
 import { useAppVersion } from "../../lib/updater";
 import { toast } from "../../stores/ui";
@@ -28,6 +28,8 @@ export function ReportDialog({ onClose }: { onClose: () => void }) {
 
   const pick = async (file: File | undefined) => {
     if (!file) return;
+    if (!(SCREENSHOT_TYPES as readonly string[]).includes(file.type)) return toast("The screenshot must be a PNG, JPEG, WebP or GIF image.");
+    if (file.size > SCREENSHOT_MAX) return toast("The screenshot is over 5 MB.");
     const next: Screenshot = { name: file.name, type: file.type, bytes: await file.arrayBuffer() };
     const err = reportProblem({ ...report(), screenshot: next });
     if (err && /screenshot/.test(err)) return toast(err);

@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { addDaysLocal, formatMinutes, todayLocal } from "../../domain/dates";
 import { matchScore } from "../../domain/taskViews";
 import { WAIT_DEFAULT_DAYS } from "../../domain/quickAdd";
@@ -10,7 +10,7 @@ import { useData } from "../../stores/data";
 const DURATIONS = [5, 10, 15, 30, 45, 60, 90, 120, 180];
 
 /** Deadline (D267): the date it must be done by, apart from the planned date. */
-export function DeadlineEditor({ value, onChange }: { value: LocalDate | null; onChange: (d: LocalDate | null) => void }) {
+export function DeadlineEditor({ value, onChange }: { value: LocalDate | null; onChange: (d: LocalDate | null, done?: boolean) => void }) {
   const today = todayLocal();
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -19,13 +19,13 @@ export function DeadlineEditor({ value, onChange }: { value: LocalDate | null; o
         ["Friday", nextWeekday(today, 5)],
         ["Next week", addDaysLocal(today, 7)],
       ].map(([label, d]) => (
-        <button key={label} type="button" onClick={() => onChange(d)} className={`chip ${value === d ? "bg-accent text-accent-fg" : ""}`}>
+        <button key={label} type="button" onClick={() => onChange(d, true)} className={`chip ${value === d ? "bg-accent text-accent-fg" : ""}`}>
           {label}
         </button>
       ))}
-      <input type="date" aria-label="Deadline" value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} className="input" />
+      <input type="date" aria-label="Deadline" value={value ?? ""} onChange={(e) => onChange(e.target.value || null, false)} className="input" />
       {value && (
-        <button type="button" aria-label="Clear deadline" onClick={() => onChange(null)} className="btn btn-ghost btn-sm icon-btn text-muted">
+        <button type="button" aria-label="Clear deadline" onClick={() => onChange(null, true)} className="btn btn-ghost btn-sm icon-btn text-muted">
           <X size={14} />
         </button>
       )}
@@ -43,7 +43,24 @@ const nextWeekday = (from: LocalDate, dow: number) => {
 
 /** Duration without a time (D267). A timed task's duration is its length, set in Planned. */
 export function DurationEditor({ value, timedMinutes, onChange }: { value: number | null; timedMinutes: number | null; onChange: (m: number | null) => void }) {
+  const [draft, setDraft] = useState(value === null ? "" : String(value));
+  useEffect(() => setDraft(value === null ? "" : String(value)), [value]);
   if (timedMinutes !== null) return <p className="max-w-60 text-sm text-muted">{formatMinutes(timedMinutes)}, from its start and end time. Change it under Planned.</p>;
+  const commit = () => {
+    const raw = draft.trim();
+    if (!raw) {
+      if (value !== null) onChange(null);
+      return;
+    }
+    const n = Math.round(Number(raw));
+    if (Number.isFinite(n) && n >= 1) {
+      const clamped = Math.min(1440, n);
+      setDraft(String(clamped));
+      if (clamped !== value) onChange(clamped);
+    } else {
+      setDraft(value === null ? "" : String(value));
+    }
+  };
   return (
     <div className="flex max-w-72 flex-wrap items-center gap-1.5">
       {DURATIONS.map((m) => (
@@ -57,11 +74,10 @@ export function DurationEditor({ value, timedMinutes, onChange }: { value: numbe
         max={1440}
         aria-label="Minutes"
         placeholder="min"
-        value={value ?? ""}
-        onChange={(e) => {
-          const n = Math.round(Number(e.target.value));
-          onChange(n >= 1 && n <= 1440 ? n : null);
-        }}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), commit())}
         className="input w-20"
       />
       {value !== null && (
@@ -122,7 +138,7 @@ export function WaitingEditor({ task, onChange }: { task: Task; onChange: (w: Wa
           {w?.kind === "task" && tasks[w.taskId] && <p className="text-sm text-fg-2">Waiting on “{tasks[w.taskId].title}”</p>}
           {matches.map((t) => (
             <button key={t.id} type="button" onClick={() => onChange({ kind: "task", taskId: t.id })} className="menu-item w-full">
-              {t.title}
+              <span className="truncate">{t.title}</span>
             </button>
           ))}
         </div>

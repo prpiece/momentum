@@ -45,8 +45,8 @@ const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const rows = (v: unknown): Raw[] => (Array.isArray(v) ? v.filter(rec) : []);
 const oneOf = <T extends string>(v: unknown, all: readonly T[]): v is T => typeof v === "string" && (all as readonly string[]).includes(v);
 
-/** Only an image data URL may reach an `<img src>`; anything else (an old server's short value) is no picture. */
-const avatarUrl = (v: unknown): string | null => (typeof v === "string" && v.startsWith("data:image/") ? v : null);
+/** Only a safe raster image data URL may reach an `<img src>`; anything else (SVG or an old server's short value) is no picture. */
+const avatarUrl = (v: unknown): string | null => (typeof v === "string" && /^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(v) ? v : null);
 const profile = (r: Raw, id = "id"): Profile | null => {
   const pid = str(r[id]);
   return pid ? { id: pid, handle: str(r.handle) ?? "", displayName: str(r.display_name), avatar: avatarUrl(r.avatar) } : null;

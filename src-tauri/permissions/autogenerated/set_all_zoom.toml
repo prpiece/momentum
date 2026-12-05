@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-all-zoom"
+description = "Enables the set_all_zoom command without any pre-configured scope."
+commands.allow = ["set_all_zoom"]
+
+[[permission]]
+identifier = "deny-set-all-zoom"
+description = "Denies the set_all_zoom command without any pre-configured scope."
+commands.deny = ["set_all_zoom"]

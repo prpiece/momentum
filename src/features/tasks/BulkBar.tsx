@@ -4,8 +4,9 @@ import { MenuItem, MenuSeparator, Popover, useMenu } from "../../components/ui/P
 import { addDaysLocal, todayLocal } from "../../domain/dates";
 import { PRIORITIES, PRIORITY_LABEL, PRIORITY_VAR, type Schedule } from "../../domain/types";
 import { withUndo } from "../../stores/undo";
-import { moveTasks, setStatus, useData } from "../../stores/data";
+import { canEdit, moveTasks, setStatus, useData } from "../../stores/data";
 import { setSelection, useUi } from "../../stores/ui";
+import { confirmShareMove } from "../friends/moveGuard";
 import { bulkEdit, deleteTasks } from "./actions";
 import { bulkReschedule } from "./taskMenu";
 
@@ -29,8 +30,8 @@ export function BulkBar() {
   const btn = "flex h-8 items-center gap-1.5 rounded-control px-2.5 text-sm hover:bg-surface-2";
 
   return (
-    <div role="toolbar" aria-label="Bulk edit" className="anim-rise absolute inset-x-0 bottom-5 z-30 mx-auto flex w-fit items-center gap-1 rounded-card border border-border bg-raised p-1.5 shadow-float">
-      <span className="px-2.5 text-[length:var(--fs-base)] font-semibold">{n} selected</span>
+    <div role="toolbar" aria-label="Bulk edit" className="anim-rise absolute inset-x-0 bottom-5 z-30 mx-auto flex w-fit max-w-[calc(100%-1rem)] flex-wrap items-center gap-1 rounded-card border border-border bg-raised p-1.5 shadow-float">
+      <span className="px-2.5 text-[length:var(--fs-base)] font-semibold tabular-nums">{n} selected</span>
       <button type="button" className={btn} onClick={() => withUndo(`Completed ${n} tasks`, () => selection.forEach((id) => setStatus(id, "done")))}>
         <CheckCheck size={16} /> Complete
       </button>
@@ -74,10 +75,19 @@ export function BulkBar() {
       {listMenu.open && (
         <Popover anchor={listMenu.anchor} onClose={listMenu.close}>
           {Object.values(lists)
-            .filter((l) => !l.archived)
+            .filter((l) => !l.archived && canEdit(l.id))
             .sort((a, b) => a.sortOrder - b.sortOrder)
             .map((l) => (
-              <MenuItem key={l.id} icon={<ListGlyph icon={l.icon} color={l.color} size={14} />} onSelect={() => (listMenu.close(), withUndo(`Moved ${n} tasks to ${l.name}`, () => moveTasks(selection, l.id)))}>
+              <MenuItem
+                key={l.id}
+                icon={<ListGlyph icon={l.icon} color={l.color} size={14} />}
+                onSelect={() => {
+                  listMenu.close();
+                  void confirmShareMove("list", l.id, `these ${n} tasks`).then((ok) => {
+                    if (ok) withUndo(`Moved ${n} tasks to ${l.name}`, () => moveTasks(selection, l.id));
+                  });
+                }}
+              >
                 {l.name}
               </MenuItem>
             ))}

@@ -66,19 +66,21 @@ export function TimelineView({ vms }: { vms: TaskVM[] }) {
               const col = daysBetween(start, vm.date ?? start);
               const c = lists[vm.task.listId]?.color ?? "var(--muted)";
               const late = (vm.date ?? today) < today;
+              const flip = col >= DAYS - 2;
               return (
                 <div key={vm.task.id} className="relative h-9">
                   <button
                     type="button"
                     onClick={() => openTask(vm.task.id, vm.key)}
-                    className="absolute inset-y-0 flex max-w-full items-center gap-2 rounded-control pr-2 text-left hover:bg-surface-2"
-                    style={{ left: `${(col / DAYS) * 100}%`, right: 0 }}
+                    className={`absolute inset-y-0 flex max-w-full items-center gap-2 rounded-control text-left hover:bg-surface-2 ${flip ? "flex-row-reverse pl-2" : "pr-2"}`}
+                    style={flip ? { left: 0, right: `${((DAYS - 1 - col) / DAYS) * 100}%` } : { left: `${(col / DAYS) * 100}%`, right: 0 }}
                   >
                     <span
                       className="h-[22px] shrink-0 rounded-control border"
                       style={{
-                        width: `calc(${100 / (DAYS - col)}% - 4px)`,
-                        marginLeft: 2,
+                        width: flip ? `calc(${100 / (col + 1)}% - 4px)` : `calc(${100 / (DAYS - col)}% - 4px)`,
+                        marginLeft: flip ? undefined : 2,
+                        marginRight: flip ? 2 : undefined,
                         background: `color-mix(in srgb, ${c} 16%, var(--surface))`,
                         borderColor: late ? "var(--danger)" : `color-mix(in srgb, ${c} 40%, var(--surface))`,
                         boxShadow: vm.task.priority ? `inset 3px 0 0 ${PRIORITY_VAR[vm.task.priority]}` : undefined,
@@ -103,8 +105,8 @@ export function TimelineView({ vms }: { vms: TaskVM[] }) {
           </h3>
           <div className="flex flex-wrap gap-2">
             {undated.map((vm) => (
-              <button key={vm.task.id} type="button" onClick={() => openTask(vm.task.id, vm.key)} className="btn btn-secondary btn-sm border-dashed font-normal">
-                {vm.task.title}
+              <button key={vm.task.id} type="button" onClick={() => openTask(vm.task.id, vm.key)} className="btn btn-secondary btn-sm max-w-full border-dashed font-normal">
+                <span className="truncate">{vm.task.title}</span>
               </button>
             ))}
           </div>

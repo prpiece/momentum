@@ -8,7 +8,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         OnceLock,
     },
     time::{Instant, SystemTime, UNIX_EPOCH},
@@ -151,12 +151,18 @@ fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/0018_study_mode.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 19,
+            description: "foreign-key and query indexes",
+            sql: include_str!("../migrations/0019_audit_indexes.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
 /// Copies the database aside when the app ships a migration the database hasn't seen.
 /// Runs in `setup`, before the frontend opens the database (which is when the SQL plugin migrates).
-/// The marker is only advanced after a successful copy, so a failed backup retries next launch.
+/// Copies into temp files first and cleans up on any partial failure so no corrupt backup is left behind.
 fn backup_before_migrate(dir: &Path, latest: i64) -> std::io::Result<()> {
     let marker = dir.join("schema_version");
     let seen = fs::read_to_string(&marker).ok().and_then(|s| s.trim().parse::<i64>().ok());
@@ -167,34 +173,60 @@ fn backup_before_migrate(dir: &Path, latest: i64) -> std::io::Result<()> {
     if db.exists() {
         let backups = dir.join("backups");
         fs::create_dir_all(&backups)?;
+        // Reclaim space before copying so nearly-full disks don't permanently block backups.
+        let _ = prune_backups(&backups, KEEP_BACKUPS.saturating_sub(1));
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let name = format!("momentum-v{}-{stamp}.db", seen.unwrap_or(0));
-        fs::copy(&db, backups.join(&name))?;
-        // WAL sidecars hold committed pages that may not be checkpointed into the main file yet.
-        for ext in ["-wal", "-shm"] {
-            let side = dir.join(format!("{DB_FILE}{ext}"));
-            if side.exists() {
-                fs::copy(&side, backups.join(format!("{name}{ext}")))?;
+        let mut staged: Vec<(PathBuf, PathBuf)> = Vec::new();
+        let copy_res = (|| -> std::io::Result<()> {
+            let tmp_db = backups.join(format!(".tmp-{name}"));
+            fs::copy(&db, &tmp_db)?;
+            staged.push((tmp_db, backups.join(&name)));
+            // WAL sidecars hold committed pages that may not be checkpointed into the main file yet.
+            for ext in ["-wal", "-shm"] {
+                let side = dir.join(format!("{DB_FILE}{ext}"));
+                if side.exists() {
+                    let tmp_side = backups.join(format!(".tmp-{name}{ext}"));
+                    fs::copy(&side, &tmp_side)?;
+                    staged.push((tmp_side, backups.join(format!("{name}{ext}"))));
+                }
             }
+            for (src, dst) in &staged {
+                fs::rename(src, dst)?;
+            }
+            Ok(())
+        })();
+        if let Err(e) = copy_res {
+            for (src, dst) in &staged {
+                let _ = fs::remove_file(src);
+                let _ = fs::remove_file(dst);
+            }
+            return Err(e);
         }
-        prune_backups(&backups)?;
+        prune_backups(&backups, KEEP_BACKUPS)?;
     }
     fs::create_dir_all(dir)?;
     fs::write(marker, latest.to_string())
 }
 
-fn prune_backups(dir: &Path) -> std::io::Result<()> {
+fn prune_backups(dir: &Path, keep: usize) -> std::io::Result<()> {
     let mut dbs: Vec<_> = fs::read_dir(dir)?
         .filter_map(Result::ok)
-        .filter(|e| e.file_name().to_string_lossy().ends_with(".db"))
+        .filter(|e| {
+            let name = e.file_name();
+            let s = name.to_string_lossy();
+            !s.starts_with(".tmp-") && s.ends_with(".db")
+        })
         .collect();
     dbs.sort_by_key(|e| e.metadata().and_then(|m| m.modified()).ok());
-    let excess = dbs.len().saturating_sub(KEEP_BACKUPS);
+    let excess = dbs.len().saturating_sub(keep);
     for old in &dbs[..excess] {
         let path = old.path();
         let _ = fs::remove_file(&path);
         for ext in ["-wal", "-shm"] {
-            let _ = fs::remove_file(format!("{}{ext}", path.display()));
+            let mut side = path.as_os_str().to_owned();
+            side.push(ext);
+            let _ = fs::remove_file(PathBuf::from(side));
         }
     }
     Ok(())
@@ -214,6 +246,9 @@ static QUITTING: AtomicBool = AtomicBool::new(false);
 /// Quits after the main window has saved pending settings (it answers `app:quit` with `quit_app`);
 /// exits anyway after 1.5s if the page never answers.
 fn request_quit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    if QUITTING.swap(true, Ordering::SeqCst) {
+        return;
+    }
     if app.emit_to("main", "app:quit", ()).is_err() {
         return app.exit(0);
     }
@@ -239,14 +274,18 @@ fn checked_path(p: &Path) -> Result<&Path, String> {
 }
 
 #[tauri::command]
-fn write_text_file(app: AppHandle, picked: tauri::State<files::Picked>, path: String, contents: String) -> Result<(), String> {
-    write_atomic(checked_path(files::authorize(&app, &picked, &path)?)?, contents.as_bytes())
+async fn write_text_file(app: AppHandle, picked: tauri::State<'_, files::Picked>, path: String, contents: String) -> Result<(), String> {
+    let target = checked_path(files::authorize(&app, &picked, &path, files::PickMode::Write)?)?.to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || write_atomic(&target, contents.as_bytes()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Writes next to the target and renames, so a failed write cannot destroy an earlier file (RUST-12).
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
     let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
+    tmp.push(format!(".{}.{}.tmp", std::process::id(), TMP_SEQ.fetch_add(1, Ordering::Relaxed)));
     let tmp = PathBuf::from(tmp);
     let result = fs::write(&tmp, bytes).and_then(|()| fs::rename(&tmp, path));
     if result.is_err() {
@@ -271,21 +310,28 @@ fn check_png(path: &str, bytes: &[u8]) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn write_png(app: AppHandle, picked: tauri::State<files::Picked>, path: String, bytes: Vec<u8>) -> Result<(), String> {
-    files::authorize(&app, &picked, &path)?;
+async fn write_png(app: AppHandle, picked: tauri::State<'_, files::Picked>, path: String, bytes: Vec<u8>) -> Result<(), String> {
+    files::authorize(&app, &picked, &path, files::PickMode::Write)?;
     check_png(&path, &bytes)?;
-    write_atomic(Path::new(&path), &bytes)
+    let target = PathBuf::from(path);
+    tauri::async_runtime::spawn_blocking(move || write_atomic(&target, &bytes))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 const MAX_TEXT_BYTES: u64 = 64 * 1024 * 1024;
 
 #[tauri::command]
-fn read_text_file(app: AppHandle, picked: tauri::State<files::Picked>, path: String) -> Result<String, String> {
-    let p = checked_path(files::authorize(&app, &picked, &path)?)?;
-    if fs::metadata(p).map_err(|e| e.to_string())?.len() > MAX_TEXT_BYTES {
-        return Err("that file is larger than 64 MB".into());
-    }
-    fs::read_to_string(p).map_err(|e| e.to_string())
+async fn read_text_file(app: AppHandle, picked: tauri::State<'_, files::Picked>, path: String) -> Result<String, String> {
+    let p = checked_path(files::authorize(&app, &picked, &path, files::PickMode::Read)?)?.to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || {
+        if fs::metadata(&p).map_err(|e| e.to_string())?.len() > MAX_TEXT_BYTES {
+            return Err("that file is larger than 64 MB".into());
+        }
+        fs::read_to_string(&p).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Where manual and pre-migration backups go (created on demand).
@@ -313,6 +359,61 @@ fn first_paint(app: AppHandle) {
     app_ready(&app);
 }
 
+/// Current UI zoom scale (f64 bits), mirrored to every popup and newly opened window.
+static UI_ZOOM: AtomicU64 = AtomicU64::new(0x3ff0_0000_0000_0000); // 1.0f64.to_bits()
+
+fn current_zoom() -> f64 {
+    f64::from_bits(UI_ZOOM.load(Ordering::Relaxed)).clamp(0.5, 2.0)
+}
+
+/// Applies `scale` to every existing webview window and remembers it for future popups.
+#[tauri::command]
+fn set_all_zoom(app: AppHandle, scale: f64) -> Result<(), String> {
+    let clamped = if scale.is_finite() { scale.clamp(0.5, 2.0) } else { 1.0 };
+    UI_ZOOM.store(clamped.to_bits(), Ordering::Relaxed);
+    for (_, w) in app.webview_windows() {
+        let _ = w.set_zoom(clamped);
+    }
+    Ok(())
+}
+
+/// Ensures a deferred popup window (`quickadd`, `mini`, `reminder`) exists, building it lazily if needed.
+fn ensure_popup(app: &AppHandle, label: &str) -> Option<tauri::WebviewWindow> {
+    if let Some(w) = app.get_webview_window(label) {
+        return Some(w);
+    }
+    let cfg = app.config().app.windows.iter().find(|w| !w.create && w.label == label)?;
+    match tauri::WebviewWindowBuilder::from_config(app, cfg).and_then(|b| b.build()) {
+        Ok(w) => {
+            let z = current_zoom();
+            if (z - 1.0).abs() > f64::EPSILON {
+                let _ = w.set_zoom(z);
+            }
+            Some(w)
+        }
+        Err(e) => {
+            // Another thread may have just built it; check again before logging.
+            if let Some(w) = app.get_webview_window(label) {
+                return Some(w);
+            }
+            eprintln!("could not create the {} window: {e}", cfg.label);
+            None
+        }
+    }
+}
+
+#[tauri::command]
+async fn ensure_window(app: AppHandle, label: String) -> Result<(), String> {
+    if !matches!(label.as_str(), "quickadd" | "mini" | "reminder") {
+        return Err("unknown window".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        ensure_popup(&app, &label).map(|_| ()).ok_or_else(|| format!("could not create the {label} window"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn app_ready(app: &AppHandle) {
     static DONE: AtomicBool = AtomicBool::new(false);
     if DONE.swap(true, Ordering::SeqCst) {
@@ -325,10 +426,9 @@ fn app_ready(app: &AppHandle) {
     }
     let app = app.clone();
     std::thread::spawn(move || {
-        for cfg in app.config().app.windows.iter().filter(|w| !w.create) {
-            if let Err(e) = tauri::WebviewWindowBuilder::from_config(&app, cfg).and_then(|b| b.build()) {
-                eprintln!("could not create the {} window: {e}", cfg.label);
-            }
+        let labels: Vec<String> = app.config().app.windows.iter().filter(|w| !w.create).map(|w| w.label.clone()).collect();
+        for label in labels {
+            let _ = ensure_popup(&app, &label);
         }
         trace("popups created");
     });
@@ -345,23 +445,42 @@ fn fit_rect(win: Rect, area: Rect, center: bool) -> Rect {
     (x, y, w, h)
 }
 
+/// Keeps a window inside the monitor's work area without drifting its size on platforms where
+/// `outer_size > inner_size`. Only calls `set_size`/`set_position` when the rect actually changes.
+fn fit_window_to_work_area(w: &tauri::WebviewWindow, center_if_needed: bool) -> tauri::Result<()> {
+    if w.is_maximized()? {
+        return Ok(());
+    }
+    let current = w.current_monitor()?;
+    let fallback_center = current.is_none();
+    let Some(m) = current.or(w.primary_monitor()?) else { return Ok(()) };
+    let (a, p, outer, inner) = (m.work_area(), w.outer_position()?, w.outer_size()?, w.inner_size()?);
+    let (x, y, width, height) = fit_rect(
+        (p.x, p.y, outer.width, outer.height),
+        (a.position.x, a.position.y, a.size.width, a.size.height),
+        center_if_needed || fallback_center,
+    );
+    if width != outer.width || height != outer.height {
+        let dw = outer.width.saturating_sub(inner.width);
+        let dh = outer.height.saturating_sub(inner.height);
+        w.set_size(tauri::PhysicalSize::new(width.saturating_sub(dw), height.saturating_sub(dh)))?;
+    }
+    if x != p.x || y != p.y {
+        w.set_position(tauri::PhysicalPosition::new(x, y))?;
+    }
+    Ok(())
+}
+
 /// Keeps the main window inside the monitor's work area (the part not covered by the taskbar).
 /// A first launch is centered; a restored window only moves or shrinks if it does not fit.
 /// A maximized window is left to the OS.
 fn fit_main_to_work_area(app: &tauri::App, first_run: bool) -> tauri::Result<()> {
     let Some(w) = app.get_webview_window("main") else { return Ok(()) };
-    if w.is_maximized()? {
-        return Ok(());
-    }
-    let Some(m) = w.current_monitor()?.or(w.primary_monitor()?) else { return Ok(()) };
-    let (a, p, s) = (m.work_area(), w.outer_position()?, w.outer_size()?);
-    let (x, y, width, height) = fit_rect((p.x, p.y, s.width, s.height), (a.position.x, a.position.y, a.size.width, a.size.height), first_run);
-    w.set_size(tauri::PhysicalSize::new(width, height))?;
-    w.set_position(tauri::PhysicalPosition::new(x, y))
+    fit_window_to_work_area(&w, first_run)
 }
 
 fn show_quick_add(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("quickadd") {
+    if let Some(w) = ensure_popup(app, "quickadd") {
         let _ = w.center();
         let _ = w.show();
         let _ = w.set_focus();
@@ -371,10 +490,11 @@ fn show_quick_add(app: &AppHandle) {
 /// Shows the mini window, or hides it when it is already up (tray, header button and hotkey).
 #[tauri::command]
 fn toggle_mini(app: AppHandle) {
-    let Some(w) = app.get_webview_window("mini") else { return };
+    let Some(w) = ensure_popup(&app, "mini") else { return };
     if w.is_visible().unwrap_or(false) {
         let _ = w.hide();
     } else {
+        let _ = fit_window_to_work_area(&w, false);
         let _ = w.show();
         let _ = w.set_focus();
     }
@@ -388,7 +508,7 @@ async fn open_pop_window(app: AppHandle, view: String) -> Result<(), String> {
     }
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
     let label = format!("pop-{}", NEXT.fetch_add(1, Ordering::Relaxed));
-    tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(format!("index.html?window=pop&view={view}").into()))
+    let w = tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(format!("index.html?window=pop&view={view}").into()))
         .title("Momentum")
         .inner_size(340.0, 520.0)
         .min_inner_size(260.0, 300.0)
@@ -397,6 +517,10 @@ async fn open_pop_window(app: AppHandle, view: String) -> Result<(), String> {
         .disable_drag_drop_handler()
         .build()
         .map_err(|e| e.to_string())?;
+    let z = current_zoom();
+    if (z - 1.0).abs() > f64::EPSILON {
+        let _ = w.set_zoom(z);
+    }
     Ok(())
 }
 
@@ -465,7 +589,7 @@ pub fn run() {
         .plugin(
             tauri_plugin_window_state::Builder::new()
                 .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
-                .with_denylist(&["quickadd", "reminder"])
+                .with_filter(|label| label == "main" || label == "mini")
                 .build(),
         )
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -487,6 +611,8 @@ pub fn run() {
             set_close_to_tray,
             quit_app,
             first_paint,
+            set_all_zoom,
+            ensure_window,
             agent::agent_reply,
             agent::agent_ready,
             agent::agent_tokens,
@@ -584,7 +710,7 @@ pub fn run() {
     trace("built (plugins initialised)");
     app.run(|_app, _event| {
         // Cmd+Q, Dock > Quit and OS shutdown: let the main window flush settings first (once).
-        if let tauri::RunEvent::ExitRequested { api, code: None, .. } = &_event && !QUITTING.swap(true, Ordering::Relaxed) {
+        if let tauri::RunEvent::ExitRequested { api, code: None, .. } = &_event && !QUITTING.load(Ordering::SeqCst) {
             api.prevent_exit();
             request_quit(_app);
         }

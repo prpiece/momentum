@@ -5,20 +5,22 @@
 import { create } from "zustand";
 import { onWrite, select, transact, write, type Driver } from "../../db/client";
 import { saveSettings } from "../../db/settings";
-import { USER_SETTING_KEYS, withRemoteSettings } from "../../domain/settings";
+import { DEFAULT_SETTINGS, USER_SETTING_KEYS, withRemoteSettings } from "../../domain/settings";
 import { coalesceOutbox, pendingFields, planApply, pushBatches, SYNC_TABLES, toPatch, zoneToWrite, type OutboxEntry, type OutboxRow, type RemoteRow, type SyncTable } from "../../domain/sync";
 import { hydrate, setEventHook } from "../../stores/data";
-import { hydrateFocus } from "../../stores/focus";
+import { hydrateFocus, useFocus } from "../../stores/focus";
 import { hydrateHabits } from "../../stores/habits";
-import { hydratePlan } from "../../stores/plan";
+import { dismissMoveNote, hydratePlan, usePlan } from "../../stores/plan";
+import { closePlanStudying } from "../../stores/study";
 import { hydrateSubscriptions } from "../../stores/subscriptions";
 import { useSettings } from "../../stores/settings";
 import { toast } from "../../stores/toast";
+import { useUndo } from "../../stores/undo";
 import { applyOp, columnsOf, parseRemote, repairTaskCycles, setState, settleAwaiting } from "./apply";
 import { restoreSession, supabase, syncConfigured } from "./supabase";
 
 /** The local schema this client speaks (latest migration); the server refuses older clients (spec, "Version skew"). */
-export const CLIENT_SCHEMA = 18;
+export const CLIENT_SCHEMA = 19;
 const PAGE = 1000;
 /** Pulled rows that failed to apply, kept to try again (more than this makes the cursor wait for the rest). */
 const RETRY_MAX = 500;
@@ -74,6 +76,31 @@ export const setSnapshot = (fn: typeof snapshotDatabase) => void (snapshotDataba
 export { repairTaskCycles, applyOp };
 export const setLocalState = (key: string, value: string) =>
   write(["INSERT INTO sync_state (key, value) VALUES ($1, $2) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [key, value]]);
+/** Atomically read-modify-write a `sync_state` key inside `transact` (avoids lost-update races). */
+export const updateLocalState = (key: string, fn: (current: string | null) => string) =>
+  transact(async (d) => {
+    const [row] = await d.select<{ value: string }[]>("SELECT value FROM sync_state WHERE key = $1", [key]);
+    await setState(d, key, fn(row?.value ?? null));
+  });
+
+const wipeListeners = new Set<() => void | Promise<void>>();
+/** Register desktop-only cleanup (UI dialogs, reminder scheduler) to run on `wipeLocal()`. */
+export const onWipe = (fn: () => void | Promise<void>) => {
+  wipeListeners.add(fn);
+  return () => void wipeListeners.delete(fn);
+};
+
+let syncPaused = false;
+/** Pauses sync triggers and waits for any active sync to finish while `fn` runs (e.g. backup restore). */
+export async function withSyncPaused<T>(fn: () => Promise<T>): Promise<T> {
+  syncPaused = true;
+  if (running) await running.catch(() => undefined);
+  try {
+    return await fn();
+  } finally {
+    syncPaused = false;
+  }
+}
 
 /**
  * Where this machine keeps its device id outside the database file (desktop: the OS keychain), so a database
@@ -81,8 +108,9 @@ export const setLocalState = (key: string, value: string) =>
  */
 export type DeviceStore = { get(): Promise<string | null>; set(id: string): Promise<unknown> };
 let deviceStore: DeviceStore | null = null;
-/** The id already checked against the store this launch. */
+/** The id already checked against the store this launch (also used by Realtime echo filtering). */
 let verified: string | null = null;
+let currentDevice: string | null = null;
 export const setDeviceStore = (s: DeviceStore | null) => {
   deviceStore = s;
   verified = null;
@@ -91,9 +119,9 @@ export const setDeviceStore = (s: DeviceStore | null) => {
 /** This device's id in the account's device list: the database's, while it matches the one this machine keeps. */
 export async function deviceId(): Promise<string> {
   const have = await state("device_id");
-  if (have && (have === verified || !deviceStore)) return have;
+  if (have && (have === verified || !deviceStore)) return (currentDevice = have);
   // An unreadable store trusts the file (the seq check in push still catches a restore).
-  if (have && (await deviceStore!.get().catch(() => have)) === have) return (verified = have);
+  if (have && (await deviceStore!.get().catch(() => have)) === have) return (currentDevice = verified = have);
   return newDeviceId();
 }
 
@@ -102,6 +130,7 @@ async function newDeviceId(): Promise<string> {
   await transact((d) => setState(d, "device_id", id));
   await deviceStore?.set(id).catch((e) => console.error("Couldn't keep the device id", e));
   verified = id;
+  currentDevice = id;
   return id;
 }
 
@@ -153,19 +182,43 @@ async function compactOutbox() {
   });
 }
 
+const MAX_PATCH_BYTES = 1_000_000;
+const isClientReject = (err: unknown) => {
+  if (typeof err !== "object" || err === null) return false;
+  const s = (err as { status?: unknown }).status;
+  return s === 413 || s === 400;
+};
+
+async function quarantineRow(row: OutboxEntry, reason: string) {
+  await transact((d) => d.execute("DELETE FROM sync_outbox WHERE seq = $1", [row.seq]));
+  await addIssues([{ at: new Date().toISOString(), tbl: row.tbl, id: row.row_id, reason }]);
+  await refreshHealth();
+}
+
 async function push(device: string): Promise<"ok" | "updateRequired"> {
   const started = session;
   await compactOutbox();
   pages: for (;;) {
     const rows = await select<OutboxEntry>("SELECT seq, tbl, row_id, fields, created_at FROM sync_outbox ORDER BY seq LIMIT 5000");
     if (!rows.length) return "ok";
+    // Drop any single oversized patch (>1 MB) before it permanently poisons the outbox with HTTP 413.
+    let quarantined = false;
+    for (const r of rows) {
+      if (r.fields.length > MAX_PATCH_BYTES) {
+        await quarantineRow(r, "Change is too large to sync (>1 MB).");
+        quarantined = true;
+      }
+    }
+    if (quarantined) continue pages;
     // The highest seq this database ever made. The server can only be ahead of it when this file is a copy or a
     // restored backup that shares its device id with the original (SYNC-06).
     // A copy that has since made more seqs than the original is caught by the id kept outside the file (deviceId).
     const [made] = await select<{ seq: number }>("SELECT seq FROM sqlite_sequence WHERE name = 'sync_outbox'");
     // Server minus device clock, learned from the last push (D365); 0 until this device has reached the server.
     let offset = Number((await state("clock_offset")) ?? 0) || 0;
-    for (const batch of pushBatches(rows)) {
+    const queue = [...pushBatches(rows)];
+    while (queue.length) {
+      const batch = queue.shift()!;
       // Each patch says when its fields were edited, so the server keeps the newest edit of each field (SYNC-11).
       const patches = batch.map((r) => toPatch(r, offset));
       // Signed out (and maybe into another account) since these rows were read: they are not this session's to send (SYNC-04).
@@ -174,7 +227,18 @@ async function push(device: string): Promise<"ok" | "updateRequired"> {
       const sentAt = Date.now();
       const { data, error } = await supabase.rpc("sync_push", { p_device: device, p_schema: CLIENT_SCHEMA, p_patches: patches });
       const midpoint = (sentAt + Date.now()) / 2;
-      if (error) throw error;
+      if (error) {
+        if (isClientReject(error)) {
+          if (batch.length > 1) {
+            const mid = Math.ceil(batch.length / 2);
+            queue.unshift(batch.slice(0, mid), batch.slice(mid));
+            continue;
+          }
+          await quarantineRow(batch[0], error instanceof Error ? error.message : String((error as { message?: unknown }).message ?? error));
+          continue;
+        }
+        throw error;
+      }
       if (session !== started) return "ok"; // the wipe took the outbox: its seqs must not be deleted again
       const res = parsePush(data);
       if (!res) throw new Error("Unexpected reply from the sync server");
@@ -281,7 +345,15 @@ async function pull(): Promise<RemoteRow[]> {
     // Only 500 are kept. The cursor stops before the oldest one dropped, so the next pull fetches it again instead of losing it.
     // ponytail: a row that never applies keeps the cursor there, so each pull refetches from it (its issue is shown once); add an age limit if that bites.
     const failed = new Set(issues.map((i) => `${i.tbl}|${i.id}`));
-    const failedRows = incoming.filter((r) => failed.has(`${r.tbl}|${r.id}`));
+    // Deduplicate failed rows by (tbl, id) so repeated remote edits to one unapplyable row can't fill RETRY_MAX and stall cursor.
+    const failedMap = new Map<string, RemoteRow>();
+    for (const r of incoming) {
+      const k = `${r.tbl}|${r.id}`;
+      if (!failed.has(k)) continue;
+      const prev = failedMap.get(k);
+      failedMap.set(k, prev ? { ...r, version: Math.max(prev.version, r.version), data: { ...prev.data, ...r.data } } : r);
+    }
+    const failedRows = [...failedMap.values()];
     const dropped = failedRows.slice(0, -RETRY_MAX);
     if (dropped.length) cursor = Math.min(cursor, Math.min(...dropped.map((r) => r.version)) - 1);
     await setState(d, "retry", JSON.stringify(failedRows.slice(-RETRY_MAX)));
@@ -382,24 +454,34 @@ async function endedSession() {
 let firstSyncing = false;
 
 async function runOnce() {
-  if (!useSync.getState().account || firstSyncing) return;
+  if (!useSync.getState().account || firstSyncing || syncPaused) return;
+  const started = session;
   if (!host.online()) return useSync.setState({ status: { kind: "offline" } });
   if (!(await supabase.auth.getSession()).data.session) {
     const restored = await restoreSession();
+    if (session !== started || !useSync.getState().account) return;
     if (restored === "offline") return useSync.setState({ status: { kind: "offline" } });
     if (restored === "ended") return endedSession();
   }
+  if (session !== started || !useSync.getState().account) return;
   useSync.setState({ status: { kind: "syncing" } });
-  const started = session;
   try {
     // The server's floor, read even with nothing to push, so an idle client still learns it's too old.
     const { data: meta } = await supabase.from("server_meta").select("min_client_schema").maybeSingle();
     const tooOld = typeof meta?.min_client_schema === "number" && meta.min_client_schema > CLIENT_SCHEMA;
-    if (tooOld || (await push(await deviceId())) === "updateRequired") return useSync.setState({ status: { kind: "updateRequired" } });
-    if (session !== started) return; // signed out during the push
-    host.afterPush?.();
+    if (tooOld) return useSync.setState({ status: { kind: "updateRequired" } });
+    let pushErr: unknown = null;
+    try {
+      if ((await push(await deviceId())) === "updateRequired") return useSync.setState({ status: { kind: "updateRequired" } });
+      if (session !== started) return; // signed out during the push
+      host.afterPush?.();
+    } catch (err) {
+      if (isExpiredJwt(err) || !host.online()) throw err;
+      pushErr = err;
+    }
     await pull();
     if (session !== started) return; // signed out meanwhile
+    if (pushErr) throw pushErr;
     if (!named) named = await namePlatform(await deviceId()); // push may have taken a new id
     const account = useSync.getState().account;
     if (account) await writeZone(account).catch((e) => console.warn("sync: couldn't write the time zone", e));
@@ -423,6 +505,7 @@ let stop: (() => void) | null = null;
 /** Starts the triggers for sync: local writes (debounced 2 s), Realtime pings, every 5 min, back online. */
 function schedule(account: string, device: string) {
   stop?.();
+  currentDevice = device;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const offWrite = onWrite(() => {
     clearTimeout(timer);
@@ -433,13 +516,19 @@ function schedule(account: string, device: string) {
   // Any change for this account: a sibling device's push (`device` names it; not this device's own echo), or a
   // server-side change (a share member's push, a sent task, a bot; no device), the only device included (SYNC-09).
   // `devices` is no longer published: Realtime sent its DELETE events to every user (SYNC-15).
+  let seenSub = false;
   const channel = supabase
     .channel(`sync:${account}`)
     .on("postgres_changes", { event: "*", schema: "public", table: "sync_pings", filter: `account_id=eq.${account}` }, (p) => {
       const row = p.new as { device?: string | null } | undefined;
-      if (row?.device !== device) void syncNow();
+      if (row?.device !== currentDevice) void syncNow();
     })
-    .subscribe();
+    .subscribe((status) => {
+      if (status === "SUBSCRIBED") {
+        if (seenSub) void syncNow();
+        seenSub = true;
+      }
+    });
   stop = () => {
     clearTimeout(timer);
     offWrite();
@@ -569,6 +658,13 @@ export async function enableSync(account: string, mode: "fresh" | "resume"): Pro
     return await firstSync(account, mode);
   } catch (err) {
     firstSyncing = false;
+    stop?.();
+    stop = null;
+    await transact(async (d) => {
+      await d.execute("DELETE FROM sync_state WHERE key = 'account'");
+      if (mode === "fresh") await setState(d, "record", "0");
+      else await setState(d, "former_account", account);
+    }).catch(() => undefined);
     useSync.setState({ account: null, status: { kind: "off" }, progress: null });
     throw err;
   }
@@ -621,13 +717,18 @@ async function firstSync(account: string, mode: "fresh" | "resume"): Promise<Fir
  * pushes what changed meanwhile (D119). `remove`: snapshot, then delete every synced row.
  */
 export async function signOut(how: "keep" | "remove", everywhere = false) {
+  const account = useSync.getState().account;
+  // Clear account and bump session before any await so no in-flight or newly triggered syncNow() can write after sign-out.
+  useSync.setState({ account: null, status: { kind: "off" }, progress: null });
   session++;
   cyclesChecked = false;
   stop?.();
   stop = null;
+  if (calendarTimer) clearTimeout(calendarTimer);
+  calendarTimer = null;
+  calendarLinked = false;
   named = false;
   zoneWritten = null;
-  const account = useSync.getState().account;
   if (how === "keep" && account)
     await transact(async (d) => {
       await d.execute("DELETE FROM sync_state WHERE key IN ('account', 'cursor')");
@@ -635,7 +736,6 @@ export async function signOut(how: "keep" | "remove", everywhere = false) {
     });
   else await wipeLocal();
   await supabase.auth.signOut({ scope: everywhere ? "global" : "local" }).catch((e) => console.error("Sign-out request failed", e));
-  useSync.setState({ account: null, status: { kind: "off" } });
 }
 
 /** Deletes every synced row and the sync state (after a snapshot), leaving an empty inbox. */
@@ -644,9 +744,22 @@ export async function wipeLocal() {
   await transact(async (d) => {
     await setState(d, "record", "0");
     await d.execute("DELETE FROM sync_outbox");
-    await d.execute("DELETE FROM sync_state WHERE key IN ('account', 'cursor', 'former_account', 'retry')");
+    await d.execute(
+      "DELETE FROM sync_state WHERE key IN ('account', 'cursor', 'former_account', 'retry', 'issues', 'awaiting', 'pushed_at', 'profile', 'sent_seq', 'clock_offset', 'focus_timer')",
+    );
+    await d.execute("DELETE FROM reminder_log");
+    await d.execute("DELETE FROM settings");
     for (const t of (Object.keys(SYNC_TABLES) as SyncTable[]).reverse()) await d.execute(`DELETE FROM ${t}`);
     await d.execute("INSERT INTO lists (id, name, sort_order) VALUES ('inbox', 'Inbox', -1)");
   });
+  useSync.setState({ issues: [], health: { pending: 0, oldest: null, pushedAt: null }, progress: null });
+  useUndo.setState({ entries: [], open: false });
+  useFocus.setState({ timer: { status: "idle" }, pick: { taskId: null, subIds: [] } });
+  usePlan.setState({ unplaced: [], warnings: [] });
+  dismissMoveNote();
+  closePlanStudying();
+  useSettings.setState({ settings: DEFAULT_SETTINGS });
+  await saveSettings(DEFAULT_SETTINGS, false);
+  for (const fn of wipeListeners) await Promise.resolve(fn()).catch((e) => console.error("Wipe listener failed", e));
   await Promise.all([hydrate(false), hydrateHabits(), hydrateFocus(), hydrateSubscriptions(false), hydratePlan()]);
 }

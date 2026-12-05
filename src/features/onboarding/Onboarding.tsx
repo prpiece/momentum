@@ -6,7 +6,7 @@ import { fillPreviewLine, followsFill, planningHours, vocab, WEEK_FILLS, type We
 import type { ViewId } from "../../domain/types";
 import { loadSampleData } from "../../lib/sampleData";
 import { useAppVersion } from "../../lib/updater";
-import { useSettings } from "../../stores/settings";
+import { openSettingsPage, useSettings } from "../../stores/settings";
 import { go } from "../../stores/ui";
 import { StepBusy } from "./StepBusy";
 import { StepDeadline } from "./StepDeadline";
@@ -97,6 +97,7 @@ export function Onboarding() {
     const gs = settings.gettingStarted;
     update({ onboarded: true, setupVersion: SETUP_VERSION, gettingStarted: gs.seenVersion || !version ? gs : { ...gs, seenVersion: version } });
     useSetup.setState({ open: false });
+    setFill(null);
     setStep(1);
     setOutcome({ kind: "none" });
     if (to) go(to);
@@ -148,7 +149,7 @@ export function Onboarding() {
       </SetupFrame>
     );
 
-  if (step === 2) return <StepBusy onSkip={onSkip} onNext={() => setStep(3)} onAccount={() => close(null)} />;
+  if (step === 2) return <StepBusy onSkip={onSkip} onNext={() => setStep(3)} onAccount={() => (openSettingsPage("settings-account"), close("settings"))} />;
 
   if (step === 3)
     return study ? (

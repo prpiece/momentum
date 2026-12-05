@@ -8,6 +8,7 @@ import * as repo from "../db/repo";
 import { diffSubscription, feedHost, normalizeFeedUrl, subscriptionEvents, type CalendarSubscription } from "../domain/subscriptions";
 import { ACCENT_PRESETS } from "../domain/color";
 import { commitEvents, deleteEvents, uid, useData } from "./data";
+import { serially, type KeepEdited } from "./keepEdited";
 import { trackFirst } from "./analytics";
 
 export type RefreshStatus = { busy: boolean; at: string | null; error: string | null };
@@ -19,10 +20,13 @@ const set = useSubscriptions.setState;
 
 const REFRESH_EVERY_MS = 30 * 60_000;
 
-export async function hydrateSubscriptions(purge = true) {
+async function load(keep: KeepEdited, purge = true) {
+  const then = get().subs;
   const subs = (await repo.loadSubscriptions(purge)).filter((s) => !s.deletedAt);
-  set({ subs: Object.fromEntries(subs.map((s) => [s.id, s])) });
+  const loaded = Object.fromEntries(subs.map((s) => [s.id, s]));
+  set({ subs: keep(loaded, then, get().subs) });
 }
+export const hydrateSubscriptions = serially(load);
 
 /** The desktop plugs in its Rust `fetch_ics` (src/main.tsx); shared code can't import Tauri. The phone never fetches. */
 let fetchIcs: (url: string) => Promise<string> = () => Promise.reject(new Error("Subscriptions refresh on the desktop app."));
@@ -81,26 +85,35 @@ export async function addSubscription(input: string, name: string, color: string
     createdAt: new Date().toISOString(),
     deletedAt: null,
   };
+  let events;
   try {
-    await apply(sub);
+    const text = await fetchIcs(sub.url);
+    events = subscriptionEvents(sub, text, new Date().toISOString(), ACCENT_PRESETS[1].hex).events;
   } catch (e) {
     return message(e);
   }
   set((s) => ({ subs: { ...s.subs, [sub.id]: sub } }));
   patchStatus(sub.id, { at: new Date().toISOString() });
-  void repo.saveSubscription(sub);
+  await repo.saveSubscription(sub);
+  commitEvents([...events].sort((a, b) => Number(!!a.recurrenceParentId) - Number(!!b.recurrenceParentId)));
   trackFirst({ name: "calendar_first_connected", provider: "subscription" });
   return null;
 }
 
-/** Rename or recolour. A new colour is applied to its events straight away. */
+/** Rename or recolour. A new colour is applied to its events locally (works offline). */
 export async function updateSubscription(id: string, patch: Partial<Pick<CalendarSubscription, "name" | "color">>) {
   const sub = get().subs[id];
   if (!sub) return;
   const next = { ...sub, ...patch, name: (patch.name ?? sub.name).trim().slice(0, 80) || sub.name };
   set((s) => ({ subs: { ...s.subs, [id]: next } }));
   await repo.saveSubscription(next);
-  if (patch.color && patch.color !== sub.color) await refreshSubscription(id);
+  if (patch.color && patch.color !== sub.color) {
+    const now = new Date().toISOString();
+    const recolored = Object.values(useData.getState().events)
+      .filter((e) => e.subscriptionId === id && !e.deletedAt)
+      .map((e) => ({ ...e, color: next.color, updatedAt: now }));
+    if (recolored.length) commitEvents(recolored);
+  }
 }
 
 /** Remove it and every event it brought. */

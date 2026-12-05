@@ -2,7 +2,7 @@ import { hydrate } from "../stores/data";
 import { hydrateFocus, saveSessions } from "../stores/focus";
 import { hydrateHabits, saveHabitData } from "../stores/habits";
 import { useSettings } from "../stores/settings";
-import { failedWrites, isTauri, select, write } from "./client";
+import { failedWrites, isTauri, selectAfterWrites, transact, write } from "./client";
 import { BACKUP_FORMAT, BACKUP_TABLES, LATEST_SCHEMA, validateBackup, type BackupFile, type Restored } from "./backupFormat";
 import type { Row } from "./rows";
 import { parseIcs } from "../domain/ics";
@@ -10,7 +10,9 @@ import { logEntries, saveEvents, saveSubscription, saveWorkspace } from "./repo"
 import { hydrateSubscriptions } from "../stores/subscriptions";
 import { hydratePlan } from "../stores/plan";
 import { supabase } from "../lib/sync/supabase";
-import { useSync } from "../lib/sync/engine";
+import { state, useSync, withSyncPaused } from "../lib/sync/engine";
+import { setState } from "../lib/sync/apply";
+import { resetReminders } from "../lib/reminderScheduler";
 import { toast } from "../stores/ui";
 import { cloudExcess, decryptBackup, encryptBackup, isEncryptedBackup } from "./backupCrypto";
 
@@ -22,7 +24,7 @@ async function invoke<T>(cmd: string, args: Record<string, unknown>): Promise<T>
 const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
 
 async function backupJson(): Promise<string> {
-  const tables =Object.fromEntries(await Promise.all(BACKUP_TABLES.map(async (t) => [t, await select<Row>(`SELECT * FROM ${t}`)] as const)));
+  const tables = Object.fromEntries(await Promise.all(BACKUP_TABLES.map(async (t) => [t, await selectAfterWrites<Row>(`SELECT * FROM ${t}`)] as const)));
   const file = { app: "Momentum", format: BACKUP_FORMAT, schemaVersion: LATEST_SCHEMA, exportedAt: new Date().toISOString(), tables } satisfies Omit<BackupFile, "tables"> & { tables: Record<string, Row[]> };
   return JSON.stringify(file, null, 1);
 }
@@ -180,7 +182,7 @@ export async function snapshotDatabase(reason: string): Promise<string> {
   const dir = await invoke<string>("backups_dir", {});
   const { join } = await import("@tauri-apps/api/path");
   const path = await join(dir, `momentum-${reason}-${stamp()}.db`);
-  await write(["VACUUM INTO $1", [path]]);
+  await transact((d) => d.execute("VACUUM INTO $1", [path]));
   return path;
 }
 
@@ -193,24 +195,35 @@ export async function snapshotDatabase(reason: string): Promise<string> {
 export async function restoreBackup(d: Restored, path: string): Promise<string> {
   const snapshot = await snapshotDatabase("before-import");
   if (isZip(path)) await invoke("restore_backup_attachments", { path });
-  // write() swallows errors; failedWrites turns the first one into a throw, so a half-restored database is reported, not "restored".
-  try {
-    await failedWrites(async () => {
-      await write(...[...BACKUP_TABLES, "reminder_log"].reverse().map((t): [string] => [`DELETE FROM ${t}`]));
-      await Promise.all(d.subscriptions.map(saveSubscription));
-      await saveWorkspace({ tasks: d.tasks, events: d.events, lists: d.lists, folders: d.folders, sections: d.sections, tags: d.tags });
-      await logEntries(d.activity);
-      await saveHabitData({ habits: d.habits, groups: d.groups, checkins: d.checkins });
-      await saveSessions(d.sessions);
-      // Saved at once: a debounced update() would fire after the hydrate below and write the defaults back over them (H9).
-      if (d.settings) await useSettings.getState().replace(d.settings);
+  return withSyncPaused(async () => {
+    const wasRecording = (await state("record")) === "1";
+    // Pause sync triggers and disable record before DELETE so delete tombstones can never queue and wipe cloud sync.
+    await transact(async (conn) => {
+      await setState(conn, "record", "0");
+      await conn.execute("DELETE FROM sync_outbox");
     });
-  } catch (err) {
-    await hydrate(); // show what the database holds now
-    throw new Error(`The restore failed partway (${err instanceof Error ? err.message : String(err)}). Your previous data is in ${snapshot}`);
-  }
-  await Promise.all([hydrate(), hydrateSubscriptions(), hydrateHabits(), hydrateFocus(), hydratePlan(), useSettings.getState().hydrate()]);
-  return snapshot;
+    // write() swallows errors; failedWrites turns the first one into a throw, so a half-restored database is reported, not "restored".
+    try {
+      await failedWrites(async () => {
+        await write(...[...BACKUP_TABLES, "plan_blocks", "reminder_log"].reverse().map((t): [string] => [`DELETE FROM ${t}`]));
+        await Promise.all(d.subscriptions.map(saveSubscription));
+        await saveWorkspace({ tasks: d.tasks, events: d.events, lists: d.lists, folders: d.folders, sections: d.sections, tags: d.tags });
+        await logEntries(d.activity);
+        await saveHabitData({ habits: d.habits, groups: d.groups, checkins: d.checkins });
+        await saveSessions(d.sessions);
+        // Saved at once: a debounced update() would fire after the hydrate below and write the defaults back over them (H9).
+        if (d.settings) await useSettings.getState().replace(d.settings);
+      });
+    } catch (err) {
+      await hydrate(); // show what the database holds now
+      throw new Error(`The restore failed partway (${err instanceof Error ? err.message : String(err)}). Your previous data is in ${snapshot}`);
+    } finally {
+      if (wasRecording) await transact((conn) => setState(conn, "record", "1")).catch(() => undefined);
+    }
+    await resetReminders();
+    await Promise.all([hydrate(), hydrateSubscriptions(), hydrateHabits(), hydrateFocus(), hydratePlan(), useSettings.getState().hydrate()]);
+    return snapshot;
+  });
 }
 
 /** Import (or re-import: ids are stable) read-only events from an .ics file. */

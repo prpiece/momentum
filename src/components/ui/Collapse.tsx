@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { reducedMotion } from "../../lib/motion";
 
 /**
@@ -8,11 +8,13 @@ import { reducedMotion } from "../../lib/motion";
 export function Collapse({ open, children }: { open: boolean; children: ReactNode }) {
   const [mounted, setMounted] = useState(open);
   const [expanded, setExpanded] = useState(open);
+  const expandedRef = useRef(open);
+  expandedRef.current = expanded;
   useEffect(() => {
     if (!open) {
       setExpanded(false);
-      // No transition runs under reduced motion, so transitionend never fires.
-      if (reducedMotion()) setMounted(false);
+      // No transition runs under reduced motion or if closed before expanding, so transitionend never fires.
+      if (reducedMotion() || !expandedRef.current) setMounted(false);
       return;
     }
     setMounted(true);

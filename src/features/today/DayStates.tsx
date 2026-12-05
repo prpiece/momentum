@@ -39,7 +39,8 @@ export function OverloadedDay({ load, vms }: { load: DayLoad; vms: readonly Task
   const moveAll = () => {
     const keyOf = (id: string) => vms.find((v) => v.task.id === id)?.key ?? null;
     const plain = moving.filter((t) => keyOf(t.id) === null);
-    bulkEdit(plain.map((t) => t.id), `Moved ${plain.length} to tomorrow`, (t) => ({ schedule: moveToDate(t.schedule.kind === "day" || t.schedule.kind === "timed" ? t.schedule : { kind: "day", date: today }, tomorrow) }));
+    if (plain.length)
+      bulkEdit(plain.map((t) => t.id), `Moved ${plain.length} to tomorrow`, (t) => ({ schedule: moveToDate(t.schedule.kind === "day" || t.schedule.kind === "timed" ? t.schedule : { kind: "day", date: today }, tomorrow) }));
     for (const t of moving.filter((x) => keyOf(x.id) !== null)) void editTask(t.id, { schedule: moveToDate(scheduleForKey(t.schedule, keyOf(t.id)!), tomorrow) }, keyOf(t.id));
   };
   const freeShare = load.workMin ? Math.min(100, Math.round((load.freeMin / load.workMin) * 100)) : 100;

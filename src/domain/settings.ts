@@ -24,7 +24,9 @@ import {
   GROUP_BYS,
   MODULE_VIEWS,
   MOTIONS,
+  NOTIFY_CHAT_MODES,
   NOTIFY_CORNERS,
+  NOTIFY_FRIEND_FOCUS_MODES,
   NOTIFY_STYLES,
   PRIORITIES,
   SIDES,
@@ -108,6 +110,12 @@ export const DEFAULT_SETTINGS: Settings = {
     digestTime: "08:00",
     focus: true,
     quickAdd: true,
+    chatMessages: "mentions",
+    chatAllowedFrom: [],
+    mutedLists: [],
+    friendFocus: "all",
+    friendFocusIds: [],
+    socialOnlyWhenAway: true,
   },
   streakReminder: { on: true, time: "18:00" },
   autoFocus: false,
@@ -160,7 +168,7 @@ const RENAMED_VIEWS: Record<string, ViewId> = {
 };
 /** Retired views whose own view options are dropped rather than carried to the view they map to. */
 const RETIRED = new Set(["completed", "wontdo", "logbook", "countdown", "matrix"]);
-const renamed = (v: unknown): unknown => (typeof v === "string" && RENAMED_VIEWS[v]) || v;
+const renamed = (v: unknown): unknown => (typeof v === "string" && Object.prototype.hasOwnProperty.call(RENAMED_VIEWS, v) ? RENAMED_VIEWS[v] : v);
 
 export function isViewId(v: unknown): v is ViewId {
   if (oneOf(SMART_LISTS, v) || oneOf(MODULE_VIEWS, v)) return true;
@@ -172,7 +180,7 @@ function parseViewOptions(raw: unknown): Settings["viewOptions"] {
   const out: Settings["viewOptions"] = {};
   for (const [k, v] of Object.entries(raw)) {
     const key = String(renamed(k));
-    if (!isRecord(v) || out[key] || RETIRED.has(k)) continue;
+    if (!isRecord(v) || Object.prototype.hasOwnProperty.call(out, key) || RETIRED.has(k)) continue;
     const d = defaultViewOptions(key);
     out[key] = {
       groupBy: oneOf(GROUP_BYS, v.groupBy) ? v.groupBy : d.groupBy,
@@ -317,6 +325,7 @@ function parseNotify(raw: unknown, legacyEnabled: unknown): Settings["notify"] {
   const r = isRecord(raw) ? raw : {};
   const d = DEFAULT_SETTINGS.notify;
   const flag = (v: unknown, fallback: boolean) => (typeof v === "boolean" ? v : fallback);
+  const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && x.length > 0))].slice(0, 500) : []);
   return {
     // Before per-type settings there was a single `notifications` switch.
     enabled: flag(r.enabled, flag(legacyEnabled, d.enabled)),
@@ -330,6 +339,12 @@ function parseNotify(raw: unknown, legacyEnabled: unknown): Settings["notify"] {
     digestTime: typeof r.digestTime === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.digestTime) ? r.digestTime : d.digestTime,
     focus: flag(r.focus, d.focus),
     quickAdd: flag(r.quickAdd, d.quickAdd),
+    chatMessages: oneOf(NOTIFY_CHAT_MODES, r.chatMessages) ? r.chatMessages : d.chatMessages,
+    chatAllowedFrom: ids(r.chatAllowedFrom),
+    mutedLists: ids(r.mutedLists),
+    friendFocus: oneOf(NOTIFY_FRIEND_FOCUS_MODES, r.friendFocus) ? r.friendFocus : d.friendFocus,
+    friendFocusIds: ids(r.friendFocusIds),
+    socialOnlyWhenAway: flag(r.socialOnlyWhenAway, d.socialOnlyWhenAway),
   };
 }
 
@@ -404,14 +419,16 @@ const LEGACY_TEXT: Record<string, number> = { sm: 15 / 16, md: 1, lg: 17.5 / 16,
 
 /** Clamps to the Scale range and snaps to its step (rounded to dodge float noise such as 1.1500000000000001). */
 export function clampScale(v: number): number {
+  if (!Number.isFinite(v)) return 1;
   return Number((Math.round(Math.min(SCALE_MAX, Math.max(SCALE_MIN, v)) / SCALE_STEP) * SCALE_STEP).toFixed(2));
 }
 
 /** Before Scale there were two settings, `zoom` and `fontSize`. Their product, clamped to the range, keeps the old look. */
 function parseScale(r: Record<string, unknown>): Settings["scale"] {
   if (typeof r.scale === "number" && Number.isFinite(r.scale)) return clampScale(r.scale);
-  const zoom = typeof r.zoom === "number" && r.zoom >= 0.5 && r.zoom <= 3 ? r.zoom : 1;
-  return clampScale(zoom * (typeof r.fontSize === "string" ? (LEGACY_TEXT[r.fontSize] ?? 1) : 1));
+  const zoom = typeof r.zoom === "number" && Number.isFinite(r.zoom) && r.zoom >= 0.5 && r.zoom <= 3 ? r.zoom : 1;
+  const factor = typeof r.fontSize === "string" && Object.prototype.hasOwnProperty.call(LEGACY_TEXT, r.fontSize) ? LEGACY_TEXT[r.fontSize] : 1;
+  return clampScale(zoom * factor);
 }
 
 const accelerator = (v: unknown, fallback: string) => (typeof v === "string" && /^[\w+]+$/.test(v) ? v : fallback);
@@ -462,7 +479,7 @@ export function parseSettings(raw: unknown): Settings {
     cliOnPath: typeof r.cliOnPath === "boolean" ? r.cliOnPath : d.cliOnPath,
     checkUpdates: typeof r.checkUpdates === "boolean" ? r.checkUpdates : d.checkUpdates,
     developerMode: typeof r.developerMode === "boolean" ? r.developerMode : d.developerMode,
-    avatar: typeof r.avatar === "string" && r.avatar.startsWith("data:image/") && r.avatar.length < 200_000 ? r.avatar : null,
+    avatar: typeof r.avatar === "string" && r.avatar.length < 200_000 && /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(r.avatar) ? r.avatar : null,
     notify: parseNotify(r.notify, r.notifications),
     streakReminder: parseStreakReminder(r.streakReminder),
     autoFocus: typeof r.autoFocus === "boolean" ? r.autoFocus : d.autoFocus,

@@ -402,7 +402,8 @@ function colorOf(args: Args): string | null | undefined {
   if (!("color" in args)) return undefined;
   const v = args.color;
   if (v === null || v === "" || v === "none") return null;
-  const hex = typeof v === "string" ? PRESETS[v.trim().toLowerCase()] : undefined;
+  const key = typeof v === "string" ? v.trim().toLowerCase() : "";
+  const hex = key && Object.prototype.hasOwnProperty.call(PRESETS, key) ? PRESETS[key] : undefined;
   if (!hex) throw new AgentError(`color must be one of ${Object.keys(PRESETS).join(", ")}, or none.`);
   return hex;
 }

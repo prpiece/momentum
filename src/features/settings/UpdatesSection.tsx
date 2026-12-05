@@ -1,8 +1,10 @@
 import { formatDistanceToNow } from "date-fns";
 import { Download, RefreshCw } from "lucide-react";
 import ReactMarkdown from "react-markdown";
+import { openExternal, webUrl } from "../../lib/links";
 import { checkForUpdate, installUpdate, useAppVersion, useUpdate, type UpdateStatus } from "../../lib/updater";
 import { useSettingsDraft } from "../../stores/settingsDraft";
+import { toast } from "../../stores/ui";
 import { Switch } from "../../components/ui/Switch";
 import { Line } from "./NotificationSection";
 
@@ -43,7 +45,7 @@ export function UpdatesSection() {
           </div>
         </div>
         {status.kind === "available" ? (
-          <button type="button" onClick={() => void installUpdate()} className={`${btn} border-accent bg-accent text-accent-fg hover:bg-accent-hover`}>
+          <button type="button" disabled={busy} onClick={() => void installUpdate()} className={`${btn} border-accent bg-accent text-accent-fg hover:bg-accent-hover`}>
             <Download size={15} /> Update and restart
           </button>
         ) : (
@@ -60,7 +62,27 @@ export function UpdatesSection() {
       {status.kind === "available" && status.notes && (
         <div className="prose-md max-h-64 overflow-y-auto rounded-card border border-border bg-surface p-3 text-sm text-fg-2">
           <div className="mb-1 t-label text-muted">What's new in {status.version}</div>
-          <ReactMarkdown>{status.notes}</ReactMarkdown>
+          <ReactMarkdown
+            components={{
+              a: ({ href, children }) => {
+                const url = webUrl(href);
+                if (!url || !url.startsWith("https:")) return <span>{children}</span>;
+                return (
+                  <a
+                    href={url}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      void openExternal(url).catch((err) => toast(`Couldn't open the link: ${String(err)}`));
+                    }}
+                  >
+                    {children}
+                  </a>
+                );
+              },
+            }}
+          >
+            {status.notes}
+          </ReactMarkdown>
         </div>
       )}
       <Line title="Check at launch" hint="Looks for a new version each time Momentum starts.">

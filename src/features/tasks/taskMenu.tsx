@@ -94,7 +94,7 @@ export function taskMenu(id: string, key: string | null): MenuEntry[] {
     },
     "sep",
     ...Object.values(lists)
-      .filter((l) => !l.archived && l.id !== t.listId)
+      .filter((l) => !l.archived && l.id !== t.listId && canEdit(l.id))
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .slice(0, 6)
       .map((l) => ({ label: `Move to ${l.name}`, icon: <FolderInput size={14} />, run: () => void confirmShareMove("list", l.id, many ? "these tasks" : "this task", t.listId).then((ok) => ok && withUndo(`Moved to ${l.name}`, () => moveTasks(ids, l.id))) })),

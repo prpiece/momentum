@@ -3,11 +3,12 @@ import { formatMinutes } from "../../domain/dates";
 import { feedingPoints, learnDurations } from "../../domain/learnDurations";
 import { useData } from "../../stores/data";
 import { useFocus } from "../../stores/focus";
+import { useMyTasks } from "../../stores/members";
 import { useSettings } from "../../stores/settings";
 
 /** How far off the user's Durations usually are, per list, from the finished tasks behind it (D373). Excluding a task has no storage yet. */
 export function LearnCard() {
-  const tasks = useData((s) => s.tasks);
+  const tasks = useMyTasks();
   const lists = useData((s) => s.lists);
   const sessions = useFocus((s) => s.sessions);
   const resetAt = useSettings((s) => s.settings.learn.resetAt);

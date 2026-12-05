@@ -142,7 +142,13 @@ export function ShareContainerDialog({ kind, id, onClose }: { kind: api.ShareKin
                             Make owner
                           </Button>
                         )}
-                        <Button disabled={busy} className="text-danger" onClick={() => void run(() => api.removeMember(share.shareId, m.id))}>
+                        <Button
+                          disabled={busy}
+                          className="text-danger"
+                          onClick={async () => {
+                            if (await confirm(`Remove @${m.handle}?`, "They lose access to this share and it is removed from their devices.", "Remove")) void run(() => api.removeMember(share.shareId, m.id));
+                          }}
+                        >
                           Remove
                         </Button>
                       </>

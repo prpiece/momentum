@@ -29,3 +29,6 @@ dist-ssr
 # The momentum CLI crate and its copy for the bundle (scripts/build-cli.mjs)
 cli/target
 src-tauri/binaries
+
+# graphify knowledge graph output
+graphify-out/

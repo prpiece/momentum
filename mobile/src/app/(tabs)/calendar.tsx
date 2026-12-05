@@ -180,40 +180,63 @@ function Column({ day, width, days, colIndex, items, c }: { day: LocalDate; widt
 
 /** A timed block: tap opens it; press and hold, then drag to move (across days too); drag the bottom edge to resize. */
 function Block({ item, top, height, left, width, day, days, colIndex, colW, c }: { item: CalItem; top: number; height: number; left: number; width: number; day: LocalDate; days: LocalDate[]; colIndex: number; colW: number; c: Colors }) {
-  const [drag, setDrag] = useState<{ dx: number; dy: number; dh: number } | null>(null);
+  const [span, setSpan] = useState<{ start: number; end: number } | null>(null);
   const timeFormat = useSettings((s) => s.settings.timeFormat);
   const reduceMotion = useReducedMotion();
   const scale = useSharedValue(1);
-  const lifted = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const tx = useSharedValue(0);
+  const ty = useSharedValue(0);
+  const dh = useSharedValue(0);
+  const dragging = useSharedValue(0);
+  const lifted = useAnimatedStyle(() => ({
+    transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: scale.value }],
+    height: Math.max(20, height + dh.value),
+    zIndex: dragging.value ? 10 : 1,
+  }));
   const editable = !item.readOnly && (item.source === "task" || item.source === "event" || item.source === "plan") && (item.source === "event" || canEdit(useData.getState().tasks[item.plan?.taskId ?? item.id]?.listId));
   const ref = { source: item.source, id: item.id, key: item.key };
-  const settle = () => (setDrag(null), (scale.value = reduceMotion ? 1 : withSpring(1, { damping: 18, stiffness: 300 })));
-
-  // Live snapped span in minutes: a move keeps the duration, a resize keeps the start; both stay inside the day.
   const startMin = top / PPM;
-  const duration = durationMinutes(currentSchedule(ref)) ?? (height / PPM);
-  const span = !drag ? null : drag.dh ? { start: startMin, end: resizedEnd(startMin, startMin + (height + drag.dh) / PPM) } : movedSpan(startMin + drag.dy / PPM, duration);
-  const clock = (m: number) => formatTime(new Date(2026, 0, 1, Math.floor(m / 60) % 24, m % 60), timeFormat);
-  const slot = span ? `${span.start}-${span.end}` : null;
+  const durationRef = useRef(height / PPM);
   const lastSlot = useRef<string | null>(null);
-  useEffect(() => {
-    if (slot && lastSlot.current && slot !== lastSlot.current) snapTick();
-    lastSlot.current = slot;
-  }, [slot]);
+  const updateSlot = (next: { start: number; end: number }) => {
+    const key = `${next.start}-${next.end}`;
+    if (key === lastSlot.current) return;
+    if (lastSlot.current) snapTick();
+    lastSlot.current = key;
+    setSpan(next);
+  };
+  const settle = () => {
+    tx.value = 0;
+    ty.value = 0;
+    dh.value = 0;
+    dragging.value = 0;
+    lastSlot.current = null;
+    setSpan(null);
+    scale.value = reduceMotion ? 1 : withSpring(1, { damping: 18, stiffness: 300 });
+  };
+  const clock = (m: number) => formatTime(new Date(2026, 0, 1, Math.floor(m / 60) % 24, m % 60), timeFormat);
 
   const move = Gesture.Pan()
     .runOnJS(true)
     .enabled(editable)
     .activateAfterLongPress(350)
     .onStart(() => {
+      durationRef.current = durationMinutes(currentSchedule(ref)) ?? (height / PPM);
+      dragging.value = 1;
       lift();
       scale.value = reduceMotion ? 1 : withSpring(1.03, { damping: 18, stiffness: 300 });
     })
-    .onUpdate((e) => setDrag({ dx: e.translationX, dy: e.translationY, dh: 0 }))
+    .onUpdate((e) => {
+      const next = movedSpan(startMin + e.translationY / PPM, durationRef.current);
+      tx.value = e.translationX;
+      ty.value = (next.start - startMin) * PPM;
+      dh.value = (next.end - next.start) * PPM - height;
+      updateSlot(next);
+    })
     .onEnd((e) => {
       const target = days[Math.min(days.length - 1, Math.max(0, colIndex + Math.round(e.translationX / colW)))];
       tick();
-      void applySchedule(ref, droppedSchedule(currentSchedule(ref), target, "time", movedSpan(startMin + e.translationY / PPM, duration).start));
+      void applySchedule(ref, droppedSchedule(currentSchedule(ref), target, "time", movedSpan(startMin + e.translationY / PPM, durationRef.current).start));
     })
     .onFinalize(settle);
   const open = Gesture.Tap()
@@ -222,7 +245,14 @@ function Block({ item, top, height, left, width, day, days, colIndex, colW, c }:
   const resize = Gesture.Pan()
     .runOnJS(true)
     .enabled(editable)
-    .onUpdate((e) => setDrag({ dx: 0, dy: 0, dh: e.translationY || 0.001 }))
+    .onStart(() => {
+      dragging.value = 1;
+    })
+    .onUpdate((e) => {
+      const next = { start: startMin, end: resizedEnd(startMin, startMin + (height + e.translationY) / PPM) };
+      dh.value = (next.end - next.start) * PPM - height;
+      updateSlot(next);
+    })
     .onEnd((e) => {
       tick();
       void applySchedule(ref, resizedSchedule(currentSchedule(ref), "end", resizedEnd(startMin, startMin + (height + e.translationY) / PPM), day));
@@ -232,17 +262,14 @@ function Block({ item, top, height, left, width, day, days, colIndex, colW, c }:
   const plan = item.source === "plan";
   const color = resolveColor(c, item.color);
   const ink = plan ? c.fg : accentForeground(color);
-  const moving = drag && !drag.dh ? span : null;
-  const shownTop = moving ? moving.start * PPM : top;
-  const shownHeight = span ? Math.max(20, (span.end - span.start) * PPM) : Math.max(20, height);
   return (
     <GestureDetector gesture={Gesture.Exclusive(move, open)}>
       <Animated.View
         style={[
           s.block,
-          { top: shownTop, height: shownHeight, left: left + (drag?.dx ?? 0) + 1, width: width - 2, backgroundColor: plan ? c.surface : color, opacity: item.done ? 0.55 : 1, zIndex: drag ? 10 : 1 },
+          { top, left: left + 1, width: width - 2, backgroundColor: plan ? c.surface : color, opacity: item.done ? 0.55 : 1 },
           plan && { borderWidth: 1.5, borderStyle: "dashed", borderColor: color },
-          drag && s.lifted,
+          span && s.lifted,
           lifted,
         ]}
         accessibilityRole="button"

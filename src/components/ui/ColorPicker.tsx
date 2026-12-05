@@ -111,7 +111,12 @@ export function ColorPicker({ value, onChange }: { value: string; onChange: (hex
             if (isHex(e.target.value)) onChange(e.target.value.toLowerCase());
           }}
           onBlur={(e) => commit(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && commit(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              commit(e.currentTarget.value);
+            }
+          }}
         />
       </label>
     </div>

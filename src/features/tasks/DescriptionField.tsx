@@ -8,7 +8,7 @@ import { updateTask, useData } from "../../stores/data";
 import { toast } from "../../stores/ui";
 import { NoteMarkdown } from "./NoteMarkdown";
 
-export function Description({ task }: { task: Task }) {
+export function Description({ task, readOnly }: { task: Task; readOnly?: boolean }) {
   const [editing, setEditing] = useState(false);
   const [v, setV] = useState(task.description);
   useEffect(() => setV(task.description), [task.description]);
@@ -73,6 +73,14 @@ ${md}` : md });
       fail(err);
     }
   };
+  if (readOnly)
+    return task.description ? (
+      <div className="prose-md min-h-24 rounded-control py-1 pl-[30px] pr-1 text-fg-2">
+        <NoteMarkdown>{task.description}</NoteMarkdown>
+      </div>
+    ) : (
+      <p className="py-2 pl-[30px] text-[length:var(--fs-sm)] text-muted">No notes.</p>
+    );
   if (!editing && task.description)
     return (
       <div
@@ -80,8 +88,13 @@ ${md}` : md });
         tabIndex={0}
         aria-label="Edit description"
         // A drag that selected text stays in read mode, so the selection stays visible and copyable (D361).
-        onClick={(e) => !(e.target instanceof HTMLAnchorElement) && !!window.getSelection()?.isCollapsed && setEditing(true)}
-        onKeyDown={(e) => e.key === "Enter" && setEditing(true)}
+        onClick={(e) => !(e.target instanceof Element && e.target.closest("a")) && !!window.getSelection()?.isCollapsed && setEditing(true)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setEditing(true);
+          }
+        }}
         className="prose-md min-h-24 cursor-text rounded-control py-1 pl-[30px] pr-1 text-fg-2 hover:bg-surface-2"
       >
         <NoteMarkdown>{task.description}</NoteMarkdown>
@@ -113,7 +126,7 @@ ${md}` : md });
         }}
         placeholder="Write a note… (Markdown supported; paste or drop images)"
         aria-label="Description"
-        className="field-sizing-content min-h-24 w-full resize-none rounded-control bg-transparent py-1 pl-[30px] pr-1 text-fg-2 outline-none placeholder:text-muted focus-visible:outline-none"
+        className="field-sizing-content min-h-24 w-full resize-none rounded-control bg-transparent py-1 pl-[30px] pr-1 text-fg-2 outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-accent-text"
       />
       {editing && (
         // mouseDown is prevented so the textarea keeps focus (a blur would save and leave edit mode).

@@ -20,7 +20,7 @@ const ALLOWED = [
 ];
 const norm = (s) => s.replace(/\s+/g, " ").trim();
 const allowed = new Set(ALLOWED.map(norm));
-const SQL = /\b(SELECT\b[^]*\bFROM|INSERT INTO|UPDATE\s+\S+\s+SET|UPDATE SET|DELETE FROM|PRAGMA)\b/;
+const SQL = /\b(SELECT\b[^]*\bFROM|INSERT INTO|UPDATE\s+\S+\s+SET|UPDATE SET|DELETE FROM|PRAGMA|VACUUM INTO)\b/i;
 
 // End index (exclusive) of the template literal starting at s[i] === "`".
 function endTpl(s, i) {
@@ -46,6 +46,7 @@ function templates(src, out = []) {
   for (let i = 0; i < src.length; ) {
     const ch = src[i];
     if (ch === "/" && src[i + 1] === "/") { const n = src.indexOf("\n", i); i = n < 0 ? src.length : n; }
+    else if (ch === "/" && src[i + 1] === "*") { const n = src.indexOf("*/", i + 2); i = n < 0 ? src.length : n + 2; }
     else if (ch === '"' || ch === "'") { for (i++; i < src.length && src[i] !== ch && src[i] !== "\n"; i++) if (src[i] === "\\") i++; i++; }
     else if (ch === "`") {
       const exprs = [];

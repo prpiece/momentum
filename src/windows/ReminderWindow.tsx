@@ -1,9 +1,10 @@
 import { AlarmClock, CalendarClock, Check, ExternalLink, Sun, Target, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { atLocalTime, addDaysLocal, todayLocal } from "../domain/dates";
+import { isRecord } from "../domain/settings";
 import { apply, readAppearance } from "../lib/applySettings";
 import type { ReminderAction, ReminderShow } from "../lib/os";
-import type { ReminderDTO } from "../lib/reminderScheduler";
+import { parseReminderDTO, type ReminderDTO } from "../lib/reminderScheduler";
 
 // Minutes are computed when the button is clicked, not when the card renders (UI-15).
 const SNOOZE_OPTIONS = [
@@ -21,11 +22,11 @@ const MAX_HEIGHT = 560;
 
 /** Shrinks the window to its cards and pins it to the chosen corner of the screen. */
 async function fit(height: number, corner: ReminderShow["corner"]) {
-  const { getCurrentWindow, currentMonitor } = await import("@tauri-apps/api/window");
+  const { getCurrentWindow, currentMonitor, primaryMonitor } = await import("@tauri-apps/api/window");
   const { LogicalSize, PhysicalPosition } = await import("@tauri-apps/api/dpi");
   const w = getCurrentWindow();
   await w.setSize(new LogicalSize(WIDTH, Math.min(height, MAX_HEIGHT)));
-  const m = await currentMonitor();
+  const m = (await currentMonitor()) ?? (await primaryMonitor());
   if (m) {
     const size = await w.outerSize();
     const margin = Math.round(16 * m.scaleFactor);
@@ -50,22 +51,32 @@ export function ReminderWindow() {
     document.documentElement.style.background = document.body.style.background = "transparent";
     const a = readAppearance();
     if (a) apply(a);
-    let off: (() => void) | undefined;
+    let off: (() => void)[] = [];
     let disposed = false;
     void (async () => {
-      const { listen } = await import("@tauri-apps/api/event");
-      off = await listen<ReminderShow>("reminder:show", (e) => {
-        const a2 = readAppearance();
-        if (a2) apply(a2);
-        const { dto } = e.payload;
-        corner.current = e.payload.corner;
-        change((xs) => (xs.some((x) => x.key === dto.key) ? xs : [...xs, dto]));
-      });
-      if (disposed) off();
+      const { listen, emit } = await import("@tauri-apps/api/event");
+      const { getCurrentWindow } = await import("@tauri-apps/api/window");
+      off = [
+        await listen<unknown>("reminder:show", (e) => {
+          if (!isRecord(e.payload)) return;
+          const dto = parseReminderDTO(e.payload.dto);
+          if (!dto) return;
+          const a2 = readAppearance();
+          if (a2) apply(a2);
+          corner.current = e.payload.corner === "top-right" ? "top-right" : "bottom-right";
+          change((xs) => (xs.some((x) => x.key === dto.key) ? xs : [...xs, dto]));
+        }),
+        await listen("reminder:clear", () => {
+          change(() => []);
+          void getCurrentWindow().hide();
+        }),
+      ];
+      if (disposed) return off.forEach((f) => f());
+      void emit("reminder:ready");
     })();
     return () => {
       disposed = true;
-      off?.();
+      off.forEach((f) => f());
     };
   }, []);
 
@@ -74,10 +85,11 @@ export function ReminderWindow() {
   }, [items]);
 
   const act = async (a: ReminderAction) => {
+    change((xs) => xs.filter((x) => x.key !== a.dto.key));
+    const empty = !current.current.length;
     const { emit } = await import("@tauri-apps/api/event");
     await emit("reminder:action", a);
-    change((xs) => xs.filter((x) => x.key !== a.dto.key));
-    if (!current.current.length) {
+    if (empty && !current.current.length) {
       const { getCurrentWindow } = await import("@tauri-apps/api/window");
       await getCurrentWindow().hide();
     }
@@ -97,7 +109,7 @@ export function ReminderWindow() {
     <div className="h-full overflow-y-auto">
       <div ref={stack} className="flex flex-col gap-2 p-2">
       {items.map((r) => {
-        const Icon = ICON[r.target.kind];
+        const Icon = ICON[r.target.kind] ?? AlarmClock;
         const doable = r.target.kind === "task" || r.target.kind === "habit";
         return (
         <article key={r.key} className="layer anim-rise rounded-card p-3" aria-live="assertive">

@@ -20,6 +20,7 @@ export function NoteImages({ description }: { description: string }) {
     for (const n of names)
       void noteImageUrl(n)
         .catch(() => null)
+        .then(async (u) => u ?? (await Image.getCachePathAsync(n).catch(() => null)))
         .then((u) => live && setUrls((p) => ({ ...p, [n]: u })));
     return () => {
       live = false;
@@ -27,7 +28,17 @@ export function NoteImages({ description }: { description: string }) {
   }, [names]);
   return names.map((n) => {
     const url = urls[n];
-    if (url) return <Image key={n} source={{ uri: url, cacheKey: n }} contentFit="contain" style={s.img} accessibilityLabel="Image" />;
+    if (url)
+      return (
+        <Image
+          key={n}
+          source={{ uri: url, cacheKey: n }}
+          contentFit="contain"
+          style={s.img}
+          accessibilityLabel="Image"
+          onError={() => setUrls((p) => ({ ...p, [n]: null }))}
+        />
+      );
     return (
       <View key={n} style={s.chip}>
         <Icon name="image" size={16} color={c.muted} />

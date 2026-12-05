@@ -2,7 +2,6 @@ import { useScope } from "@core/stores/members";
 import { router } from "expo-router";
 import { useMemo, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { todayLocal } from "@core/domain/dates";
 import { derive, inSmartList } from "@core/domain/taskViews";
 import { INBOX_ID, type Folder } from "@core/domain/types";
 import { useSettings } from "@core/stores/settings";
@@ -14,6 +13,7 @@ import { GUTTER, INSET, resolveColor, useColors } from "@/theme";
 import { Icon, IconButton, Label, NavRow, PageHeader, Text } from "@/ui/kit";
 import { archivedMenu, folderMenu, listMenu, newListOrFolder } from "@/ui/listActions";
 import { useQuickAddContext } from "@/ui/QuickAdd";
+import { useToday } from "@/ui/useToday";
 
 const open = (id: string) => router.push({ pathname: "/browse/list/[id]", params: { id } });
 
@@ -26,48 +26,55 @@ export default function Browse() {
   const scope = useScope();
   const folders = useData((s) => s.folders);
   const shares = useSocial((s) => s.shares);
+  const today = useToday();
   useQuickAddContext({});
   const { counts, inbox, upcoming, someday, waiting } = useMemo(() => {
-    const today = todayLocal();
     const d = derive(tasks, lists, scope);
     const counts = new Map<string, number>();
     for (const vm of d.all) if (vm.task.status === "open") counts.set(vm.task.listId, (counts.get(vm.task.listId) ?? 0) + 1);
     const count = (id: "inbox" | "upcoming" | "someday" | "waiting") => d.active.filter((vm) => inSmartList(id, vm, today)).length;
     return { counts, inbox: count("inbox"), upcoming: count("upcoming"), someday: count("someday"), waiting: count("waiting") };
-  }, [tasks, lists, scope]);
+  }, [tasks, lists, scope, today]);
   const n = (k: number | undefined) => (k ? String(k) : undefined);
   const colorOf = (v: string) => resolveColor(c, v, c.muted);
   const archivedCount = Object.values(lists).filter((l) => l.archived).length;
   const visible = Object.values(lists).filter((l) => l.id !== INBOX_ID && !l.archived);
 
-  const tree = (parent: string | null, depth: number): ReactNode[] => [
-    ...Object.values(folders)
-      .filter((f) => f.parentId === parent)
-      .sort((a, b) => a.sortOrder - b.sortOrder)
-      .flatMap((f: Folder) => [
-        <Pressable
-          key={f.id}
-          onPress={() => updateFolder(f.id, { collapsed: !f.collapsed })}
-          onLongPress={() => void folderMenu(f)}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: !f.collapsed }}
-          accessibilityHint="Press and hold for folder options"
-          style={({ pressed }) => [s.folder, { paddingLeft: GUTTER + depth * 28 }, pressed && { backgroundColor: c.surface2 }]}
-        >
-          <Icon name="folder" color={c.fg2} />
-          <Text variant="body" style={{ flex: 1 }} numberOfLines={1}>
-            {f.name}
-          </Text>
-          {shares.some((x) => x.status === "active" && x.kind === "folder" && x.containerId === f.id) ? <Icon name="users" size={16} color={c.muted} /> : null}
-          <Icon name={f.collapsed ? "chevron-right" : "chevron-down"} size={16} color={c.muted} />
-        </Pressable>,
-        ...(f.collapsed ? [] : tree(f.id, depth + 1)),
-      ]),
-    ...visible
-      .filter((l) => (l.folderId && folders[l.folderId] ? l.folderId : null) === parent)
-      .sort((a, b) => a.sortOrder - b.sortOrder)
-      .map((l) => <NavRow key={l.id} dot={resolveColor(c, l.color, c.muted)} title={l.name} sub={roleFor(shares, lists, folders, l.id) ? "Shared" : undefined} detail={n(counts.get(l.id))} indent={depth * 28} onPress={() => open(l.id)} onLongPress={() => void listMenu(l, colorOf)} />),
-  ];
+  const tree = (parent: string | null, depth: number, visited = new Set<string>()): ReactNode[] => {
+    if (depth > 20) return [];
+    return [
+      ...Object.values(folders)
+        .filter((f) => f.parentId === parent && !visited.has(f.id))
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .flatMap((f: Folder) => {
+          const nextVisited = new Set(visited);
+          nextVisited.add(f.id);
+          return [
+            <Pressable
+              key={f.id}
+              onPress={() => updateFolder(f.id, { collapsed: !f.collapsed })}
+              onLongPress={() => void folderMenu(f)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: !f.collapsed }}
+              accessibilityHint="Press and hold for folder options"
+              style={({ pressed }) => [s.folder, { paddingLeft: GUTTER + depth * 28 }, pressed && { backgroundColor: c.surface2 }]}
+            >
+              <Icon name="folder" color={c.fg2} />
+              <Text variant="body" style={{ flex: 1 }} numberOfLines={1}>
+                {f.name}
+              </Text>
+              {shares.some((x) => x.status === "active" && x.kind === "folder" && x.containerId === f.id) ? <Icon name="users" size={16} color={c.muted} /> : null}
+              <Icon name={f.collapsed ? "chevron-right" : "chevron-down"} size={16} color={c.muted} />
+            </Pressable>,
+            ...(f.collapsed ? [] : tree(f.id, depth + 1, nextVisited)),
+          ];
+        }),
+      ...visible
+        .filter((l) => (l.folderId && folders[l.folderId] ? l.folderId : null) === parent)
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((l) => <NavRow key={l.id} dot={resolveColor(c, l.color, c.muted)} title={l.name} sub={roleFor(shares, lists, folders, l.id) ? "Shared" : undefined} detail={n(counts.get(l.id))} indent={depth * 28} onPress={() => open(l.id)} onLongPress={() => void listMenu(l, colorOf)} />),
+    ];
+  };
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>

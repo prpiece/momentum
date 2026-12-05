@@ -12,7 +12,7 @@ import { autoStartFocus, startFocus, useFocus } from "@core/stores/focus";
 import { useHabits, valuesOf } from "@core/stores/habits";
 import { useSettings } from "@core/stores/settings";
 import { toggleDone } from "@core/stores/taskActions";
-import { alarmsSupported, canUseFullScreenIntent, openFullScreenIntentSettings, setAlarms, type Alarm } from "../modules/momentum-alarm";
+import { alarmsSupported, canScheduleExactAlarms, canUseFullScreenIntent, openFullScreenIntentSettings, setAlarms, type Alarm } from "../modules/momentum-alarm";
 
 /*
  * Reminders as OS-scheduled local notifications (PLAN D230): the next week's fires are handed to
@@ -130,18 +130,14 @@ async function apply() {
   const priority = (id: string) => tasks[id]?.priority;
   const ringing = (f: (typeof fires)[number]) => isAlarm(f, priority);
   const keep = new Set<string>();
-  if ((!fires.length && !blocks.length && focusLeft === null) || !(await allowed())) return void (await prune(keep), setAlarms([]));
+  if ((!fires.length && !blocks.length && focusLeft === null) || !(await allowed())) {
+    await prune(keep);
+    try { setAlarms([]); } catch (e) { console.warn("alarms", e); }
+    return;
+  }
 
   const at = (date: Date) => ({ type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: CHANNEL }) as const;
-  // Android rings high-priority reminders as full-screen alarms through the native module; iOS marks them time-sensitive.
-  const alarms: Alarm[] = [];
-  for (const f of fires) {
-    const alarm = ringing(f);
-    if (alarm && alarmsSupported && f.target.kind === "task") {
-      const url = `momentum://task/${encodeURIComponent(f.target.id)}?key=${encodeURIComponent(f.target.occurrenceKey ?? "")}`;
-      alarms.push({ id: f.key, at: f.at.getTime(), title: f.title, body: f.body, url });
-      continue;
-    }
+  const scheduleFire = async (f: (typeof fires)[number], alarm: boolean) => {
     keep.add(f.key);
     await Notifications.scheduleNotificationAsync({
       identifier: f.key,
@@ -154,8 +150,30 @@ async function apply() {
       },
       trigger: at(f.at),
     });
+  };
+  // Android rings high-priority reminders as full-screen alarms through the native module when exact alarms are allowed; iOS marks them time-sensitive.
+  const exactAlarms = alarmsSupported && canScheduleExactAlarms();
+  const alarms: Alarm[] = [];
+  const alarmFires: (typeof fires)[number][] = [];
+  for (const f of fires) {
+    const alarm = ringing(f);
+    if (alarm && exactAlarms && f.target.kind === "task") {
+      const url = `momentum://task/${encodeURIComponent(f.target.id)}?key=${encodeURIComponent(f.target.occurrenceKey ?? "")}`;
+      alarms.push({ id: f.key, at: f.at.getTime(), title: f.title, body: f.body, url });
+      alarmFires.push(f);
+      continue;
+    }
+    await scheduleFire(f, alarm);
   }
-  setAlarms(alarms);
+  let armed = false;
+  try {
+    armed = alarms.length === 0 ? (setAlarms([]), true) : setAlarms(alarms);
+  } catch (e) {
+    console.warn("alarms", e);
+  }
+  if (!armed) {
+    for (const f of alarmFires) await scheduleFire(f, true);
+  }
   for (const b of blocks) {
     const identifier = `autofocus:${b.task.id}:${b.start.toISOString()}`;
     keep.add(identifier);
@@ -231,6 +249,7 @@ export function startReminders(): () => void {
   reschedule();
   return () => {
     stopped = true;
+    clearTimeout(timeout);
     for (const s of subs) s.remove();
   };
 }

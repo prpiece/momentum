@@ -54,12 +54,14 @@ export async function planStudying(now = new Date().toISOString(), zone = Intl.D
 
 // ---------- the Plan studying dialog (v2 redesign, mocks 12–14) ----------
 
+export type FitUndo = { timed: string[]; deadlines: { id: string; deadline: string | null }[] };
+
 /** Where the dialog is: picking a deadline, the form, or a result. `before` is the task's plan before Place, for Undo. */
 export type PlanStudyingStep =
   | { kind: "closed" }
   | { kind: "pick" }
   | { kind: "form"; taskId: string }
-  | { kind: "placed"; taskId: string; before: Study }
+  | { kind: "placed"; taskId: string; before: Study; fitUndo?: FitUndo }
   | { kind: "doesntFit"; taskId: string; before: Study; shortMin: number };
 
 export const usePlanStudying = create<{ step: PlanStudyingStep }>(() => ({ step: { kind: "closed" } }));
@@ -82,9 +84,17 @@ export async function placeStudyPlan(taskId: string, plan: StudyPlanTask) {
   setStep(shortMin > 0 ? { kind: "doesntFit", taskId, before, shortMin } : { kind: "placed", taskId, before });
 }
 
-/** Undo on Placed: the task's plan goes back to what it was, and its open sessions follow. */
+/** Undo on Placed: the task's plan goes back to what it was, reverting any `chooseFit` placements/deadlines and reconciling open sessions. */
 export async function undoStudyPlan(taskId: string, before: Study) {
-  updateTask(taskId, { study: before });
+  const cur = usePlanStudying.getState().step;
+  const fitUndo = cur.kind === "placed" && cur.taskId === taskId ? cur.fitUndo : undefined;
+  withChangeSource({ source: { kind: "replan" }, reason: "Undo study plan" }, () => {
+    if (fitUndo) {
+      for (const id of fitUndo.timed) updateTask(id, { schedule: { kind: "none" } });
+      for (const d of fitUndo.deadlines) updateTask(d.id, { deadline: d.deadline });
+    }
+    updateTask(taskId, { study: before });
+  });
   closePlanStudying();
   await planStudying();
 }
@@ -119,14 +129,21 @@ export function studyFitChoices(taskId: string): FitChoice[] {
 
 /** Makes a choice stick: hand-places the sessions it put in the extra time and gives moved sessions their new day, then re-plans. */
 export async function chooseFit(taskId: string, choice: FitChoice) {
+  const prevStep = usePlanStudying.getState().step;
+  const before = prevStep.kind === "doesntFit" && prevStep.taskId === taskId ? prevStep.before : (useData.getState().tasks[taskId]?.study ?? { kind: "none" });
   const { mine, zone } = sessionKeys(taskId);
   const changes = applyChoice(choice, mine, zone);
+  const tasks = useData.getState().tasks;
+  const fitUndo: FitUndo = {
+    timed: changes.timed.map((t) => t.key),
+    deadlines: changes.deadlines.map((d) => ({ id: d.key, deadline: tasks[d.key]?.deadline ?? null })),
+  };
   withChangeSource({ source: { kind: "replan" }, reason: "Study plan" }, () => {
     for (const t of changes.timed) updateTask(t.key, { schedule: { kind: "timed", start: t.start, end: t.end } });
     for (const d of changes.deadlines) updateTask(d.key, { deadline: d.date });
   });
   await replan();
-  setStep({ kind: "placed", taskId, before: useData.getState().tasks[taskId]?.study ?? { kind: "none" } });
+  setStep({ kind: "placed", taskId, before, fitUndo });
 }
 
 /** "Add a catch-up session": one more session of the usual length, today if today's working time still holds it, else tomorrow. */

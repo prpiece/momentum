@@ -34,12 +34,12 @@ export function TitleInput({ task, occurrenceKey }: { task: Task; occurrenceKey:
       onChange={(e) => setV(e.target.value.replace(/\n/g, ""))}
       onBlur={commit}
       onKeyDown={(e) => {
-        if (e.key === "Enter") {
+        if (e.key === "Enter" && !e.nativeEvent.isComposing) {
           e.preventDefault();
           e.currentTarget.blur();
         }
       }}
-      className={`field-sizing-content min-h-8 w-full resize-none bg-transparent text-[length:var(--fs-xl)] font-semibold leading-[var(--lh-xl)] outline-none focus-visible:outline-none ${task.status !== "open" ? "text-muted line-through" : ""}`}
+      className={`field-sizing-content min-h-8 w-full resize-none rounded-xs bg-transparent text-[length:var(--fs-xl)] font-semibold leading-[var(--lh-xl)] outline-none focus-visible:ring-2 focus-visible:ring-accent-text ${task.status !== "open" ? "text-muted line-through" : ""}`}
       />
       {offer && (
         <div role="group" aria-label="Apply tokens from the title" className="mt-1 flex flex-wrap items-center gap-1.5 text-[length:var(--fs-sm)]">

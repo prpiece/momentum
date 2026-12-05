@@ -7,12 +7,18 @@ const EPS = 1e-6;
 type Ordered = { id: string; sortOrder: number };
 
 /** Order value for appending after the last item. */
-export const after = (items: readonly Ordered[]): number =>
-  items.length ? Math.max(...items.map((i) => i.sortOrder)) + 1 : 0;
+export const after = (items: readonly Ordered[]): number => {
+  let max = -Infinity;
+  for (const i of items) if (Number.isFinite(i.sortOrder) && i.sortOrder > max) max = i.sortOrder;
+  return max === -Infinity ? 0 : max + 1;
+};
 
 /** Order value for prepending before the first item. */
-export const before = (items: readonly Ordered[]): number =>
-  items.length ? Math.min(...items.map((i) => i.sortOrder)) - 1 : 0;
+export const before = (items: readonly Ordered[]): number => {
+  let min = Infinity;
+  for (const i of items) if (Number.isFinite(i.sortOrder) && i.sortOrder < min) min = i.sortOrder;
+  return min === Infinity ? 0 : min - 1;
+};
 
 /**
  * Move `movedId` to `toIndex` among `items` (sorted, may include the moved item).
@@ -29,7 +35,7 @@ export function reorder(items: readonly Ordered[], movedId: string, toIndex: num
   else if (!next) value = prev.sortOrder + 1;
   else value = (prev.sortOrder + next.sortOrder) / 2;
 
-  const tooTight = (prev && value - prev.sortOrder < EPS) || (next && next.sortOrder - value < EPS);
+  const tooTight = !Number.isFinite(value) || (prev && !(value - prev.sortOrder >= EPS)) || (next && !(next.sortOrder - value >= EPS));
   if (!tooTight) return [{ id: movedId, sortOrder: value }];
 
   const ids = rest.map((i) => i.id);

@@ -132,7 +132,7 @@ function Account({ p, a, onChange, onConnecting }: { p: CalProvider; a: api.Cale
 /** Settings → Connections: two-way Google Calendar and Outlook (FEAT-01, D345). Connecting happens on desktop; the phone shows the events. */
 export function CalendarAccountsSection() {
   const [accounts, setAccounts] = useState<api.CalendarAccount[] | null>(null);
-  const [connecting, setConnecting] = useState(false);
+  const [connecting, setConnecting] = useState<CalProvider | null>(null);
   const load = useCallback(() => {
     api.calendarAccounts().then(setAccounts, () => setAccounts((a) => a ?? []));
   }, []);
@@ -142,14 +142,19 @@ export function CalendarAccountsSection() {
   useEffect(() => {
     if (!connecting) return;
     window.addEventListener("focus", load);
-    const stop = setTimeout(() => setConnecting(false), 10 * 60_000);
+    const stop = setTimeout(() => setConnecting(null), 10 * 60_000);
     return () => (window.removeEventListener("focus", load), clearTimeout(stop));
   }, [connecting, load]);
   useEffect(() => {
-    if (!connecting || !accounts || accounts.length <= before.current) return;
-    setConnecting(false);
-    const p = accounts[accounts.length - 1].provider;
-    trackFirst({ name: "calendar_first_connected", provider: p === "microsoft" ? "outlook" : p });
+    if (!connecting || !accounts) return;
+    if (accounts.length > before.current) {
+      setConnecting(null);
+      const p = accounts[accounts.length - 1].provider;
+      trackFirst({ name: "calendar_first_connected", provider: p === "microsoft" ? "outlook" : p });
+      return;
+    }
+    const target = accounts.find((a) => a.provider === connecting);
+    if (target && !target.error) setConnecting(null);
   }, [connecting, accounts]);
 
   return (
@@ -160,7 +165,7 @@ export function CalendarAccountsSection() {
       </p>
       <ul className="divide-y divide-border">
         {(["google", "microsoft"] as const).map((p) => (
-          <Account key={p} p={p} a={accounts?.find((a) => a.provider === p)} onChange={load} onConnecting={() => ((before.current = accounts?.length ?? 0), setConnecting(true))} />
+          <Account key={p} p={p} a={accounts?.find((a) => a.provider === p)} onChange={load} onConnecting={() => ((before.current = accounts?.length ?? 0), setConnecting(p))} />
         ))}
       </ul>
     </div>

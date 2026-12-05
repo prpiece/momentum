@@ -7,8 +7,9 @@ import { getRandomValues, randomUUID } from "expo-crypto";
 import { addNetworkStateListener, getNetworkStateAsync } from "expo-network";
 import * as SecureStore from "expo-secure-store";
 import { Alert, AppState, Platform } from "react-native";
-import { onWriteError, setDriver, write } from "@core/db/client";
-import { setDeviceStore, setSnapshot, setSyncHost, startSync } from "@core/lib/sync/engine";
+import { deleteDatabaseAsync } from "expo-sqlite";
+import { onWriteError, setDriver, transact } from "@core/db/client";
+import { setDeviceStore, setSnapshot, setSyncHost, startSync, state, useSync } from "@core/lib/sync/engine";
 import { setSignInStore } from "@core/lib/sync/signInMemory";
 import { configureSync, supabase } from "@core/lib/sync/supabase";
 import { setDateOrder } from "@core/domain/dates";
@@ -16,6 +17,7 @@ import { hydrate } from "@core/stores/data";
 import { hydrateFocus } from "@core/stores/focus";
 import { hydrateHabits } from "@core/stores/habits";
 import { hydratePlan, startAutoReplan } from "@core/stores/plan";
+import { hydrateSubscriptions } from "@core/stores/subscriptions";
 import { useSettings } from "@core/stores/settings";
 import { router } from "expo-router";
 import { setScopeAsker } from "@core/stores/ask";
@@ -51,8 +53,28 @@ setScopeAsker(
     ),
 );
 
+// Accessible after first unlock (so background sync works while locked) and bound to this device (SYNC-06).
+const SECURE: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
+const SNAPSHOTS = "snapshots";
+
 setDriver(openDatabase);
-setSnapshot((reason) => write(["VACUUM INTO $1", [`${databasePath()}.${reason}-${Date.now()}.db`]]));
+setSnapshot(async (reason) => {
+  const dir = databasePath().replace(/[^/\\]+$/, "");
+  const name = `momentum.db.${reason}-${Date.now()}.db`;
+  await transact((d) => d.execute("VACUUM INTO $1", [`${dir}${name}`]));
+  try {
+    const raw = await SecureStore.getItemAsync(SNAPSHOTS, SECURE);
+    const list: string[] = raw ? (JSON.parse(raw) as string[]) : [];
+    list.push(name);
+    while (list.length > 3) {
+      const old = list.shift()!;
+      await deleteDatabaseAsync(old, dir).catch(() => undefined);
+    }
+    await SecureStore.setItemAsync(SNAPSHOTS, JSON.stringify(list), SECURE);
+  } catch {
+    // Best-effort pruning; the snapshot itself already succeeded.
+  }
+});
 
 // Usage counts never come from dev builds (D400).
 if (!__DEV__) configureAnalytics(process.env.EXPO_PUBLIC_POSTHOG_KEY, Platform.OS === "ios" ? "ios" : "android");
@@ -60,21 +82,24 @@ if (!__DEV__) configureAnalytics(process.env.EXPO_PUBLIC_POSTHOG_KEY, Platform.O
 // The refresh token lives in the Keychain / Android Keystore; the session stays in memory (D226).
 const TOKEN = "refresh_token";
 configureSync(process.env.EXPO_PUBLIC_SUPABASE_URL, process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
-  get: () => SecureStore.getItemAsync(TOKEN),
-  set: (value) => SecureStore.setItemAsync(TOKEN, value),
-  delete: () => SecureStore.deleteItemAsync(TOKEN),
+  get: () => SecureStore.getItemAsync(TOKEN, SECURE),
+  set: (value) => SecureStore.setItemAsync(TOKEN, value, SECURE),
+  delete: () => SecureStore.deleteItemAsync(TOKEN, SECURE),
 });
 
 // A pending sign-in (email, code-sent time) and the consent given on this phone, device-private like the token.
 const SIGN_IN = "sign_in";
 setSignInStore({
-  get: () => SecureStore.getItemAsync(SIGN_IN),
-  set: (value) => SecureStore.setItemAsync(SIGN_IN, value),
-  delete: () => SecureStore.deleteItemAsync(SIGN_IN),
+  get: () => SecureStore.getItemAsync(SIGN_IN, SECURE),
+  set: (value) => SecureStore.setItemAsync(SIGN_IN, value, SECURE),
+  delete: () => SecureStore.deleteItemAsync(SIGN_IN, SECURE),
 });
 
 // The device id also lives in the Keychain / Keystore, so a database copied to another phone is caught (SYNC-06).
-setDeviceStore({ get: () => SecureStore.getItemAsync("device_id"), set: (id) => SecureStore.setItemAsync("device_id", id) });
+setDeviceStore({
+  get: () => SecureStore.getItemAsync("device_id", SECURE),
+  set: (id) => SecureStore.setItemAsync("device_id", id, SECURE),
+});
 
 // A suspended app runs no timers: refresh tokens only while in front, and sync on coming back
 // (and when the network returns). Pending changes push on the next run.
@@ -106,16 +131,37 @@ setSyncHost({
 setNudgeHandler((from, habit) =>
   void Notifications.scheduleNotificationAsync({ content: { title: "Momentum", body: `${from ? `@${from.handle}` : "A friend"} nudged you about ${habit ? `"${habit}"` : "your habit"}` }, trigger: null }),
 );
-startFocusPublishing();
 
 // "3/4" reads the way the synced date format says, now and whenever it changes (the desktop does this in applySettings).
 const applyDateOrder = (f: string) => setDateOrder(f === "dmy" || f === "mdy" || f === "iso" ? f : "system", Intl.DateTimeFormat().resolvedOptions().locale);
 useSettings.subscribe((st, prev) => st.settings.dateFormat !== prev.settings.dateFormat && applyDateOrder(st.settings.dateFormat));
 
-export const ready = Promise.all([useSettings.getState().hydrate(), hydrate(), hydrateHabits(), hydrateFocus(), hydratePlan()]).then(() => {
+/** Headless core hydration: safe for background tasks (no Realtime sockets, intervals, or AppState watchers). */
+export const ready = Promise.all([
+  useSettings.getState().hydrate(),
+  hydrate(),
+  hydrateHabits(),
+  hydrateFocus(),
+  hydratePlan(),
+  hydrateSubscriptions(),
+]).then(async () => {
   applyDateOrder(useSettings.getState().settings.dateFormat);
-  startWidgets();
-  startAutoReplan();
-  startSocial(); // follows the signed-in account that startSync restores
-  return startSync();
+  if (!useSync.getState().account) {
+    const account = await state("account");
+    if (account) useSync.setState({ account });
+  }
 });
+
+let foreground: Promise<void> | null = null;
+/** Starts foreground-only listeners (widgets, auto-replan, social Realtime, sync watchers). Call from the root layout. */
+export function startForeground(): Promise<void> {
+  if (foreground) return foreground;
+  foreground = ready.then(() => {
+    startFocusPublishing();
+    startWidgets();
+    startAutoReplan();
+    startSocial(); // follows the signed-in account that startSync restores
+    return startSync();
+  });
+  return foreground;
+}

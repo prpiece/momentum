@@ -28,15 +28,18 @@ const CODE_MESSAGE: Record<VerifyFailure, string> = {
   other: "That code didn't work.",
 };
 
+export type OtherAccountChoice = "merge" | "wipe" | "cancel";
+
 /**
  * Checks the code and answers the merge question (D118), then returns: the first sync runs on, and
  * `synced` resolves to its summary when it ends (it never rejects). When this device holds another
- * account's data, `addOtherData` asks whether to add it to this account; no removes it (a backup is kept).
+ * account's data, `addOtherData` asks whether to `"merge"`, `"wipe"` (backup kept), or `"cancel"`
+ * (legacy boolean `true` maps to `"merge"`, `false` maps to `"cancel"` so Cancel/Escape never wipes).
  */
 export async function verifyCode(
   email: string,
   code: string,
-  addOtherData: () => Promise<boolean>,
+  addOtherData: () => Promise<OtherAccountChoice | boolean>,
 ): Promise<{ ok: boolean; message: string; reason?: VerifyFailure; synced?: Promise<string> }> {
   // A code works once: a second call while the first is still checking would only spend it (D381).
   if (verifying) return { ok: false, reason: "other", message: "Signing in…" };
@@ -49,7 +52,15 @@ export async function verifyCode(
     }
     const uid = data.user.id;
     const situation = await signInSituation(uid);
-    if (situation === "otherAccount" && !(await addOtherData())) await wipeLocal();
+    if (situation === "otherAccount") {
+      const raw = await addOtherData();
+      const choice: OtherAccountChoice = raw === true ? "merge" : raw === false ? "cancel" : raw;
+      if (choice === "cancel") {
+        await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
+        return { ok: false, reason: "other", message: "Sign-in cancelled." };
+      }
+      if (choice === "wipe") await wipeLocal();
+    }
     await clearPending();
     const synced = enableSync(uid, situation === "resume" ? "resume" : "fresh").then(
       ({ counts }) => {

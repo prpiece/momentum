@@ -1,6 +1,6 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { ChevronRight, CornerDownRight, ListChecks, ListTree, Pin, Repeat, Bell, FileText, Hourglass, CalendarClock } from "lucide-react";
-import { memo, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { TaskCheckbox } from "../../components/ui/TaskCheckbox";
 import { formatMinutes, formatTime, relativeDayLabel, todayLocal } from "../../domain/dates";
 import type { RowStatus } from "../../domain/courseStats";
@@ -36,6 +36,9 @@ export const TaskRow = memo(function TaskRow(props: {
   showList: boolean;
   /** A course page's table row (v2): Due, Length, Progress and Status columns instead of the inline meta. Phones keep the inline row. */
   table?: { status: RowStatus; sub: string; last: boolean };
+  /** Precomputed by parent list to avoid O(N^2) scans across 1,000+ rows. */
+  blocking?: number;
+  planned?: NonNullable<ReturnType<typeof nextBlock>> | null;
   onClick: RowClick;
 }) {
   const { vm, depth, shownKids, childCount, doneChildCount } = props.row;
@@ -47,14 +50,17 @@ export const TaskRow = memo(function TaskRow(props: {
   const tags = useData((s) => s.tags);
   // "Blocked by X" (FEAT-21): the title of the open task this one waits on.
   const blocker = useData((s) => (vm.blocked && t.waiting?.kind === "task" ? s.tasks[t.waiting.taskId]?.title : undefined));
-  const blocking = useData((s) => blockingCount(t.id, s.tasks));
+  const blocking = useData((s) => (props.blocking !== undefined ? props.blocking : blockingCount(t.id, s.tasks)));
   const assignee = useAssigneeLabel(t.assigneeId);
   // Someone else in this shared list has the task open (D401): their colour as a ring, their name as a tag.
   const peer = useTaskPeers(t.id);
   const timeFormat = useSettings((s) => s.settings.timeFormat);
   // Where auto-plan put it (D376): the first plan block still ahead, for a task without a time of its own.
-  const blocks = usePlan((s) => s.blocks);
-  const planned = useMemo(() => (t.status === "open" && vm.schedule.kind !== "timed" ? nextBlock(Object.values(blocks), t.id, vm.key, new Date().toISOString()) : undefined), [blocks, t.id, t.status, vm.key, vm.schedule.kind]);
+  const blocks = usePlan((s) => (props.planned !== undefined ? null : s.blocks));
+  const planned = useMemo(
+    () => (props.planned !== undefined ? (props.planned ?? undefined) : t.status === "open" && vm.schedule.kind !== "timed" && blocks ? nextBlock(Object.values(blocks), t.id, vm.key, new Date().toISOString()) : undefined),
+    [props.planned, blocks, t.id, t.status, vm.key, vm.schedule.kind],
+  );
 
   const { setNodeRef, attributes, listeners, transform, transition, isDragging, isOver, index, activeIndex, active } = useSortable({
     id: `${props.container}:${t.id}`,
@@ -72,10 +78,16 @@ export const TaskRow = memo(function TaskRow(props: {
   // A just-added task rises in; a completed one stays struck through for a beat before it leaves the view.
   const fresh = Date.now() - Date.parse(t.createdAt) < 1500;
   const [leaving, setLeaving] = useState(false);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (leaveTimer.current) clearTimeout(leaveTimer.current); }, []);
   const complete = () => {
+    if (leaving) return;
     if (t.status !== "open" || reducedMotion()) return toggleDone(t.id, vm.key);
     setLeaving(true);
-    setTimeout(() => withTransition(() => (toggleDone(t.id, vm.key), setLeaving(false)), "vt-rows"), 300);
+    leaveTimer.current = setTimeout(() => {
+      leaveTimer.current = null;
+      withTransition(() => (toggleDone(t.id, vm.key), setLeaving(false)), "vt-rows");
+    }, 300);
   };
 
   return (
@@ -87,16 +99,18 @@ export const TaskRow = memo(function TaskRow(props: {
       role="listitem"
       aria-current={selected ? "true" : undefined}
       data-task-id={t.id}
+      data-occurrence-key={vm.key ?? undefined}
       data-peer={peer ? "" : undefined}
       onClick={(e) => props.onClick(t.id, e)}
       onContextMenu={(e) => openContextMenu(e, taskMenu(t.id, vm.key))}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return; // a focused child (checkbox, chevron, tag) handles its own key
-        if (e.key === "Enter") openTask(t.id, vm.key);
+        if (e.key === "Enter") return openTask(t.id, vm.key);
         if (e.key === " ") {
           e.preventDefault();
-          toggleDone(t.id, vm.key);
+          return toggleDone(t.id, vm.key);
         }
+        listeners?.onKeyDown?.(e);
       }}
       className={`group relative flex ${props.table ? `min-h-[52px] items-center border-x border-b border-border bg-surface py-1.5 pl-3 ${props.table.last ? "rounded-b-card" : ""} max-[719px]:rounded-none` : "h-[var(--row)] rounded-control pl-2"} cursor-default items-center gap-3 pr-2 text-[length:var(--fs-base)] max-[719px]:h-auto max-[719px]:min-h-[var(--row-touch)] max-[719px]:items-start max-[719px]:rounded-none max-[719px]:border-b max-[719px]:border-border max-[719px]:py-3 max-[719px]:[&>.check]:mt-0.5 outline-none transition-opacity duration-[var(--dur)] focus-visible:shadow-[inset_0_0_0_2px_var(--accent-text)] focus-visible:outline-none ${
         isDragging ? "bg-accent-soft opacity-40" : ""
@@ -151,7 +165,7 @@ export const TaskRow = memo(function TaskRow(props: {
         {t.waiting && (
           <span className="inline-flex shrink-0 items-center gap-[3px]" title={t.waiting.kind === "person" ? `Waiting for ${t.waiting.who}` : blocker ? `Blocked by ${blocker}` : "Waiting on another task"}>
             <Hourglass size={14} strokeWidth={1.75} />
-            {t.waiting.kind === "person" ? t.waiting.who : blocker ? <span className="max-w-32 truncate">blocked by {blocker}</span> : null}
+            {t.waiting.kind === "person" ? <span className="max-w-32 truncate">{t.waiting.who}</span> : blocker ? <span className="max-w-32 truncate">blocked by {blocker}</span> : null}
           </span>
         )}
         {blocking > 0 && (

@@ -202,8 +202,9 @@ export function splitSeries<T extends Series>(series: T, key: string, newId: str
     id: newId,
     schedule: tailSchedule,
     recurrence: {
-      rule: serialize(opts.count ? { ...opts, count: opts.count - before } : opts, zoned(cut)),
+      rule: serialize(opts.count ? { ...opts, count: Math.max(1, opts.count - before) } : opts, zoned(cut)),
       exdates: rec.exdates.filter((k) => k >= key),
+      tz: rec.tz ?? null,
     },
     createdAt: now,
     updatedAt: now,
@@ -213,7 +214,7 @@ export function splitSeries<T extends Series>(series: T, key: string, newId: str
   const headOpts = opts.count ? { ...opts, count: before } : { ...opts, until: new Date(cut.getTime() - 60_000) };
   const head: T = {
     ...series,
-    recurrence: { rule: serialize(headOpts, zoned(x.rrule.options.dtstart)), exdates: rec.exdates.filter((k) => k < key) },
+    recurrence: { rule: serialize(headOpts, zoned(x.rrule.options.dtstart)), exdates: rec.exdates.filter((k) => k < key), tz: rec.tz ?? null },
     updatedAt: now,
   };
   return { head, tail };
@@ -245,10 +246,23 @@ export function customRule(freq: string, interval: number, days: string[], ws: W
 /** Keys of occurrences before `today` that are neither handled nor excluded: what "Skip to today" excludes (TIME-20). */
 export function missedKeys(t: Recurring, today: string): string[] {
   const from = scheduleDate(t.schedule);
-  if (!t.recurrence || !from) return [];
-  return occurrencesBetween(t, fromLocalDate(from), atLocalTime(today, "00:00"))
-    .map((o) => o.key)
-    .filter((k) => k.slice(0, 10) < today);
+  if (!t.recurrence || !from || from >= today) return [];
+  const x = expansion(t);
+  if (!x) return [];
+  const dur = durationMinutes(t.schedule) ?? 0;
+  const ex = new Set(t.recurrence.exdates);
+  const lo = x.toF(new Date(fromLocalDate(from).getTime() - dur * 60_000));
+  const hi = x.toF(atLocalTime(today, "00:00"));
+  const out: string[] = [];
+  x.rrule.all((cur, i) => {
+    if (i >= MAX_SCAN || cur > hi) return false;
+    if (cur >= lo) {
+      const k = x.key(cur);
+      if (!ex.has(k) && k.slice(0, 10) < today) out.push(k);
+    }
+    return true;
+  });
+  return out;
 }
 
 export const REPEAT_PRESETS = [
@@ -288,22 +302,47 @@ export function shiftSeries<T extends Recurring>(t: T, key: string, to: Schedule
   const days = daysBetween(from, toDate);
   const rec = t.recurrence;
   const opts = rec ? parse(rec.rule) : {};
-  const byday = days % 7 !== 0 && Array.isArray(opts.byweekday) && opts.byweekday.length ? (opts.byweekday as Weekday[]) : null;
+  const rawByday = Array.isArray(opts.byweekday) && opts.byweekday.length ? (opts.byweekday as Weekday[]) : null;
+  const monthlyNth = opts.freq === RRule.MONTHLY && rawByday?.some((w) => w.n != null);
+  const byday = rawByday && (days % 7 !== 0 || (monthlyNth && days !== 0)) ? rawByday : null;
   const fromWd = weekdayOf(from);
   const moves = (date: string) => !byday || weekdayOf(date) === fromWd;
   const time = to.kind === "timed" ? hhmm(new Date(to.start)) : null;
   const at = (date: string): Schedule => (time ? timed(atLocalTime(date, time), durationMinutes(to) ?? 0) : { kind: "day", date });
   const remap = (k: string) => {
+    const second = k.endsWith("#2");
     const d = moves(k.slice(0, 10)) ? addDaysLocal(k.slice(0, 10), days) : k.slice(0, 10);
-    return time ? `${d}T${time}` : d;
+    if (!time) return d;
+    const base = `${d}T${time}`;
+    if (!second) return base;
+    const first = atLocalTime(d, time);
+    return [60, 30].some((m) => wallKey(new Date(first.getTime() + m * 60_000)) === `${base}#2`) ? `${base}#2` : base;
   };
   const toWd = weekdayOf(toDate);
+  const toNth = Math.floor((Number(toDate.slice(8, 10)) - 1) / 7) + 1;
+  const isLastInMonth = addDaysLocal(toDate, 7).slice(0, 7) !== toDate.slice(0, 7);
   const schedule = at(byday ? a : addDaysLocal(a, days));
   // A rewritten BYDAY rule keeps its `DTSTART;TZID=` line (the series start in its own zone).
   const tz = rec && schedule.kind === "timed" ? RRule.parseString(rec.rule).tzid : null;
   const zoned = tz && isZone(tz) && schedule.kind === "timed" ? { tz, start: wallIn(new Date(schedule.start), tz) } : undefined;
   const rule = byday
-    ? serialize({ ...opts, byweekday: [...new Map(byday.map((w) => (w.weekday === fromWd ? new Weekday(toWd, w.n) : w)).map((w) => [`${w.weekday}:${w.n ?? ""}`, w])).values()] }, zoned)
+    ? serialize(
+        {
+          ...opts,
+          byweekday: [
+            ...new Map(
+              byday
+                .map((w) => {
+                  if (w.weekday !== fromWd) return w;
+                  const n = w.n == null ? undefined : w.n === -1 && isLastInMonth ? -1 : toNth;
+                  return new Weekday(toWd, n);
+                })
+                .map((w) => [`${w.weekday}:${w.n ?? ""}`, w]),
+            ).values(),
+          ],
+        },
+        zoned,
+      )
     : rec?.rule;
   return {
     schedule,

@@ -1,8 +1,8 @@
 import { useScope } from "@core/stores/members";
 import { useToday } from "@/ui/useToday";
 import { router } from "expo-router";
-import { useMemo, useState } from "react";
-import { FlatList, Pressable, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { AppState, FlatList, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { formatMinutes, formatTime, fromLocalDate } from "@core/domain/dates";
 import { derive, inSmartList, inSmartScope, plannedMinutes, sortVMs, type TaskVM } from "@core/domain/taskViews";
@@ -52,7 +52,13 @@ export default function Today() {
   ];
   const total = due.length + done.length;
   const date = fromLocalDate(today).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
-  const now = useMemo(() => new Date(), [tasks, today]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const bump = () => setNow(new Date());
+    const i = setInterval(bump, 60_000);
+    const sub = AppState.addEventListener("change", (s) => s === "active" && bump());
+    return () => (clearInterval(i), sub.remove());
+  }, []);
   const nowBlock = useNow(useMemo(() => [...overdue, ...due], [overdue, due]), now);
   const planned = plannedMinutes([...overdue, ...due]);
   const lastEnd = due.reduce((m, vm) => (vm.schedule.kind === "timed" && vm.schedule.end > m ? vm.schedule.end : m), "");

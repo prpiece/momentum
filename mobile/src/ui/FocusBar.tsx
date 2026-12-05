@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 import { Pressable, StyleSheet } from "react-native";
 import { elapsedMs, remainingMs } from "@core/domain/focus";
 import { useData } from "@core/stores/data";
-import { pauseFocus, resumeFocus, tickFocus, useFocus } from "@core/stores/focus";
+import { pauseFocus, resumeFocus, useFocus } from "@core/stores/focus";
 import { useSettings } from "@core/stores/settings";
+import { tickMobileFocus } from "@/focusTick";
 import { FONTS, SHADOW_FLOAT, useColors } from "@/theme";
 import { Icon, Text } from "./kit";
 
@@ -29,7 +30,7 @@ export function FocusBar() {
   const active = timer.status === "running" || timer.status === "paused";
   useEffect(() => {
     if (!active) return;
-    const i = setInterval(() => (tickFocus(), setNow(Date.now())), 1000);
+    const i = setInterval(() => (tickMobileFocus(), setNow(Date.now())), 1000);
     return () => clearInterval(i);
   }, [active]);
   if (!active) return null;

@@ -120,6 +120,11 @@ export async function applyOp(d: Driver, op: Exclude<ApplyOp, { kind: "settings"
     // A trashed record for a row this device doesn't have stays gone: it was purged here (a purge elsewhere
     // looks the same), and bringing it back would start another 30 days in the Trash.
     if (op.row.deleted_at != null && !(await exists(d, op.tbl, op.id))) return null;
+    // Partial container_placement updates for a deleted/missing shared list or folder lack `name`: skip instead of failing NOT NULL.
+    if ((op.tbl === "lists" || op.tbl === "folders") && op.row.name == null && !(await exists(d, op.tbl, op.id))) {
+      console.warn(`sync: skipped an incomplete record for ${op.tbl} ${op.id}`);
+      return null;
+    }
     const up = op.tbl === "tasks" ? await resolveTaskRefs(d, op) : op;
     if (!up) return null;
     const key = SYNC_TABLES[up.tbl];
@@ -136,7 +141,10 @@ export async function applyOp(d: Driver, op: Exclude<ApplyOp, { kind: "settings"
     const insert = `INSERT INTO ${op.tbl} (${cols.join(", ")}) SELECT ${cols.map(p).join(", ")} WHERE ${guards.join(" AND ")}`;
     const update = `UPDATE ${op.tbl} SET ${rest.map((c) => `${c} = ${p(c)}`).join(", ")} WHERE ${match}`;
     const run = async () => {
-      if (rest.length) await d.execute(update, Object.values(up.row));
+      if (rest.length) {
+        const res = await d.execute(update, Object.values(up.row));
+        if (res.rowsAffected > 0) return;
+      }
       await d.execute(insert, Object.values(up.row));
     };
     try {

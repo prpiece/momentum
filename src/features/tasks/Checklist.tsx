@@ -32,7 +32,7 @@ export function Checklist({ task }: { task: Task }) {
               key={it.title}
               defaultValue={it.title}
               onBlur={(e) => (e.target.value.trim() ? e.target.value !== it.title : ((e.target.value = it.title), false)) && set(items.map((x) => (x.id === it.id ? { ...x, title: e.target.value } : x)))}
-              className={`h-7 flex-1 bg-transparent text-[length:var(--fs-sm)] outline-none focus-visible:outline-none ${it.done ? "text-muted line-through" : ""}`}
+              className={`h-7 flex-1 rounded-xs bg-transparent text-[length:var(--fs-sm)] outline-none focus-visible:ring-2 focus-visible:ring-accent-text ${it.done ? "text-muted line-through" : ""}`}
               aria-label="Checklist item"
             />
             <button type="button" aria-label="Remove item" onClick={() => set(items.filter((x) => x.id !== it.id))} className="btn btn-ghost icon-btn size-6 text-muted opacity-0 focus-visible:opacity-100 group-hover:opacity-100">

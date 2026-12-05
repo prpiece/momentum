@@ -27,7 +27,8 @@ import { matchVoiceCommand, normalizeTranscript, type CompleteCandidate, type Vo
 import { openVoiceSettings, refreshVoiceModel, voiceCancel, voiceErrorText, voiceStart, voiceStop } from "./voice";
 import { useSettings } from "../stores/settings";
 import { go, openEvent, openTask, toast, useUi } from "../stores/ui";
-import { parseReminderAction, snoozeReminder, startReminders, type ReminderDTO } from "./reminderScheduler";
+import { parseReminderAction, resetReminders, snoozeReminder, startReminders, type ReminderDTO } from "./reminderScheduler";
+import { onWipe } from "./sync/engine";
 import { keyLabel } from "./platform";
 import { checkForUpdate } from "./updater";
 import { playEvent, playSound } from "./sounds";
@@ -77,9 +78,27 @@ async function showMain() {
 
 const notifySettings = () => useSettings.getState().settings.notify;
 
+let cachedDerive: { tasks: unknown; lists: unknown; scope: ReturnType<typeof currentScope>; value: ReturnType<typeof derive> } | null = null;
+function memoDerive() {
+  const { tasks, lists } = useData.getState();
+  const scope = currentScope();
+  if (cachedDerive && cachedDerive.tasks === tasks && cachedDerive.lists === lists && cachedDerive.scope === scope) return cachedDerive.value;
+  const value = derive(tasks, lists, scope);
+  cachedDerive = { tasks, lists, scope, value };
+  return value;
+}
+
+let lastChimeAt = 0;
+function playChimeCoalesced() {
+  const now = Date.now();
+  if (now - lastChimeAt < 2000) return;
+  lastChimeAt = now;
+  playSound("chime", 1);
+}
+
 /** Shows a reminder the way Settings → Notifications says. Replaced with the OS version once Tauri is up. */
 let deliver = (dto: ReminderDTO) => {
-  if (notifySettings().sound) playSound("chime", 1);
+  if (notifySettings().sound) playChimeCoalesced();
   toast(`${dto.title} · ${dto.body}`, dto.target.kind === "task" ? { label: "Done", run: () => handleReminderAction({ dto, action: "done" }) } : undefined);
 };
 /** Simple one-line notices (focus phases, quick add), gated by their own setting. */
@@ -97,10 +116,7 @@ export function testNotification() {
 export async function initOs() {
   setInterval(() => {
     tickFocus();
-    const due = autoStartFocus(() => {
-      const { tasks, lists } = useData.getState();
-      return derive(tasks, lists, currentScope()).active;
-    });
+    const due = autoStartFocus(() => memoDerive().active);
     if (!due) return;
     toast(`Focus started · ${due.title}`, { label: "Stop", run: stopFocus });
     if (isTauri && notifySettings().enabled && notifySettings().focus) notice("Momentum focus", `Focus started · ${due.title}`);
@@ -113,6 +129,7 @@ export async function initOs() {
     flashTaskbar();
     if (isTauri && n.enabled && n.focus) notice("Momentum focus", focusPhaseLabel(next));
   });
+  onWipe(() => resetReminders());
 
   if (!isTauri) return startReminders((r) => deliver(r));
 
@@ -134,36 +151,84 @@ export async function initOs() {
 
   // --- notifications -------------------------------------------------------
   let canNotify = false; // a failed permission check counts as "not granted"
-  try {
-    canNotify = (await notif.isPermissionGranted()) || (await notif.requestPermission()) === "granted";
-  } catch (err) {
-    failed("Notification permission check")(err);
-  }
+  const checkNotifyPermission = async (ask = false) => {
+    try {
+      canNotify = (await notif.isPermissionGranted()) || (ask && (await notif.requestPermission()) === "granted");
+    } catch (err) {
+      failed("Notification permission check")(err);
+    }
+    return canNotify;
+  };
+  await checkNotifyPermission(true);
   const osNotify = (title: string, body: string) => {
-    if (canNotify) notif.sendNotification({ title, body });
+    const send = () => {
+      try {
+        notif.sendNotification({ title, body });
+      } catch (err) {
+        failed("System notification")(err);
+      }
+    };
+    if (canNotify) send();
+    else void checkNotifyPermission(false).then((ok) => ok && send());
   };
   notice = (title, body) => osNotify(title, body);
   flashTaskbar = () => void getCurrentWindow().requestUserAttention(UserAttentionType.Critical).catch(() => undefined);
 
   // --- reminder popup ------------------------------------------------------
   // Native toasts on Windows have no action buttons through the plugin, so a small always-on-top
-  // popup carries Done / Snooze / Open (PLAN R1).
+  // popup carries Done / Snooze / Open (PLAN R1). Buffer until the popup announces readiness so
+  // startup catch-up reminders are never dropped before the WebView mounts.
+  let reminderReady = false;
+  const pendingReminders: ReminderShow[] = [];
+  await listen("reminder:ready", () => {
+    reminderReady = true;
+    while (pendingReminders.length) {
+      const item = pendingReminders.shift()!;
+      void emit("reminder:show", item).catch(failed("Reminder popup"));
+    }
+  });
+  await listen("reminder:clear", () => {
+    pendingReminders.length = 0;
+  });
   await listen<unknown>("reminder:action", (e) => {
     const a = parseReminderAction(e.payload);
     if (a) handleReminderAction(a);
   });
   deliver = (dto) => {
     const { style, sound } = notifySettings();
-    if (style !== "popup") osNotify(dto.title, dto.body);
+    if (style !== "popup") {
+      if (canNotify) osNotify(dto.title, dto.body);
+      else if (style === "system") {
+        void checkNotifyPermission(false).then((ok) => {
+          if (ok) osNotify(dto.title, dto.body);
+          else toast(`${dto.title} · ${dto.body}`, dto.target.kind === "task" ? { label: "Done", run: () => handleReminderAction({ dto, action: "done" }) } : undefined);
+        });
+      }
+    }
     if (style !== "system") {
-      if (sound) playSound("chime", 1);
+      if (sound) playChimeCoalesced();
+      const show: ReminderShow = { dto, corner: notifySettings().corner };
+      if (!reminderReady) {
+        if (pendingReminders.length >= 50) pendingReminders.shift();
+        pendingReminders.push(show);
+      }
       // The popup sizes and places itself around its cards.
-      void emit("reminder:show", { dto, corner: notifySettings().corner } satisfies ReminderShow).catch(failed("Reminder popup"));
+      void emit("reminder:show", show).catch(failed("Reminder popup"));
     }
   };
   void startReminders((dto) => deliver(dto));
 
   // --- global quick add ----------------------------------------------------
+  let quickaddReady = false;
+  let pendingQuickAdd: Record<string, unknown> | null = null;
+  await listen("quickadd:ready", () => {
+    quickaddReady = true;
+    if (pendingQuickAdd) {
+      const p = pendingQuickAdd;
+      pendingQuickAdd = null;
+      void emit("quickadd:focus", p).catch(failed("Quick add focus event"));
+    }
+  });
   await listen<unknown>("quickadd:create", (e) => {
     const p = parseQuickAddCreate(e.payload);
     if (!p) return;
@@ -176,11 +241,13 @@ export async function initOs() {
     await w?.show();
     await w?.setFocus();
     const { lists, tags } = useData.getState();
-    await emit("quickadd:focus", {
+    const payload = {
       context,
       lists: Object.values(lists).filter((l) => !l.archived).sort((a, b) => a.sortOrder - b.sortOrder).map((l) => l.name),
       tags: Object.values(tags).map((t) => t.name).sort((a, b) => a.localeCompare(b)),
-    }).catch(failed("Quick add focus event"));
+    };
+    if (!quickaddReady) pendingQuickAdd = payload;
+    await emit("quickadd:focus", payload).catch(failed("Quick add focus event"));
   };
   // `N` with no inline bar on screen (D70): open the popup pre-filled from the current view.
   window.addEventListener(QUICK_ADD_POPUP_EVENT, () => {
@@ -263,8 +330,8 @@ export async function initOs() {
         } else if (cmd.op === "pause") pauseFocus();
         else if (cmd.op === "resume") resumeFocus();
         else if (cmd.op === "skip") {
-          if (active) skipPhase();
-        } else if (active) {
+          if (active && timer.mode === "pomodoro") skipPhase();
+        } else if (active && timer.mode === "pomodoro") {
           // "Start a break": the pomodoro's next phase after a focus phase is the break.
           if (timer.phase === "focus") skipPhase();
         } else toast("Start a focus session first; breaks follow it.");
@@ -380,7 +447,7 @@ export async function initOs() {
     if (!a) return;
     const known = (id: string) => !!useData.getState().tasks[id];
     if (a.type === "toggle") {
-      if (known(a.id)) toggleDone(a.id, a.key);
+      if (useData.getState().tasks[a.id]?.status === "open") toggleDone(a.id, a.key);
     } else if (a.type === "open") {
       if (!known(a.id)) return;
       void showMain();
@@ -394,7 +461,10 @@ export async function initOs() {
       }
     } else if (a.op === "pause") pauseFocus();
     else if (a.op === "resume") resumeFocus();
-    else if (useFocus.getState().timer.status === "running" || useFocus.getState().timer.status === "paused") skipPhase();
+    else {
+      const t = useFocus.getState().timer;
+      if ((t.status === "running" || t.status === "paused") && t.mode === "pomodoro") skipPhase();
+    }
   });
   // --- pop-out windows (FEAT-27) and the tray tooltip (FEAT-18) ---------------
   const popViews = new Set<string>();
@@ -412,6 +482,10 @@ export async function initOs() {
   await listen<unknown>("pop:hello", (e) => {
     const v = parsePopView(isRecord(e.payload) ? e.payload.view : null);
     if (v) (popViews.add(v), publishPops());
+  });
+  await listen<unknown>("pop:bye", (e) => {
+    const v = parsePopView(isRecord(e.payload) ? e.payload.view : null);
+    if (v) popViews.delete(v);
   });
   useData.subscribe(publishMiniSoon);
   useData.subscribe(publishPopsSoon);

@@ -2,7 +2,7 @@ import { calendarItems, type CalItem } from "./calendar";
 import { addDaysLocal, atLocalTime, formatTime, relativeDayLabel, scheduleDate, toLocalDate } from "./dates";
 import { occurrencesBetween } from "./recurrence";
 import { currentStreak, isBuild, isDone, isDueToday, streakAtRiskOn, type CheckinMap, type Habit } from "./habits";
-import { dayOf, type TaskVM } from "./taskViews";
+import { dayOf, waitingNow, type TaskVM } from "./taskViews";
 import type { CalendarEvent, Reminder, Schedule, Settings, WeekStart } from "./types";
 
 const DAY_MS = 86_400_000;
@@ -103,7 +103,7 @@ export function remindersBetween(
     if (h.archived || !h.reminders.length) continue;
     for (let d = toLocalDate(from); d <= today; d = addDaysLocal(d, 1)) {
       const values = habitValues(h.id);
-      if (!isDueToday(h, values, d, ws) || isDone(h, values.get(d))) continue;
+      if (!isDueToday(h, values, d, ws) || (isBuild(h) && isDone(h, values.get(d)))) continue;
       for (const time of h.reminders) {
         const at = atLocalTime(d, time);
         if (at <= from || at > to) continue;
@@ -137,7 +137,7 @@ export function digestBetween(tasks: readonly TaskVM[], time: string, from: Date
     let overdue = 0;
     for (const vm of tasks) {
       const day = dayOf(vm);
-      if (vm.task.status !== "open" || !day) continue;
+      if (vm.task.status !== "open" || !day || waitingNow(vm, d)) continue;
       if (day === d) due++;
       else if (day < d) overdue++;
     }

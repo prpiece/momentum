@@ -17,8 +17,11 @@ let sent = "";
 async function publish() {
   const me = useSync.getState().account;
   if (!me) return;
-  groups ??= await api.shareStats(me).catch(() => null);
-  if (!groups || groups.length === 0) return; // nothing shared: the server keeps nothing either
+  if (groups === null) {
+    const fetched = await api.shareStats(me).catch(() => null);
+    if (groups === null && useSync.getState().account === me) groups = fetched;
+  }
+  if (useSync.getState().account !== me || !groups || groups.length === 0) return; // nothing shared: the server keeps nothing either
   const snap = pickShared(
     progressSnapshot(useData.getState().tasks, Object.values(useFocus.getState().sessions), Object.values(usePlan.getState().blocks), todayLocal(), useSettings.getState().settings.weekStart),
     groups,
@@ -38,12 +41,14 @@ export function sharedGroupsChanged(next: StatGroup[]) {
 /** Call once at startup: publishes after sign-in, then every 5 minutes while something changed. */
 export function watchProgress() {
   let account: string | null = null;
+  let bootTimer: ReturnType<typeof setTimeout> | undefined;
   const follow = (a: string | null) => {
     if (a === account) return;
     account = a;
     groups = null;
     sent = "";
-    if (a) setTimeout(() => void publish(), 20_000); // after the stores have loaded
+    clearTimeout(bootTimer);
+    if (a) bootTimer = setTimeout(() => void publish(), 20_000); // after the stores have loaded
   };
   follow(useSync.getState().account);
   useSync.subscribe((s) => follow(s.account));

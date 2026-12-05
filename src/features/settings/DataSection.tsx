@@ -1,7 +1,7 @@
 import { CalendarPlus, Download, FileJson, FileSpreadsheet, ListPlus, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Logo } from "../../components/Logo";
-import { isTauri } from "../../db/client";
+import { isTauri, write } from "../../db/client";
 import { autoBackupSettings, backupNow, chooseBackupFolder, exportBackup, hasBackupPassphrase, importIcs, listCloudBackups, parseBackupText, pickFile, readBackup, readCloudBackup, restoreBackup, restorePassphrase, saveAutoBackupSettings, setBackupPassphrase, snapshotDatabase, useDefaultBackupFolder } from "../../db/backup";
 import { ACCENT_PRESETS } from "../../domain/color";
 import { tasksToCsv } from "../../domain/csv";
@@ -9,7 +9,10 @@ import { tasksToJson } from "../../domain/export";
 import { toIcs } from "../../domain/ics";
 import { useSync } from "../../lib/sync/engine";
 import { deleteEvents, deleteTasks, purgeTasks, removeFolder, removeList, removeTag, useData } from "../../stores/data";
+import { replaceSessions, useFocus } from "../../stores/focus";
 import { removeGroup, removeHabit, useHabits } from "../../stores/habits";
+import { usePlan } from "../../stores/plan";
+import { removeSubscription, useSubscriptions } from "../../stores/subscriptions";
 import { dataDirLabel } from "../../lib/platform";
 import { useAppVersion } from "../../lib/updater";
 import { INBOX_ID } from "../../domain/types";
@@ -93,16 +96,20 @@ export function DataSection() {
     setAuto(autoBackupSettings());
   });
   const savePassIt = run(async () => {
+    if (!pass && hasPass) {
+      if (!(await confirm("Remove backup passphrase?", "New backups won't be encrypted and cloud backups will be turned off. Existing encrypted backups still need this passphrase to restore.", "Remove"))) return;
+    }
     await setBackupPassphrase(pass);
     setHasPass(!!pass);
     if (!pass) changeAuto({ ...autoBackupSettings(), encrypt: false, cloud: false });
     setPass("");
     toast(pass ? "Passphrase saved in this computer's keychain. Keep a copy: without it an encrypted backup can't be opened." : "Passphrase removed. New backups won't be encrypted.");
   });
-  const toggleEncrypt = async (on: boolean) => {
-    if (on && !(await hasBackupPassphrase())) return toast("Type a passphrase and press Save passphrase first.");
-    changeAuto({ ...autoBackupSettings(), encrypt: on });
-  };
+  const toggleEncrypt = (on: boolean) =>
+    run(async () => {
+      if (on && !(await hasBackupPassphrase())) return toast("Type a passphrase and press Save passphrase first.");
+      changeAuto({ ...autoBackupSettings(), encrypt: on });
+    })();
 
   /** Confirm with the counts, then replace everything with the validated backup. */
   const restoreFrom = async (r: Awaited<ReturnType<typeof parseBackupText>>, path: string, what: string) => {
@@ -151,18 +158,23 @@ export function DataSection() {
     toast(`${ids.length} tasks moved to Trash.`);
   });
   const resetAll = run(async () => {
-    const body = `Permanently deletes every task (Trash too), list, folder, tag, event and habit with its check-ins. Settings and your account stay. A copy of the database is saved first.${syncNote} This can't be undone from inside Momentum.`;
+    const body = `Permanently deletes every task (Trash too), list, folder, tag, event, calendar subscription, habit with its check-ins, focus session, plan block and activity log. Settings and your account stay. A copy of the database is saved first.${syncNote} This can't be undone from inside Momentum.`;
     if (!(await confirm("Delete all data?", body, "Delete all data"))) return;
     const snapshot = isTauri ? await snapshotDatabase("before-reset") : null;
+    Object.keys(useSubscriptions.getState().subs).forEach(removeSubscription);
     const d = useData.getState();
     Object.keys(d.lists).filter((id) => id !== INBOX_ID).forEach(removeList);
     Object.keys(useData.getState().folders).forEach(removeFolder);
     Object.keys(d.tags).forEach(removeTag);
-    deleteEvents(Object.keys(d.events));
+    deleteEvents(Object.keys(useData.getState().events));
     purgeTasks(Object.keys(useData.getState().tasks));
     const h = useHabits.getState();
     Object.keys(h.habits).forEach(removeHabit);
     Object.keys(h.groups).forEach(removeGroup);
+    replaceSessions([]);
+    useFocus.setState({ timer: { status: "idle" }, pick: { taskId: null, subIds: [] } });
+    usePlan.setState({ blocks: {}, unplaced: [], warnings: [] });
+    await write(["DELETE FROM focus_sessions"], ["DELETE FROM plan_blocks"], ["DELETE FROM task_activity"]);
     setTyped("");
     toast(snapshot ? `All data deleted. A copy was saved to ${snapshot}` : "All data deleted.");
   });

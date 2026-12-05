@@ -1,5 +1,5 @@
 import { currentScope } from "../stores/members";
-import { select, write } from "../db/client";
+import { isTauri, select, write } from "../db/client";
 import type { Row } from "../db/rows";
 import { upcomingFires, type Fire, type ReminderTarget } from "../domain/reminders";
 import { derive } from "../domain/taskViews";
@@ -30,7 +30,7 @@ export function parseReminderAction(v: unknown): { dto: ReminderDTO; action: "do
   const dto = parseReminderDTO(raw);
   if (!dto) return null;
   if (action === "done" || action === "open" || action === "dismiss") return { dto, action };
-  return action === "snooze" && typeof minutes === "number" && Number.isFinite(minutes) && minutes > 0 && minutes <= 1440 ? { dto, action, minutes } : null;
+  return action === "snooze" && typeof minutes === "number" && Number.isFinite(minutes) && minutes > 0 && minutes <= 2880 ? { dto, action, minutes } : null;
 }
 
 const toDTO = (f: Fire): ReminderDTO => ({ key: f.key, at: f.at.toISOString(), title: f.title, body: f.body, target: f.target });
@@ -41,11 +41,18 @@ const CATCH_UP_MS = 12 * 3_600_000;
 /** "Starting now" is useless late: only starts this recent fire after a gap (sleep, app closed). */
 const START_GRACE_MS = 10 * 60_000;
 
-const fired = new Set<string>();
+const fired = new Map<string, number>();
 const snoozed = new Map<string, { until: number; dto: ReminderDTO }>();
 
-function isDTO(v: unknown): v is ReminderDTO {
-  return typeof v === "object" && v !== null && "key" in v && "title" in v && "target" in v;
+/** Clears in-memory and persisted reminder state and dismisses open popup cards (used on wipe/restore). */
+export async function resetReminders(): Promise<void> {
+  fired.clear();
+  snoozed.clear();
+  await write(["DELETE FROM reminder_log"]);
+  if (isTauri) {
+    const { emit } = await import("@tauri-apps/api/event");
+    await emit("reminder:clear").catch(() => undefined);
+  }
 }
 
 /**
@@ -58,11 +65,13 @@ export async function startReminders(notify: (r: ReminderDTO) => void) {
   await write(["DELETE FROM reminder_log WHERE fired_at < $1 AND snooze_until IS NULL", [new Date(Date.now() - 7 * 86_400_000).toISOString()]]);
   for (const r of await select<Row>("SELECT * FROM reminder_log WHERE fired_at >= $1 OR snooze_until IS NOT NULL", [since])) {
     if (typeof r.key !== "string") continue;
-    fired.add(r.key);
+    const at = typeof r.fired_at === "string" ? Date.parse(r.fired_at) : NaN;
+    fired.set(r.key, Number.isFinite(at) ? at : Date.now());
     if (typeof r.snooze_until === "string" && typeof r.payload === "string") {
       try {
-        const dto: unknown = JSON.parse(r.payload);
-        if (isDTO(dto)) snoozed.set(r.key, { until: Date.parse(r.snooze_until), dto });
+        const dto = parseReminderDTO(JSON.parse(r.payload));
+        const until = Date.parse(r.snooze_until);
+        if (dto && Number.isFinite(until)) snoozed.set(r.key, { until, dto });
       } catch {
         // Corrupt row: the snooze is dropped, the reminder stays "fired".
       }
@@ -72,6 +81,8 @@ export async function startReminders(notify: (r: ReminderDTO) => void) {
   let last = Date.now() - CATCH_UP_MS;
   const check = () => {
     const now = Date.now();
+    const pruneBefore = now - CATCH_UP_MS * 2;
+    for (const [k, t] of fired) if (t < pruneBefore && !snoozed.has(k)) fired.delete(k);
     const { tasks, lists, events } = useData.getState();
     const { habits, checkins } = useHabits.getState();
     // After sleep, catch up only as far as on launch: no burst of a weekend's digests and habit reminders (TIME-11).
@@ -85,7 +96,7 @@ export async function startReminders(notify: (r: ReminderDTO) => void) {
     );
     for (const f of due) {
       if (fired.has(f.key)) continue;
-      fired.add(f.key);
+      fired.set(f.key, now);
       const dto = toDTO(f);
       void write(["INSERT INTO reminder_log (key, fired_at, payload) VALUES ($1, $2, $3) ON CONFLICT(key) DO NOTHING", [f.key, new Date(now).toISOString(), JSON.stringify(dto)]]);
       notify(dto);

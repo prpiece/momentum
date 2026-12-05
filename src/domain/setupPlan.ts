@@ -1,7 +1,7 @@
 /*
  * Onboarding's maths (mock 26, 27): what "Plan it" and "Plan my week" will do, before they do it. Pure.
  */
-import { addDaysLocal } from "./dates";
+import { addDaysLocal, daysBetween, toLocalDate } from "./dates";
 import { occurrencesBetween } from "./recurrence";
 import { parseQuickAdd } from "./quickAdd";
 import { sessionize, type StudyMode, type StudyPrefs } from "./study";
@@ -60,6 +60,7 @@ export type BusyBlock = { day: number; startMin: number; endMin: number; title: 
 /** Timed events (repeats expanded) in the `days` days from `from`, as minutes into each day: onboarding's "already busy" grid. */
 export function busyBlocks(events: readonly CalendarEvent[], from: Date, days: number): BusyBlock[] {
   const to = new Date(from.getTime() + days * 86_400_000);
+  const fromDay = toLocalDate(from);
   const out: BusyBlock[] = [];
   for (const e of events) {
     if (e.deletedAt) continue;
@@ -67,7 +68,7 @@ export function busyBlocks(events: readonly CalendarEvent[], from: Date, days: n
     for (const s of sched) {
       if (s.kind !== "timed") continue;
       const [a, b] = [new Date(s.start), new Date(s.end)];
-      const day = Math.floor((new Date(a.getFullYear(), a.getMonth(), a.getDate()).getTime() - from.getTime()) / 86_400_000 + 0.5);
+      const day = daysBetween(fromDay, toLocalDate(a));
       if (day < 0 || day >= days) continue;
       const startMin = a.getHours() * 60 + a.getMinutes();
       out.push({ day, startMin, endMin: Math.min(24 * 60, startMin + Math.max(15, Math.round((b.getTime() - a.getTime()) / 60_000))), title: e.title });

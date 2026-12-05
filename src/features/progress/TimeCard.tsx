@@ -3,12 +3,13 @@ import { addDaysLocal, formatMinutes, todayLocal } from "../../domain/dates";
 import { estimateAccuracy, focusBreakdown, type TimeRow } from "../../domain/timeReport";
 import { useData } from "../../stores/data";
 import { useFocus } from "../../stores/focus";
+import { useMyTasks } from "../../stores/members";
 
 const DAYS = 30;
 
 /** Time (FEAT-11): focus by list and tag over 30 days, and how long finished tasks took against their estimate. Plain numbers. */
 export function TimeCard() {
-  const tasks = useData((s) => s.tasks);
+  const tasks = useMyTasks();
   const lists = useData((s) => s.lists);
   const tags = useData((s) => s.tags);
   const sessions = useFocus((s) => s.sessions);

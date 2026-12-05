@@ -1,6 +1,6 @@
 import { useDroppable, useDraggable } from "@dnd-kit/core";
 import { ChevronRight, type LucideIcon, MoreHorizontal } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { isViewId } from "../../domain/settings";
 import { SMART_LISTS, type SmartListId, type TaskList } from "../../domain/types";
 import { justDragged, type DragData, type DropData } from "../../lib/dnd";
@@ -54,10 +54,10 @@ export function NavItem(props: {
       >
         <span className="ni-icon">{props.icon}</span>
         <span className="ni-label">{props.label}</span>
-        {props.badge && (props.menu ? <span className="flex items-center group-hover/nav:opacity-0 group-focus-within/nav:opacity-0 [@media(hover:none)]:hidden">{props.badge}</span> : props.badge)}
+        {props.badge && (props.menu ? <span className="flex shrink-0 items-center gap-1.5 group-hover/nav:opacity-0 group-focus-within/nav:opacity-0 [@media(hover:none)]:hidden">{props.badge}</span> : props.badge)}
         {props.hint && <span className="ni-n">{props.hint}</span>}
         {props.count ? (
-          <span key={props.count} className={`ni-n anim-count ${props.menu ? "group-hover/nav:opacity-0 group-focus-within/nav:opacity-0 [@media(hover:none)]:hidden" : ""}`}>
+          <span key={props.count} className={`ni-n anim-count shrink-0 ${props.menu ? "group-hover/nav:opacity-0 group-focus-within/nav:opacity-0 [@media(hover:none)]:hidden" : ""}`}>
             {props.count}
           </span>
         ) : null}
@@ -92,15 +92,25 @@ export function SectionHeader({ label, open, onToggle, actions, tour }: { label:
   );
 }
 
-export function InlineName({ initial, onDone }: { initial: string; onDone: (v: string | null) => void }) {
+export function InlineName({ initial, onDone, label = "Name" }: { initial: string; onDone: (v: string | null) => void; label?: string }) {
+  const done = useRef(false);
+  const finish = (v: string | null) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(v);
+  };
   return (
     <input
       autoFocus
+      aria-label={label}
       defaultValue={initial}
-      onBlur={(e) => onDone(e.target.value.trim() || null)}
+      onBlur={(e) => finish(e.target.value.trim() || null)}
       onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
-        if (e.key === "Escape") onDone(null);
+        if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
+        if (e.key === "Escape") {
+          e.preventDefault();
+          finish(null);
+        }
       }}
       className="input my-0.5"
     />

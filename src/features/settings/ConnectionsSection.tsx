@@ -17,6 +17,7 @@ function Webhook() {
   const [has, setHas] = useState<boolean | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
   const [access, setAccess] = useState<api.Access | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
     api.hasWebhook().then(setHas, () => setHas(null));
@@ -24,16 +25,22 @@ function Webhook() {
   }, []);
   useEffect(load, [load]);
   const changeAccess = async (a: api.Access) => {
+    if (busy) return;
+    setBusy(true);
     try {
       await api.setWebhookScopes(a);
       setAccess(a);
     } catch (e) {
       fail(e, "Couldn't change the access.");
+    } finally {
+      setBusy(false);
     }
   };
 
   const create = async () => {
+    if (busy) return;
     if (has && !(await confirm("Make a new webhook secret?", "The old secret stops working right away.", "Make new"))) return;
+    setBusy(true);
     try {
       const s = await api.createWebhook();
       setSecret(s);
@@ -41,16 +48,22 @@ function Webhook() {
       toast((await copyText(s)) ? "Webhook secret copied. It's shown only once." : "Webhook made. Copy the secret now; it's shown only once.");
     } catch (e) {
       fail(e, "Couldn't make a webhook.");
+    } finally {
+      setBusy(false);
     }
   };
   const remove = async () => {
+    if (busy) return;
     if (!(await confirm("Delete the webhook?", "Anything posting to it stops adding tasks.", "Delete"))) return;
+    setBusy(true);
     try {
       await api.deleteWebhook();
       setHas(false);
       setSecret(null);
     } catch (e) {
       fail(e, "Couldn't delete it.");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -60,16 +73,16 @@ function Webhook() {
         <span className="font-medium">Webhook</span>
         <span className="flex items-center gap-2">
           {has && (
-            <button type="button" className="btn btn-ghost text-danger" onClick={() => void remove()}>
+            <button type="button" disabled={busy} className="btn btn-ghost text-danger" onClick={() => void remove()}>
               Delete
             </button>
           )}
           {has === null ? (
-            <button type="button" className="btn btn-secondary" onClick={load}>
+            <button type="button" disabled={busy} className="btn btn-secondary" onClick={load}>
               Check webhook status
             </button>
           ) : (
-            <button type="button" className="btn btn-secondary" onClick={() => void create()}>
+            <button type="button" disabled={busy} className="btn btn-secondary" onClick={() => void create()}>
               {has ? "Make a new secret" : "Create webhook"}
             </button>
           )}

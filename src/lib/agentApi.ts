@@ -273,7 +273,15 @@ function tags() {
 function liveDescendants(id: string): Task[] {
   const all = Object.values(useData.getState().tasks).filter((t) => !t.deletedAt);
   const out: Task[] = [];
-  const walk = (pid: string) => all.filter((t) => t.parentId === pid).forEach((c) => (out.push(c), walk(c.id)));
+  const seen = new Set<string>([id]);
+  const walk = (pid: string) =>
+    all
+      .filter((t) => t.parentId === pid && !seen.has(t.id))
+      .forEach((c) => {
+        seen.add(c.id);
+        out.push(c);
+        walk(c.id);
+      });
   walk(id);
   return out;
 }
@@ -295,7 +303,15 @@ function restore(id: string) {
   const t = prefixed[0];
   // Subtasks deleted together with it (same moment) come back with it.
   const family = [t.id];
-  const walk = (pid: string) => all.filter((k) => k.parentId === pid && k.deletedAt === t.deletedAt).forEach((k) => (family.push(k.id), walk(k.id)));
+  const seen = new Set<string>([t.id]);
+  const walk = (pid: string) =>
+    all
+      .filter((k) => k.parentId === pid && k.deletedAt === t.deletedAt && !seen.has(k.id))
+      .forEach((k) => {
+        seen.add(k.id);
+        family.push(k.id);
+        walk(k.id);
+      });
   walk(t.id);
   restoreTasks(family);
   return get(t.id);
@@ -631,7 +647,9 @@ export async function answerAgentRequest(p: Request, nonce: string | null): Prom
     if (!grant) throw new AgentError("This connection was removed in Momentum. To connect again, add it under Settings → Connections.");
     touchLocalAgent(grant.id);
     // Handles come from the share's people, which only the server knows: refresh them before a request that names one.
-    if (typeof p.args === "object" && p.args !== null && "assignee" in p.args) await loadMembers().catch(() => undefined);
+    const argsObj = typeof p.args === "object" && p.args !== null ? (p.args as Record<string, unknown>) : null;
+    const fieldsObj = argsObj && typeof argsObj.fields === "object" && argsObj.fields !== null ? (argsObj.fields as Record<string, unknown>) : null;
+    if ((argsObj && "assignee" in argsObj) || (fieldsObj && "assignee" in fieldsObj)) await loadMembers().catch(() => undefined);
     const data = await labelOrigins(await runAgentRequest(p.op, p.args, grant));
     reply = { ok: true, data, revision };
   } catch (err) {

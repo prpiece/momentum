@@ -1,5 +1,6 @@
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { CalendarDays, Clock, Play } from "lucide-react";
+import { useMemo } from "react";
 import { TaskCheckbox } from "../../components/ui/TaskCheckbox";
 import type { CalItem } from "../../domain/calendar";
 import { formatMinutes, formatTime, relativeDayLabel, todayLocal } from "../../domain/dates";
@@ -17,6 +18,22 @@ import { taskMenu } from "../tasks/taskMenu";
 /** The day as a timeline (mock 00): 84px time column, a rail with dots, events grey, work bordered, the NOW block in ink. */
 export function DayTimeline({ entries }: { entries: DayEntry[] }) {
   const timeFormat = useSettings((s) => s.settings.timeFormat);
+  const tasks = useData((s) => s.tasks);
+  const studySession = useMemo(() => {
+    const groups = new Map<string, Task[]>();
+    for (const x of Object.values(tasks)) {
+      if (!x.generatedFrom || x.deletedAt || x.status === "wont_do") continue;
+      const list = groups.get(x.generatedFrom);
+      if (list) list.push(x);
+      else groups.set(x.generatedFrom, [x]);
+    }
+    const out = new Map<string, { index: number; total: number }>();
+    for (const list of groups.values()) {
+      list.sort((a, b) => (a.deadline ?? "").localeCompare(b.deadline ?? "") || a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
+      for (let i = 0; i < list.length; i++) out.set(list[i].id, { index: i + 1, total: list.length });
+    }
+    return out;
+  }, [tasks]);
   const t = (d: Date) => formatTime(d, timeFormat);
   return (
     <div role="list" aria-label="Today's plan" className="flex flex-col">
@@ -25,7 +42,7 @@ export function DayTimeline({ entries }: { entries: DayEntry[] }) {
         const start = e.kind === "item" ? e.item.start! : e.start;
         const key = e.kind === "item" ? e.item.uid : `free:${e.start.toISOString()}`;
         return (
-          <Row key={key} start={start} className="grid grid-cols-[84px_20px_minmax(0,1fr)] items-stretch max-[719px]:grid-cols-[52px_16px_minmax(0,1fr)]">
+          <Row key={key} dropId={key} start={start} className="grid grid-cols-[84px_20px_minmax(0,1fr)] items-stretch max-[719px]:grid-cols-[52px_16px_minmax(0,1fr)]">
             <div className={`text-[12.5px] tabular-nums ${now ? "pt-5 font-semibold text-fg" : e.kind === "free" ? "pt-2 text-muted" : "pt-3.5 text-muted"}`}>{t(start)}</div>
             <div aria-hidden className="relative flex justify-center">
               <span className="absolute inset-y-0 w-px bg-border" />
@@ -39,7 +56,12 @@ export function DayTimeline({ entries }: { entries: DayEntry[] }) {
               ) : e.item.source === "event" ? (
                 <EventBlock item={e.item} time={`${t(e.item.start!)}–${t(e.item.end!)}`} />
               ) : (
-                <WorkBlock item={e.item} now={e.now} time={`${t(e.item.start!)}–${t(e.item.end!)}`} />
+                <WorkBlock
+                  item={e.item}
+                  now={e.now}
+                  time={`${t(e.item.start!)}–${t(e.item.end!)}`}
+                  sessionInfo={studySession.get(e.item.plan?.taskId ?? e.item.id)}
+                />
               )}
             </div>
           </Row>
@@ -50,10 +72,10 @@ export function DayTimeline({ entries }: { entries: DayEntry[] }) {
 }
 
 /** A timeline row is a drop target: dropping an item on it moves that item to the row's start time. */
-function Row({ start, className, children }: { start: Date; className: string; children: React.ReactNode }) {
-  const { setNodeRef, isOver } = useDroppable({ id: `today-row:${start.toISOString()}`, data: { type: "slot", date: todayLocal(), mode: "time", at: start.toISOString() } });
+function Row({ dropId, start, className, children }: { dropId: string; start: Date; className: string; children: React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: `today-row:${dropId}`, data: { type: "slot", date: todayLocal(), mode: "time", at: start.toISOString() } });
   return (
-    <div ref={setNodeRef} className={`${className} ${isOver ? "bg-accent-soft" : ""}`}>
+    <div ref={setNodeRef} role="listitem" className={`${className} ${isOver ? "bg-accent-soft" : ""}`}>
       {children}
     </div>
   );
@@ -70,24 +92,20 @@ function EventBlock({ item, time }: { item: CalItem; time: string }) {
 }
 
 /** "Session 7 of 12" for a study session, the plan chunk for a split task, else when it's due. */
-function metaOf(task: Task, item: CalItem, tasks: Record<string, Task>, session: string): string | null {
-  if (task.generatedFrom) {
-    const all = Object.values(tasks)
-      .filter((x) => x.generatedFrom === task.generatedFrom && !x.deletedAt && x.status !== "wont_do")
-      .sort((a, b) => (a.deadline ?? "").localeCompare(b.deadline ?? "") || a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
+function metaOf(task: Task, item: CalItem, sessionInfo: { index: number; total: number } | undefined, session: string): string | null {
+  if (task.generatedFrom && sessionInfo) {
     const word = session[0].toUpperCase() + session.slice(1);
-    return `${word} ${all.findIndex((x) => x.id === task.id) + 1} of ${all.length}`;
+    return `${word} ${sessionInfo.index} of ${sessionInfo.total}`;
   }
   const chunk = item.title.match(/ (\d+)\/(\d+)$/);
   const parts = [chunk ? `Block ${chunk[1]} of ${chunk[2]}` : null, task.deadline ? `Due ${relativeDayLabel(task.deadline, todayLocal())}` : null].filter(Boolean);
   return parts.length ? parts.join(" · ") : null;
 }
 
-function WorkBlock({ item, now, time }: { item: CalItem; now: boolean; time: string }) {
+function WorkBlock({ item, now, time, sessionInfo }: { item: CalItem; now: boolean; time: string; sessionInfo?: { index: number; total: number } }) {
   const taskId = item.plan?.taskId ?? item.id;
   const key = item.plan ? item.plan.occurrenceKey : item.key;
   const task = useData((s) => s.tasks[taskId]);
-  const tasks = useData((s) => s.tasks);
   const list = useData((s) => (task ? s.lists[task.listId] : undefined));
   const fill = useSettings((s) => s.settings.weekFill);
   const today = todayLocal();
@@ -95,15 +113,13 @@ function WorkBlock({ item, now, time }: { item: CalItem; now: boolean; time: str
   if (!task) return null;
   const done = task.status !== "open";
   const minutes = Math.round((item.end!.getTime() - item.start!.getTime()) / 60_000);
-  const meta = metaOf(task, item, tasks, vocab(fill).session);
+  const meta = metaOf(task, item, sessionInfo, vocab(fill).session);
   const title = item.plan ? task.title : item.title;
   return (
     <div
       ref={setNodeRef}
       {...attributes}
       {...listeners}
-      role="listitem"
-      tabIndex={0}
       data-task-id={task.id}
       onClick={() => openTask(task.id, key)}
       onContextMenu={(e) => openContextMenu(e, taskMenu(task.id, key))}

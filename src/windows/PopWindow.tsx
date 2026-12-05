@@ -1,4 +1,4 @@
-import { Check, Pin } from "lucide-react";
+import { Check, Pin, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { parsePopState, type PopState } from "../domain/popout";
 import { apply, readAppearance } from "../lib/applySettings";
@@ -11,22 +11,37 @@ const view = new URLSearchParams(location.search).get("view") ?? "today";
  */
 export function PopWindow() {
   const [state, setState] = useState<PopState | null>(null);
-  const [onTop, setOnTop] = useState(false);
+  const [onTop, setOnTop] = useState(true);
   useEffect(() => {
-    const a = readAppearance();
-    if (a) apply(a);
+    const sync = () => {
+      const a = readAppearance();
+      if (a) apply(a);
+    };
+    sync();
+    window.addEventListener("storage", sync);
     let off: (() => void)[] = [];
     let disposed = false;
+    let bye: (() => void) | undefined;
+    const onUnload = () => bye?.();
+    window.addEventListener("beforeunload", onUnload);
     void (async () => {
       const { listen, emit } = await import("@tauri-apps/api/event");
       const { getCurrentWindow } = await import("@tauri-apps/api/window");
+      const w = getCurrentWindow();
       const hello = () => void emit("pop:hello", { view });
+      bye = () => void emit("pop:bye", { view });
       off = [
         await listen<unknown>("pop:state", (e) => {
           const s = parsePopState(e.payload);
           if (s && s.view === view) setState(s);
         }),
-        await getCurrentWindow().onFocusChanged(({ payload }) => payload && hello()),
+        await w.onFocusChanged(({ payload }) => {
+          if (payload) {
+            sync();
+            hello();
+          }
+        }),
+        await w.onCloseRequested(() => bye?.()),
       ];
       // Unmounted while registering (StrictMode's double mount): drop these listeners and skip the hello.
       if (disposed) return off.forEach((f) => f());
@@ -34,6 +49,9 @@ export function PopWindow() {
     })();
     return () => {
       disposed = true;
+      window.removeEventListener("storage", sync);
+      window.removeEventListener("beforeunload", onUnload);
+      bye?.();
       off.forEach((f) => f());
     };
   }, []);
@@ -43,6 +61,7 @@ export function PopWindow() {
     await getCurrentWindow().setAlwaysOnTop(!onTop);
     setOnTop(!onTop);
   };
+  const close = async () => (await import("@tauri-apps/api/window")).getCurrentWindow().close();
   const send = async (action: object) => (await import("@tauri-apps/api/event")).emit("mini:action", action);
   return (
     <div className="flex h-full flex-col bg-surface">
@@ -50,6 +69,9 @@ export function PopWindow() {
         <span data-tauri-drag-region className="min-w-0 flex-1 truncate">{state?.title ?? "Momentum"}</span>
         <button type="button" aria-pressed={onTop} title={onTop ? "Stop keeping on top" : "Keep on top"} aria-label="Keep on top" className={`btn btn-ghost icon-btn ${onTop ? "text-accent-text" : "text-muted"}`} onClick={() => void pin()}>
           <Pin size={14} />
+        </button>
+        <button type="button" title="Close" aria-label="Close window" className="btn btn-ghost icon-btn text-muted" onClick={() => void close()}>
+          <X size={14} />
         </button>
       </header>
       <div className="min-h-0 flex-1 overflow-auto px-2 py-2">
@@ -60,7 +82,7 @@ export function PopWindow() {
         ) : (
           <ul className="space-y-0.5">
             {state.tasks.map((t) => (
-              <li key={t.id} className="flex h-[var(--row)] items-center gap-2.5 rounded-control px-2 hover:bg-surface-2">
+              <li key={t.key ?? t.id} className="flex h-[var(--row)] items-center gap-2.5 rounded-control px-2 hover:bg-surface-2">
                 <button type="button" role="checkbox" aria-checked={false} aria-label={`Complete ${t.title}`} className="check" onClick={(e) => e.detail < 2 && void send({ type: "toggle", id: t.id, key: t.key })}>
                   <Check strokeWidth={2.75} />
                 </button>

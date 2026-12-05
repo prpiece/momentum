@@ -2,9 +2,9 @@ import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronRight, MoreHorizontal, Plus } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
-import { planInputs } from "../../domain/autoPlan";
+import { nextBlock, planInputs } from "../../domain/autoPlan";
 import { droppedSchedule } from "../../domain/calendar";
 import { rowStatus } from "../../domain/courseStats";
 import { freeMinutes, loadOf, suggestMove, type LoadItem } from "../../domain/dayLoad";
@@ -206,17 +206,43 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
   };
 
   const taskIds = useMemo(() => rows.flatMap((r) => (r.kind === "task" ? [r.row.vm.task.id] : [])), [rows]);
+  const sortableItems = useMemo(() => taskIds.map((id) => `${container}:${id}`), [taskIds, container]);
 
-  const onClick: RowClick = (id, e) => {
-    const sel = useUi.getState().selection;
-    if (e.ctrlKey || e.metaKey) return setSelection(sel.includes(id) ? sel.filter((s) => s !== id) : [...sel, id]);
-    if (e.shiftKey && sel.length) {
-      // An anchor that's no longer in this list (filtered or scrolled out of the view) starts the range at the clicked row.
-      return setSelection(rangeBetween(taskIds, sel[sel.length - 1], id));
+  // Precompute blocking counts and next planned block once per view render (avoids O(N^2) per TaskRow).
+  const blockingById = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const t of Object.values(tasks)) {
+      if (!t.deletedAt && t.status === "open" && t.waiting?.kind === "task") {
+        map.set(t.waiting.taskId, (map.get(t.waiting.taskId) ?? 0) + 1);
+      }
     }
-    setSelection([id]);
-    openTask(id, derived.byId.get(id)?.key ?? null);
-  };
+    return map;
+  }, [tasks]);
+  const plannedByKey = useMemo(() => {
+    const nowIso = new Date().toISOString();
+    const map = new Map<string, NonNullable<ReturnType<typeof nextBlock>>>();
+    for (const b of Object.values(planBlocks)) {
+      if (b.end <= nowIso) continue;
+      const k = `${b.taskId}|${b.occurrenceKey ?? ""}`;
+      const prev = map.get(k);
+      if (!prev || b.start < prev.start) map.set(k, b);
+    }
+    return map;
+  }, [planBlocks]);
+
+  const onClick: RowClick = useCallback(
+    (id, e) => {
+      const sel = useUi.getState().selection;
+      if (e.ctrlKey || e.metaKey) return setSelection(sel.includes(id) ? sel.filter((s) => s !== id) : [...sel, id]);
+      if (e.shiftKey && sel.length) {
+        // An anchor that's no longer in this list (filtered or scrolled out of the view) starts the range at the clicked row.
+        return setSelection(rangeBetween(taskIds, sel[sel.length - 1], id));
+      }
+      setSelection([id]);
+      openTask(id, derived.byId.get(id)?.key ?? null);
+    },
+    [taskIds, derived],
+  );
 
   const scroller = useRef<HTMLDivElement>(null);
   const virtual = useVirtualizer({
@@ -229,7 +255,7 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
 
   return (
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto pb-24" role="list" onKeyDown={onKeyDown} aria-label={spec.title}>
-      <SortableContext items={taskIds.map((id) => `${container}:${id}`)} strategy={verticalListSortingStrategy}>
+      <SortableContext items={sortableItems} strategy={verticalListSortingStrategy}>
         {/* Centred page column; the scrollbar stays at the window edge. */}
         <div className={props.flush ? "" : "mx-auto max-w-[var(--content-max)] px-[calc(var(--gutter)-8px)]"}>
         <div style={{ height: virtual.getTotalSize(), position: "relative" }}>
@@ -259,7 +285,19 @@ export function TaskListView(props: { spec: TaskViewSpec; vms: TaskVM[]; derived
                 ) : r.kind === "newSection" ? (
                   <NewSection listId={r.listId} />
                 ) : (
-                  <TaskRow row={r.row} parent={r.parent} container={container} reorderable={reorderable} movesByDate={byDate} dayOrder={dayView} showList={!spec.list} table={r.table} onClick={onClick} />
+                  <TaskRow
+                    row={r.row}
+                    parent={r.parent}
+                    container={container}
+                    reorderable={reorderable}
+                    movesByDate={byDate}
+                    dayOrder={dayView}
+                    showList={!spec.list}
+                    table={r.table}
+                    blocking={blockingById.get(r.row.vm.task.id) ?? 0}
+                    planned={r.row.vm.task.status === "open" && r.row.vm.schedule.kind !== "timed" ? (plannedByKey.get(`${r.row.vm.task.id}|${r.row.vm.key ?? ""}`) ?? null) : null}
+                    onClick={onClick}
+                  />
                 )}
               </div>
             );
@@ -329,7 +367,7 @@ function GroupHeader(props: { id: string; label: string; count: number; toggleKe
               setRenaming(false);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
               if (e.key === "Escape") setRenaming(false);
             }}
           />

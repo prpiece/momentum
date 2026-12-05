@@ -51,8 +51,10 @@ export function inSmartList(id: SmartListId, vm: TaskVM, today: LocalDate): bool
       return t.listId === INBOX_ID;
     case "today":
       // Overdue items stay visible in Today until handled; so do deadlines that have come and a person's follow-up.
-      if (waiting || vm.schedule.kind === "someday") return false;
-      return (dayOf(vm) !== null && dayOf(vm)! <= today) || (t.deadline !== null && t.deadline <= today) || followUpDue(t.waiting, today);
+      if (waiting) return false;
+      if (followUpDue(t.waiting, today)) return true;
+      if (vm.schedule.kind === "someday") return false;
+      return (dayOf(vm) !== null && dayOf(vm)! <= today) || (t.deadline !== null && t.deadline <= today);
     case "upcoming":
       // Not also in Today through a deadline or a follow-up that has come (HAB-11).
       return !waiting && dayOf(vm) !== null && dayOf(vm)! > today && !(t.deadline !== null && t.deadline <= today) && !followUpDue(t.waiting, today);
@@ -114,10 +116,12 @@ function dateKey(vm: TaskVM): string {
 /** `saved`: a view's own Manual order (task ids); tasks it doesn't list follow, by their usual order (D331). */
 export function sortVMs(vms: readonly TaskVM[], sortBy: SortBy, saved?: readonly string[]): TaskVM[] {
   const rank = new Map(saved?.map((id, i) => [id, i]));
+  const dates = sortBy === "date" || sortBy === "priority" ? new Map(vms.map((vm) => [vm, dateKey(vm)])) : null;
+  const dk = (vm: TaskVM) => dates?.get(vm) ?? "";
   const cmp: Record<SortBy, (a: TaskVM, b: TaskVM) => number> = {
     manual: (a, b) => (rank.get(a.task.id) ?? Infinity) - (rank.get(b.task.id) ?? Infinity) || a.task.sortOrder - b.task.sortOrder,
-    date: (a, b) => dateKey(a).localeCompare(dateKey(b)) || b.task.priority - a.task.priority,
-    priority: (a, b) => b.task.priority - a.task.priority || dateKey(a).localeCompare(dateKey(b)),
+    date: (a, b) => dk(a).localeCompare(dk(b)) || b.task.priority - a.task.priority,
+    priority: (a, b) => b.task.priority - a.task.priority || dk(a).localeCompare(dk(b)),
     created: (a, b) => b.task.createdAt.localeCompare(a.task.createdAt),
     title: (a, b) => a.task.title.localeCompare(b.task.title, undefined, { sensitivity: "base" }),
   };

@@ -99,7 +99,7 @@ export type ItemSources = {
 /** Every task and event (occurrence) touching [from, to], as calendar items. */
 export function calendarItems(src: ItemSources, from: LocalDate, to: LocalDate): CalItem[] {
   const fromD = fromLocalDate(from);
-  const toD = atLocalTime(to, "23:59");
+  const toD = new Date(fromLocalDate(addDaysLocal(to, 1)).getTime() - 1);
   const inRange = (i: CalItem) => i.endDate >= from && i.startDate <= to;
   const out: CalItem[] = [];
 
@@ -137,7 +137,7 @@ export function calendarItems(src: ItemSources, from: LocalDate, to: LocalDate):
       provider: e.link?.provider,
     };
     // Multi-day all-day events: look back far enough to catch ones that started earlier.
-    const lookback = fromLocalDate(addDaysLocal(from, -(e.spanDays - 1)));
+    const lookback = fromLocalDate(addDaysLocal(from, -(Math.max(1, e.spanDays) - 1)));
     const schedules = e.recurrence ? occurrencesBetween(e, lookback, toD) : [{ key: null, schedule: e.schedule }];
     for (const o of schedules) {
       const item = itemOf({ ...base, key: o.key }, o.schedule, e.spanDays);
@@ -305,7 +305,8 @@ export function resizedSchedule(s: Schedule, edge: "start" | "end", minutes: num
   const m = snap(minutes);
   if (edge === "end") {
     const startMin = minutesInDay(start, day);
-    const endAt = m >= MINUTES_PER_DAY ? atLocalTime(addDaysLocal(day, 1), "00:00") : atLocalTime(day, hhmmOf(Math.max(m, startMin + SNAP)));
+    const endMin = Math.max(m, startMin + SNAP);
+    const endAt = endMin >= MINUTES_PER_DAY ? atLocalTime(addDaysLocal(day, 1), "00:00") : atLocalTime(day, hhmmOf(endMin));
     return { kind: "timed", start: s.start, end: endAt.toISOString() };
   }
   const endMin = minutesInDay(end, day);

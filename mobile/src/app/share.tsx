@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, ScrollView, Share as NativeShare, View } from "react-native";
 import { inviteUrl } from "@core/domain/invite";
+import { INBOX_ID } from "@core/domain/types";
 import { useSync } from "@core/lib/sync/engine";
 import * as api from "@core/lib/sync/social";
 import { useData } from "@core/stores/data";
@@ -23,8 +24,9 @@ export default function ShareScreen() {
   const shares = useSocial((s) => s.shares);
   const lists = useData((s) => s.lists);
   const folders = useData((s) => s.folders);
+  const target = id ? (kind === "folder" ? folders[id] : lists[id]) : undefined;
   const share = useMemo(() => shares.find((x) => x.kind === kind && x.containerId === id && x.status === "active"), [shares, kind, id]);
-  const name = (kind === "folder" ? folders[id]?.name : lists[id]?.name) ?? "Shared";
+  const name = target?.name ?? "Shared";
   const [members, setMembers] = useState<api.Member[] | null>(null);
   const [failed, setFailed] = useState(false);
   const shareId = share?.shareId;
@@ -37,8 +39,18 @@ export default function ShareScreen() {
   }, [shareId]);
   useEffect(() => void reload(), [reload]);
 
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace("/"));
   const owner = share?.role === "owner";
-  const back = { label: name, onPress: () => router.back() };
+  const back = { label: name, onPress: goBack };
+  if (!id || !target || (kind === "list" && id === INBOX_ID))
+    return (
+      <View style={{ flex: 1 }}>
+        <PageHeader title="Share" back={back} />
+        <Text variant="secondary" style={{ color: c.fg2, paddingHorizontal: GUTTER }}>
+          {kind === "list" && id === INBOX_ID ? "Inbox can't be shared." : `This ${kind} couldn't be found.`}
+        </Text>
+      </View>
+    );
   if (!me)
     return (
       <View style={{ flex: 1 }}>
@@ -64,12 +76,12 @@ export default function ShareScreen() {
   const leave = () =>
     Alert.alert(`Leave “${name}”?`, "Its tasks leave your phone on the next sync.", [
       { text: "Cancel", style: "cancel" },
-      { text: "Leave", style: "destructive", onPress: async () => (await run(() => act(() => api.removeMember(share.shareId, me).then(() => true), true))) && router.back() },
+      { text: "Leave", style: "destructive", onPress: async () => (await run(() => act(() => api.removeMember(share.shareId, me).then(() => true), true))) && goBack() },
     ]);
   const stop = () =>
     Alert.alert(`Stop sharing “${name}”?`, "Everyone else loses access. Your tasks stay.", [
       { text: "Cancel", style: "cancel" },
-      { text: "Stop sharing", style: "destructive", onPress: async () => (await run(() => act(() => api.deleteShare(share.shareId).then(() => true), true))) && router.back() },
+      { text: "Stop sharing", style: "destructive", onPress: async () => (await run(() => act(() => api.deleteShare(share.shareId).then(() => true), true))) && goBack() },
     ]);
   const chooseRole = (title: string) =>
     choose<"editor" | "viewer">(title, [

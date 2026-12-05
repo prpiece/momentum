@@ -11,13 +11,44 @@ import type { LocalDate, Task, WeekStart } from "./types";
  */
 export type RowStatus = { label: string; tone: "grey" | "danger" | "open"; done: number; total: number };
 
+const kidsCache = new WeakMap<Readonly<Record<string, Task>>, Map<string, Task[]>>();
+function kidsByParent(tasks: Readonly<Record<string, Task>>): Map<string, Task[]> {
+  let m = kidsCache.get(tasks);
+  if (!m) {
+    m = new Map();
+    for (const k of Object.values(tasks)) {
+      if (!k.parentId || k.deletedAt || k.generatedFrom === k.parentId) continue;
+      let arr = m.get(k.parentId);
+      if (!arr) m.set(k.parentId, (arr = []));
+      arr.push(k);
+    }
+    kidsCache.set(tasks, m);
+  }
+  return m;
+}
+
+const planByTaskCache = new WeakMap<readonly PlanBlockRecord[], Map<string, PlanBlockRecord[]>>();
+function planByTask(plan: readonly PlanBlockRecord[]): Map<string, PlanBlockRecord[]> {
+  let m = planByTaskCache.get(plan);
+  if (!m) {
+    m = new Map();
+    for (const b of currentBlocks(plan)) {
+      let arr = m.get(b.taskId);
+      if (!arr) m.set(b.taskId, (arr = []));
+      arr.push(b);
+    }
+    planByTaskCache.set(plan, m);
+  }
+  return m;
+}
+
 /**
  * Status: the deadline's track (On track, Behind by 1, Done...) when it has one, else Planned when auto-plan has a
  * block ahead of it, else Not planned. Progress: sessions or blocks done of all, else subtasks, else none (total 0).
  */
 export function rowStatus(task: Task, tasks: Readonly<Record<string, Task>>, plan: readonly PlanBlockRecord[], now: Date): RowStatus {
   const t = deadlineTrack(task, tasks, plan, now);
-  const kids = Object.values(tasks).filter((k) => k.parentId === task.id && !k.deletedAt && k.generatedFrom !== task.id);
+  const kids = kidsByParent(tasks).get(task.id) ?? [];
   const progress = t.kind === "track" && t.total > 0 ? { done: t.done, total: t.total } : { done: kids.filter((k) => k.status === "done").length, total: kids.length };
   if (task.status === "done") return { label: "Done", tone: "grey", ...progress };
   if (t.kind === "track") {
@@ -27,7 +58,7 @@ export function rowStatus(task: Task, tasks: Readonly<Record<string, Task>>, pla
     return { label, tone: t.state === "behind" || t.state === "passed" ? "danger" : "grey", ...progress };
   }
   const nowIso = now.toISOString();
-  const ahead = currentBlocks(plan).some((b) => b.taskId === task.id && b.end > nowIso);
+  const ahead = (planByTask(plan).get(task.id) ?? []).some((b) => b.end > nowIso);
   return { label: ahead ? "Planned" : "Not planned", tone: ahead ? "grey" : "open", ...progress };
 }
 

@@ -12,8 +12,9 @@ import { dayOf, isOverdue, sortVMs, topLevelIn, type TaskVM } from "../../domain
 import { PRIORITIES, PRIORITY_LABEL, type Priority, type QuadrantColors } from "../../domain/types";
 import { justDragged, onDrop, rowKeys } from "../../lib/dnd";
 import { withUndo } from "../../stores/undo";
-import { updateTask, useData, type NewTask } from "../../stores/data";
+import { canEdit, updateTask, useData, type NewTask } from "../../stores/data";
 import { useSettings } from "../../stores/settings";
+import { useSocial } from "../../stores/social";
 import { openContextMenu, openTask, useUi } from "../../stores/ui";
 import { editTask, toggleDone } from "../tasks/actions";
 import { InlineAdd } from "../tasks/InlineAdd";
@@ -31,7 +32,7 @@ const LABEL: Record<Quadrant, { name: string; line: string }> = {
 };
 
 /** Move tasks into a quadrant (drop handler and the keyboard menu entries share it). */
-function moveToQuadrant(ids: string[], q: Quadrant) {
+async function moveToQuadrant(ids: string[], q: Quadrant) {
   const { tasks, lists } = useData.getState();
   const rules = useSettings.getState().settings.matrix;
   const today = todayLocal();
@@ -41,19 +42,22 @@ function moveToQuadrant(ids: string[], q: Quadrant) {
   const plain = vms.filter((v) => !series.includes(v));
   if (plain.length)
     withUndo(`Moved to ${QUADRANT_INFO[q].title}`, () => plain.forEach((v) => updateTask(v.task.id, patchForQuadrant(v, q, today, rules))));
-  // Recurring tasks whose date must change go through the scope prompt.
-  for (const v of series) void editTask(v.task.id, patchForQuadrant(v, q, today, rules), v.key);
+  // Recurring tasks whose date must change go through the scope prompt sequentially.
+  for (const v of series) await editTask(v.task.id, patchForQuadrant(v, q, today, rules), v.key);
 }
 
 onDrop("quadrant", (drag, drop) => {
   if (drag.type !== "task") return;
   const sel = useUi.getState().selection;
-  moveToQuadrant(sel.includes(drag.id) ? sel : [drag.id], drop.q);
+  void moveToQuadrant(sel.includes(drag.id) ? sel : [drag.id], drop.q);
 });
 
 /** Matrix mode of a task view (D164): that view's open tasks, subtasks folded into their parent's card when it's here too (D196). New tasks get the view's defaults. */
 export function MatrixView({ vms, defaults }: { vms: readonly TaskVM[]; defaults: Partial<NewTask> }) {
   const rules = useSettings((s) => s.settings.matrix);
+  const shares = useSocial((s) => s.shares);
+  const listId = defaults.listId;
+  const editable = useMemo(() => (listId ? canEdit(listId) : true), [listId, shares]);
   const today = todayLocal();
   const groups = useMemo(() => {
     const out: Record<Quadrant, TaskVM[]> = { 1: [], 2: [], 3: [], 4: [] };
@@ -74,8 +78,8 @@ export function MatrixView({ vms, defaults }: { vms: readonly TaskVM[]; defaults
         {([[1, 2, "Important"], [3, 4, "Not important"]] as const).map(([a, b, row]) => (
           <div key={row} className="contents">
             <span className="self-center text-[length:var(--fs-xs)] font-semibold text-muted [text-orientation:mixed] [transform:rotate(180deg)] [writing-mode:vertical-rl] max-[719px]:hidden">{row}</span>
-            <QuadrantPanel q={a} items={groups[a]} defaults={defaults} />
-            <QuadrantPanel q={b} items={groups[b]} defaults={defaults} />
+            <QuadrantPanel q={a} items={groups[a]} defaults={defaults} editable={editable} />
+            <QuadrantPanel q={b} items={groups[b]} defaults={defaults} editable={editable} />
           </div>
         ))}
       </div>
@@ -83,7 +87,7 @@ export function MatrixView({ vms, defaults }: { vms: readonly TaskVM[]; defaults
   );
 }
 
-function QuadrantPanel({ q, items, defaults }: { q: Quadrant; items: TaskVM[]; defaults: Partial<NewTask> }) {
+function QuadrantPanel({ q, items, defaults, editable }: { q: Quadrant; items: TaskVM[]; defaults: Partial<NewTask>; editable: boolean }) {
   const info = QUADRANT_INFO[q];
   const rules = useSettings((s) => s.settings.matrix);
   const menu = useMenu();
@@ -122,12 +126,14 @@ function QuadrantPanel({ q, items, defaults }: { q: Quadrant; items: TaskVM[]; d
         ))}
         {!items.length && <li className="px-1 py-2 text-[length:var(--fs-sm)] text-muted">Drop tasks here</li>}
       </ul>
-      <InlineAdd
-        defaults={quadrantDefaults}
-        placeholder={`+ Add to ${info.title}`}
-        label={`Add task to ${info.title}`}
-        className="mt-1 h-8 shrink-0 rounded-control border border-transparent bg-transparent px-2 text-[length:var(--fs-sm)] outline-none placeholder:text-muted hover:bg-surface-2 focus-visible:border-accent-text focus-visible:bg-surface focus-visible:shadow-[var(--focus-ring-input)] focus-visible:outline-none"
-      />
+      {editable && (
+        <InlineAdd
+          defaults={quadrantDefaults}
+          placeholder={`+ Add to ${info.title}`}
+          label={`Add task to ${info.title}`}
+          className="mt-1 h-8 shrink-0 rounded-control border border-transparent bg-transparent px-2 text-[length:var(--fs-sm)] outline-none placeholder:text-muted hover:bg-surface-2 focus-visible:border-accent-text focus-visible:bg-surface focus-visible:shadow-[var(--focus-ring-input)] focus-visible:outline-none"
+        />
+      )}
     </section>
   );
 }
@@ -145,7 +151,7 @@ function MatrixItem({ vm }: { vm: TaskVM }) {
       {...attributes}
       {...listeners}
       onClick={() => !justDragged() && openTask(t.id, vm.key)}
-      onContextMenu={(e) => openContextMenu(e, [...taskMenu(t.id, vm.key), "sep", ...QUADRANTS.map((q) => ({ label: `Move to ${QUADRANT_INFO[q].title}`, icon: <ArrowRightLeft size={14} />, run: () => moveToQuadrant([t.id], q) }))])}
+      onContextMenu={(e) => openContextMenu(e, [...taskMenu(t.id, vm.key), "sep", ...QUADRANTS.map((q) => ({ label: `Move to ${QUADRANT_INFO[q].title}`, icon: <ArrowRightLeft size={14} />, run: () => void moveToQuadrant([t.id], q) }))])}
       onKeyDown={rowKeys(() => openTask(t.id, vm.key), listeners?.onKeyDown)}
       className={`flex min-h-9 cursor-grab items-center gap-2.5 rounded-control border border-border px-2.5 py-1.5 text-[length:var(--fs-sm)] ${selected ? "bg-accent-soft" : "hover:bg-surface-2"} ${isDragging ? "opacity-40" : ""}`}
     >
@@ -261,6 +267,16 @@ function RulesEditor() {
   const rules = useSettings((s) => s.settings.matrix);
   const update = useSettings((s) => s.update);
   const menu = useMenu();
+  const [draft, setDraft] = useState<string | null>(null);
+  const commitDays = () => {
+    if (draft === null) return;
+    const trimmed = draft.trim();
+    if (trimmed !== "") {
+      const n = Math.round(Number(trimmed));
+      if (Number.isFinite(n)) update({ matrix: { ...rules, urgentDays: Math.min(30, Math.max(0, n)) } });
+    }
+    setDraft(null);
+  };
   const toggle = (p: Priority) => {
     const next = rules.importantPriorities.includes(p) ? rules.importantPriorities.filter((x) => x !== p) : [...rules.importantPriorities, p].sort();
     if (next.length === 0 || next.length === PRIORITIES.length) return; // keep the rules satisfiable
@@ -268,11 +284,11 @@ function RulesEditor() {
   };
   return (
     <>
-      <button ref={menu.anchor} type="button" onClick={menu.toggle} className="btn btn-ghost btn-sm">
+      <button ref={menu.anchor} type="button" aria-haspopup="dialog" aria-expanded={menu.open} onClick={menu.toggle} className="btn btn-ghost btn-sm">
         <Settings2 size={15} /> Rules &amp; colours
       </button>
       {menu.open && (
-        <Popover anchor={menu.anchor} onClose={menu.close} align="end" className="max-h-[80vh] w-72 overflow-y-auto p-4">
+        <Popover anchor={menu.anchor} onClose={() => (commitDays(), menu.close())} align="end" className="max-h-[80vh] w-72 overflow-y-auto p-4">
           <h3 className="text-sm font-semibold">Important means priority…</h3>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {[...PRIORITIES].reverse().map((p) => (
@@ -293,11 +309,16 @@ function RulesEditor() {
               type="number"
               min={0}
               max={30}
-              value={rules.urgentDays}
+              value={draft ?? String(rules.urgentDays)}
               onChange={(e) => {
-                const n = Math.round(Number(e.target.value));
+                const v = e.target.value;
+                setDraft(v);
+                if (v.trim() === "") return;
+                const n = Math.round(Number(v));
                 if (Number.isFinite(n) && n >= 0 && n <= 30) update({ matrix: { ...rules, urgentDays: n } });
               }}
+              onBlur={commitDays}
+              onKeyDown={(e) => e.key === "Enter" && commitDays()}
               aria-label="Urgent within days"
               className="input w-16"
             />

@@ -28,7 +28,7 @@ export function parseLegacyCountdown(r: Row): CalendarEvent | null {
     source: "local",
     subscriptionId: null,
     countdown: r.direction === "since" ? "since" : "until",
-    pinned: r.pinned === 1,
+    pinned: r.pinned === 1 || r.pinned === true,
     createdAt: at,
     updatedAt: at,
     deletedAt: null,

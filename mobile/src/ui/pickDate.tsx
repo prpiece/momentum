@@ -1,9 +1,10 @@
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal, Platform, Pressable, StyleSheet, View } from "react-native";
 import { create } from "zustand";
 import { useColors } from "@/theme";
 import { Text } from "./kit";
+import { waitForAskDismiss } from "./Sheet";
 
 type Ask = { mode: "date" | "time"; value: Date; resolve: (d: Date | null) => void };
 const useAsk = create<{ ask: Ask | null }>(() => ({ ask: null }));
@@ -14,8 +15,10 @@ export function pickDate(mode: "date" | "time", value: Date): Promise<Date | nul
     if (Platform.OS === "android")
       DateTimePickerAndroid.open({ mode, value, is24Hour: undefined, onChange: (e, d) => resolve(e.type === "set" && d ? d : null) });
     else {
-      useAsk.getState().ask?.resolve(null); // a new pick replaces an open one; the replaced caller resolves null instead of hanging (MOB-06)
-      useAsk.setState({ ask: { mode, value, resolve } });
+      void waitForAskDismiss().then(() => {
+        useAsk.getState().ask?.resolve(null); // a new pick replaces an open one; the replaced caller resolves null instead of hanging (MOB-06)
+        useAsk.setState({ ask: { mode, value, resolve } });
+      });
     }
   });
 }
@@ -25,6 +28,7 @@ export function PickerHost() {
   const c = useColors();
   const ask = useAsk((s) => s.ask);
   const [value, setValue] = useState<Date | null>(null);
+  useEffect(() => setValue(null), [ask]);
   if (!ask) return null;
   const close = (d: Date | null) => {
     ask.resolve(d);
@@ -35,7 +39,7 @@ export function PickerHost() {
     <Modal transparent animationType="slide" onRequestClose={() => close(null)}>
       <Pressable style={s.scrim} onPress={() => close(null)} />
       <View style={[s.sheet, { backgroundColor: c.raised }]}>
-        <DateTimePicker mode={ask.mode} value={value ?? ask.value} display={ask.mode === "date" ? "inline" : "spinner"} onChange={(_, d) => d && setValue(d)} />
+        <DateTimePicker mode={ask.mode} value={value ?? ask.value} display={ask.mode === "date" ? "inline" : "spinner"} themeVariant={c.mode} onChange={(_, d) => d && setValue(d)} />
         <View style={s.buttons}>
           <Pressable onPress={() => close(null)} style={s.button}>
             <Text style={{ color: c.fg2, fontSize: 16 }}>Cancel</Text>

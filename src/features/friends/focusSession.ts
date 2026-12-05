@@ -23,9 +23,16 @@ function endOfRunning(): number | null {
 
 /** Tells the server about the running session. `force` sends even when nothing changed (after turning sharing on). */
 export function publishFocus(force = false) {
-  if (!useSync.getState().account) return;
+  const account = useSync.getState().account;
   const t = useFocus.getState().timer;
-  if (t.status === "idle" && joinEnd) (joinEnd = null), clearTimeout(joinTimer);
+  if ((t.status === "idle" || !account) && joinEnd) {
+    joinEnd = null;
+    clearTimeout(joinTimer);
+  }
+  if (!account) {
+    last = "";
+    return;
+  }
   const end = endOfRunning();
   const key = end ? String(Math.round(end / 1000)) : "";
   if (key === last && !force) return;
@@ -55,17 +62,22 @@ function publishAvatar() {
   });
 }
 
+const MAX_JOIN_MS = 24 * 60 * 60_000;
+
 /** Starts your own session ending when theirs does. */
 export function joinFocus(endsAt: string) {
-  const end = Date.parse(endsAt);
+  const rawEnd = Date.parse(endsAt);
   const t = useFocus.getState().timer;
   if (t.status === "running" || t.status === "paused") return toast("Finish or stop your current session first.");
-  if (!(end > Date.now())) return toast("That session has just ended.");
+  const now = Date.now();
+  if (!(rawEnd > now)) return toast("That session has just ended.");
+  const delay = Math.min(rawEnd - now, MAX_JOIN_MS);
+  const end = now + delay;
   joinEnd = end;
   startFocus("stopwatch", null);
   clearTimeout(joinTimer);
   joinTimer = setTimeout(() => {
     if (joinEnd === end && useFocus.getState().timer.status !== "idle") stopFocus();
     joinEnd = null;
-  }, end - Date.now());
+  }, delay);
 }

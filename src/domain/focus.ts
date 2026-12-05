@@ -64,7 +64,7 @@ export function nextPhase(s: Active, c: PomodoroConfig): { phase: Phase; round: 
 
 /** Move on to the next phase (auto when time's up, or "skip"). Returns the focus session if one just ended. */
 export function advance(s: TimerState, now: number, c: PomodoroConfig, newId: string): { state: TimerState; session: FocusSession | null } {
-  if (s.status === "idle" || s.status === "done") return { state: s, session: null };
+  if (s.status === "idle" || s.status === "done" || s.mode !== "pomodoro") return { state: s, session: null };
   const session = s.phase === "focus" ? sessionOf(s, now, c, newId) : null;
   const focusMs = s.focusMs + (session ? session.seconds * 1000 : 0);
   if (s.phase === "focus" && s.cycles.kind === "finite" && s.round >= s.cycles.count) {

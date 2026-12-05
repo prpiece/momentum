@@ -16,6 +16,7 @@ export { nameKey } from "../../../src/domain/fuzzy";
 export { eventToRow, folderToRow, listToRow, parseActivity, parseEvent, parseFolder, parseList, parsePlanBlock, parseTag, parseTask, taskToRow } from "../../../src/db/rows";
 export { habitToRow, parseCheckin, parseHabit } from "../../../src/db/habitRows";
 export { derive, inSmartList, matchScore, sortVMs } from "../../../src/domain/taskViews";
+export { EVERYTHING } from "../../../src/domain/assignee";
 export type { TaskVM } from "../../../src/domain/taskViews";
 export { matchesFilter, parseFilter } from "../../../src/domain/filter";
 export { addDaysLocal, atLocalTime, daysBetween, durationMinutes, hhmm, scheduleDate, setDayEndHour, timed, todayLocal, toLocalDate } from "../../../src/domain/dates";

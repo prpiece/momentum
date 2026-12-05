@@ -6,8 +6,8 @@ import * as timer from "../domain/focus";
 import type { FocusMode, FocusSession, TimerState } from "../domain/focus";
 import type { TaskVM } from "../domain/taskViews";
 import { formatMinutes } from "../domain/dates";
-import { uid } from "./data";
-import { keepEdited, serially } from "./keepEdited";
+import { uid, useData } from "./data";
+import { serially, type KeepEdited } from "./keepEdited";
 import { useSettings } from "./settings";
 import { trackDone } from "./analytics";
 import { toast } from "./toast";
@@ -28,10 +28,10 @@ const BEAT_MS = 30_000;
 const AWAY_MS = 2 * 60_000;
 let lastTick = 0;
 
-/** Adds `gapMs` back to the paused timer that started at `sessionStart` and resumes it; a no-op if that timer is gone. */
+/** Adds `gapMs` back to the paused timer that started at `sessionStart` and resumes it; a no-op if that timer is gone or already running. */
 function keepAwayTime(sessionStart: number, gapMs: number) {
   const t = get().timer;
-  if (!isActive(t) || t.sessionStart !== sessionStart) return;
+  if (t.status !== "paused" || t.sessionStart !== sessionStart) return;
   set({ timer: timer.resume({ ...t, accumulatedMs: t.accumulatedMs + gapMs }, Date.now()) });
 }
 let lastBeat = 0;
@@ -65,11 +65,11 @@ async function recoverTimer() {
   await write(["DELETE FROM sync_state WHERE key = $1", [TIMER_KEY]]);
 }
 
-async function load() {
+async function load(keep: KeepEdited) {
   const then = get().sessions;
   const rows = await selectAfterWrites<Row>("SELECT * FROM focus_sessions");
   const loaded = Object.fromEntries(rows.map(parseSession).filter((s): s is FocusSession => !!s).map((s) => [s.id, s]));
-  set({ sessions: keepEdited(loaded, then, get().sessions) });
+  set({ sessions: keep(loaded, then, get().sessions) });
   await recoverTimer();
 }
 export const hydrateFocus = serially(load);
@@ -81,13 +81,40 @@ export const saveSessions = (list: FocusSession[]) => write(...list.map((s) => u
 
 function record(s: FocusSession | null) {
   if (!s) return;
-  set((st) => ({ sessions: { ...st.sessions, [s.id]: s } }));
-  void saveSessions([s]);
+  // Guard against SQLite FK failure if the focused task was purged mid-session or before crash recovery.
+  const { ready, tasks } = useData.getState();
+  const clean = s.taskId && ready && !tasks[s.taskId] ? { ...s, taskId: null } : s;
+  set((st) => ({ sessions: { ...st.sessions, [clean.id]: clean } }));
+  void saveSessions([clean]);
 }
+
+/** Detaches purged task IDs from active timer / focus pick so subsequent saves don't reference deleted tasks. */
+export function clearFocusTasks(ids: ReadonlySet<string>) {
+  const { timer: t, pick } = get();
+  const patch: Partial<State> = {};
+  if (isActive(t) && ((t.taskId && ids.has(t.taskId)) || t.subIds.some((id) => ids.has(id)))) {
+    patch.timer = { ...t, taskId: t.taskId && ids.has(t.taskId) ? null : t.taskId, subIds: t.subIds.filter((id) => !ids.has(id)) };
+  }
+  if ((pick.taskId && ids.has(pick.taskId)) || pick.subIds.some((id) => ids.has(id))) {
+    patch.pick = { taskId: pick.taskId && ids.has(pick.taskId) ? null : pick.taskId, subIds: pick.subIds.filter((id) => !ids.has(id)) };
+  }
+  if (Object.keys(patch).length) set(patch);
+}
+useData.subscribe((s, prev) => {
+  if (!s.ready || s.tasks === prev.tasks) return;
+  const { timer: t, pick } = get();
+  const missing = [isActive(t) ? t.taskId : null, pick.taskId, ...(isActive(t) ? t.subIds : []), ...pick.subIds].filter(
+    (id): id is string => !!id && !s.tasks[id],
+  );
+  if (missing.length) clearFocusTasks(new Set(missing));
+});
 
 const cfg = () => useSettings.getState().settings.pomodoro;
 
-export const startFocus = (mode: FocusMode, taskId: string | null, subIds: string[] = []) => set({ timer: timer.start(mode, taskId, Date.now(), cfg().cycles, subIds) });
+export const startFocus = (mode: FocusMode, taskId: string | null, subIds: string[] = []) => {
+  blockEnd = null;
+  set({ timer: timer.start(mode, taskId, Date.now(), cfg().cycles, subIds) });
+};
 /** Selects a task in Focus without starting the timer; a running timer switches task instead. */
 export const selectFocusTask = (taskId: string | null, subIds: string[] = []) => (isActive(get().timer) ? setFocusTask(taskId, subIds) : set({ pick: { taskId, subIds } }));
 export const pauseFocus = () => set({ timer: timer.pause(get().timer, Date.now()) });
@@ -95,15 +122,13 @@ export const resumeFocus = () => set({ timer: timer.resume(get().timer, Date.now
 export const setFocusTask = (taskId: string | null, subIds: string[] = []) => {
   const t = get().timer;
   if (!isActive(t)) return;
-  // Stopwatch: time so far stays on the old task and the new one starts from zero (HAB-04). ponytail: a pomodoro keeps its phase clock, so it can't be split.
+  // Stopwatch: time so far stays on the old task and the new one always starts from zero (even if < 60s).
   const now = Date.now();
   if (t.mode === "stopwatch" && t.taskId !== taskId) {
     const { session } = timer.stop(t, now, cfg(), uid());
-    if (session) {
-      record(session);
-      set({ timer: { ...t, taskId, subIds, accumulatedMs: 0, sessionStart: now, ...(t.status === "running" ? { runStart: now } : {}) } });
-      return;
-    }
+    if (session) record(session);
+    set({ timer: { ...t, taskId, subIds, accumulatedMs: 0, sessionStart: now, ...(t.status === "running" ? { runStart: now } : {}) } });
+    return;
   }
   set({ timer: { ...t, taskId, subIds } });
 };
@@ -131,7 +156,8 @@ export function tickFocus() {
   lastTick = now;
   const t = get().timer;
   // No tick for minutes = the machine slept or the window was frozen: stop counting at the last tick (HAB-05).
-  if (t.status === "running" && prev && now - prev > AWAY_MS) {
+  // Skip away-pause during Pomodoro breaks so breaks finish naturally after sleep.
+  if (t.status === "running" && prev && now - prev > AWAY_MS && !(t.mode === "pomodoro" && t.phase !== "focus")) {
     set({ timer: timer.pause(t, prev) });
     // The away time is dropped unless "Keep" is pressed in time (HAB-21); the timer stays paused either way.
     const gap = now - prev;
@@ -167,8 +193,8 @@ export function autoStartFocus(openTasks: () => readonly TaskVM[], now = Date.no
   const due = timer.dueAutoFocus(openTasks(), now, lastBlock);
   if (!due) return null;
   lastBlock = due.key;
-  blockEnd = { taskId: due.taskId, end: due.end };
   startFocus("stopwatch", due.taskId);
+  blockEnd = { taskId: due.taskId, end: due.end };
   return due;
 }
 

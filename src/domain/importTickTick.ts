@@ -20,13 +20,20 @@ const instantOf = (s: string): Date | null => {
   return Number.isNaN(d.getTime()) ? null : d;
 };
 
+const dateFormats = new Map<string, Intl.DateTimeFormat | null>();
+
 /** The calendar date an instant has in `timeZone` (an all-day task is stored as midnight in the user's zone). */
 function dateIn(d: Date, timeZone: string): LocalDate {
-  try {
-    return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
-  } catch {
-    return toLocalDate(d);
+  let fmt = dateFormats.get(timeZone);
+  if (fmt === undefined) {
+    try {
+      fmt = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+    } catch {
+      fmt = null;
+    }
+    dateFormats.set(timeZone, fmt);
   }
+  return fmt ? fmt.format(d) : toLocalDate(d);
 }
 
 function scheduleOf(start: string, due: string, allDay: boolean, tz: string): Schedule {

@@ -59,7 +59,7 @@ describe("parseSettings", () => {
       viewOptions: { inbox: { groupBy: "priority", sortBy: "date", mode: "timeline" } }, savedFilters: [{ id: "f", name: "Work", query: "#work" }],
       calendar: { view: "month", colorBy: "priority", showCompleted: false, showHabits: true, showFocus: true, density: "compact", arrangeOpen: false, allDay: {} },
       matrix: { importantPriorities: [3], urgentDays: 5 }, matrixColors: ["teal", null, null, "ocean"], closeToTray: false, launchAtStartup: true, cliOnPath: true, checkUpdates: false, developerMode: true, avatar: "data:image/jpeg;base64,AA",
-      notify: { enabled: false, style: "popup", corner: "top-right", sound: false, taskReminders: false, habitReminders: false, starts: false, digest: false, digestTime: "21:30", focus: false, quickAdd: false },
+      notify: { enabled: false, style: "popup", corner: "top-right", sound: false, taskReminders: false, habitReminders: false, starts: false, digest: false, digestTime: "21:30", focus: false, quickAdd: false, chatMessages: "all", chatAllowedFrom: ["u1"], mutedLists: ["l1"], friendFocus: "selected", friendFocusIds: ["u2"], socialOnlyWhenAway: false },
       streakReminder: { on: false, time: "20:15" }, autoFocus: true,
       sounds: { enabled: false, volume: 0.3, picks: { focusEnd: "marimba", longBreak: "fanfare" } },
       onboarded: true, gettingStarted: { dismissed: true, done: ["habits", "tokens"], seenVersion: "1.0.0" }, quickAddShortcut: "CommandOrControl+N", miniShortcut: "Alt+F9", voiceShortcut: "Alt+Space", voiceMic: "USB Mic", pomodoro: { focusMin: 50, shortMin: 10, longMin: 30, longEvery: 3, cycles: { kind: "finite", count: 6 } },
@@ -201,8 +201,9 @@ describe("parseSettings matrix rules", () => {
 describe("parseSettings migrations", () => {
   it("carries the old single notifications switch into notify.enabled and repairs bad fields", () => {
     expect(parseSettings({ notifications: false }).notify.enabled).toBe(false);
-    const n = parseSettings({ notify: { style: "fax", digestTime: "25:00", starts: false } }).notify;
+    const n = parseSettings({ notify: { style: "fax", digestTime: "25:00", starts: false, chatMessages: "loud", chatAllowedFrom: ["a", 5, "", "a"], mutedLists: ["l1", null], friendFocus: "everybody", friendFocusIds: ["b", "b"], socialOnlyWhenAway: "no" } }).notify;
     expect([n.enabled, n.style, n.digestTime, n.starts]).toEqual([true, "both", "08:00", false]);
+    expect([n.chatMessages, n.chatAllowedFrom, n.mutedLists, n.friendFocus, n.friendFocusIds, n.socialOnlyWhenAway]).toEqual(["mentions", ["a"], ["l1"], "all", ["b"], true]);
   });
 
   it("repairs a bad streak reminder and defaults auto-focus off", () => {

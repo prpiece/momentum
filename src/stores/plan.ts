@@ -19,6 +19,7 @@ import type { Task } from "../domain/types";
 import { useData } from "./data";
 import { plannerMinutes } from "../domain/learnDurations";
 import { useFocus } from "./focus";
+import { serially, type KeepEdited } from "./keepEdited";
 import { useSettings } from "./settings";
 import { pushUndo } from "./undo";
 
@@ -27,10 +28,13 @@ type State = { blocks: Record<string, PlanBlockRecord>; unplaced: Unplaced[]; wa
 export const usePlan = create<State>(() => ({ blocks: {}, unplaced: [], warnings: [] }));
 const byId = (bs: PlanBlockRecord[]) => Object.fromEntries(bs.map((b) => [b.id, b]));
 
-export async function hydratePlan() {
-  usePlan.setState({ blocks: byId(await repo.loadPlanBlocks()) });
+async function load(keep: KeepEdited) {
+  const then = usePlan.getState().blocks;
+  const loaded = byId(await repo.loadPlanBlocks());
+  usePlan.setState({ blocks: keep(loaded, then, usePlan.getState().blocks) });
   if (useData.getState().ready) prune(useData.getState().tasks);
 }
+export const hydratePlan = serially(load);
 
 /**
  * Rebuilds the plan from the store's tasks and events, keeping still-valid blocks of the current plan, and
@@ -50,6 +54,7 @@ export function currentPlanInput(now = new Date().toISOString(), zone = Intl.Dat
 }
 
 export async function replan(now = new Date().toISOString(), zone = Intl.DateTimeFormat().resolvedOptions().timeZone, why: string | null = null): Promise<Plan | null> {
+  clearTimeout(timer);
   if (!useSettings.getState().settings.autoPlan.on) return null;
   const { tasks } = useData.getState();
   const previous = currentBlocks(Object.values(usePlan.getState().blocks));
@@ -87,11 +92,15 @@ function announceMoves(before: PlanBlockRecord[], after: PlanBlockRecord[], task
   useMoveNote.setState({ note: { at: now, moves: blockMoves(before, after, keys, now), undo: revert } });
 }
 
+const blockDone = (t: Task | undefined, occurrence: string | null) =>
+  !t || t.status !== "open" || !!t.deletedAt || (occurrence !== null && !!t.recurrence?.exdates.includes(occurrence));
+
 async function restoreBlocks(old: PlanBlockRecord[]) {
+  clearTimeout(timer);
   const { tasks } = useData.getState();
   const revision = Math.max(Date.now(), ...Object.values(usePlan.getState().blocks).map((b) => b.revision + 1));
-  const records = old.filter((b) => tasks[b.taskId]).map((b) => ({ ...b, revision }));
-  usePlan.setState({ blocks: byId(records) });
+  const records = old.filter((b) => !blockDone(tasks[b.taskId], b.occurrenceKey)).map((b) => ({ ...b, revision }));
+  usePlan.setState({ blocks: byId(records), unplaced: [], warnings: [] });
   await repo.replacePlanBlocks(records, revision);
 }
 
@@ -145,10 +154,11 @@ export function startAutoReplan() {
 /** Drops the blocks (and unplaced entries) of tasks that are finished, trashed or gone, and of completed or skipped occurrences. */
 function prune(tasks: Record<string, Task>) {
   const { blocks, unplaced } = usePlan.getState();
-  const done = (t: Task | undefined, occurrence: string | null) =>
-    !t || t.status !== "open" || !!t.deletedAt || (occurrence !== null && !!t.recurrence?.exdates.includes(occurrence));
-  const gone = new Set(Object.values(blocks).filter((b) => done(tasks[b.taskId], b.occurrenceKey)).map((b) => b.id));
-  const left = unplaced.filter((u) => !done(tasks[splitKey(u.key, (id) => !!tasks[id]).taskId], null));
+  const gone = new Set(Object.values(blocks).filter((b) => blockDone(tasks[b.taskId], b.occurrenceKey)).map((b) => b.id));
+  const left = unplaced.filter((u) => {
+    const { taskId, occurrenceKey } = splitKey(u.key, (id) => !!tasks[id]);
+    return !blockDone(tasks[taskId], occurrenceKey);
+  });
   if (!gone.size && left.length === unplaced.length) return;
   usePlan.setState({ blocks: byId(Object.values(blocks).filter((b) => !gone.has(b.id))), unplaced: left });
   if (gone.size) void repo.deletePlanBlocks([...gone]);

@@ -282,6 +282,8 @@ export type WeekStart = (typeof WEEK_STARTS)[number];
 
 export const NOTIFY_STYLES = ["popup", "system", "both"] as const;
 export const NOTIFY_CORNERS = ["bottom-right", "top-right"] as const;
+export const NOTIFY_CHAT_MODES = ["all", "mentions", "off"] as const;
+export const NOTIFY_FRIEND_FOCUS_MODES = ["all", "selected", "off"] as const;
 export type NotifySettings = {
   enabled: boolean;
   /** popup: Momentum's card with Done / Snooze / Open; system: the OS toast; both. */
@@ -297,6 +299,18 @@ export type NotifySettings = {
   digestTime: string;
   focus: boolean;
   quickAdd: boolean;
+  /** Shared-list chat & comment notifications. */
+  chatMessages: (typeof NOTIFY_CHAT_MODES)[number];
+  /** Empty means everyone; non-empty restricts chat/mention notifications to these friend account IDs. */
+  chatAllowedFrom: string[];
+  /** List IDs muted from chat notifications. */
+  mutedLists: string[];
+  /** Notify when a friend starts a focus session. */
+  friendFocus: (typeof NOTIFY_FRIEND_FOCUS_MODES)[number];
+  /** Friend account IDs when `friendFocus === "selected"`. */
+  friendFocusIds: string[];
+  /** Only send desktop/popup social notifications when Momentum is unfocused. */
+  socialOnlyWhenAway: boolean;
 };
 
 export const SOUNDS = ["chime", "pop", "ding", "marimba", "fanfare", "none"] as const;

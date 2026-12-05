@@ -13,11 +13,25 @@ import { KeyboardScroll } from "@/ui/KeyboardScroll";
 import { Button, Field, Label, Segmented, Text } from "@/ui/kit";
 import { pickDate } from "@/ui/pickDate";
 
+const validDay = (d: string | undefined): d is LocalDate =>
+  !!d && /^\d{4}-\d\d-\d\d$/.test(d) && !Number.isNaN(fromLocalDate(d).getTime()) && toLocalDate(fromLocalDate(d)) === d;
+
+const validOccurrence = (k: string | null, timedSeries: boolean): k is string => {
+  if (!k) return false;
+  if (timedSeries) {
+    const m = /^(\d{4}-\d\d-\d\d)T(\d\d):(\d\d)(?:#2)?$/.exec(k);
+    return !!m && validDay(m[1]) && Number(m[2]) < 24 && Number(m[3]) < 60;
+  }
+  return validDay(k);
+};
+
+const goBack = () => (router.canGoBack() ? router.back() : router.replace("/"));
+
 /** `new` (from a calendar tap: a task or an event at that slot) or one event to edit. */
 export default function EventScreen() {
   const { id, key, day, minute } = useLocalSearchParams<{ id: string; key?: string; day?: string; minute?: string }>();
-  // Deep-link params are untrusted: ignore a malformed day or minute.
-  const okDay = day && /^\d{4}-\d\d-\d\d$/.test(day) ? (day as LocalDate) : toLocalDate(new Date());
+  // Deep-link params are untrusted: ignore a malformed or impossible day or minute.
+  const okDay: LocalDate = validDay(day) ? day : toLocalDate(new Date());
   const m = minute ? Number(minute) : NaN;
   return id === "new" ? <NewItem day={okDay} minute={Number.isInteger(m) && m >= 0 && m < 1440 ? m : null} /> : <EditEvent id={id} occurrence={key || null} />;
 }
@@ -30,7 +44,7 @@ function NewItem({ day, minute }: { day: LocalDate; minute: number | null }) {
     if (!title.trim()) return;
     if (kind === "task") createFromText(title, { schedule }, true, () => false);
     else addEvent({ title: title.trim(), schedule });
-    router.back();
+    goBack();
   };
   return (
     <KeyboardScroll contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
@@ -80,8 +94,9 @@ function EditEvent({ id, occurrence }: { id: string; occurrence: string | null }
   }, [e?.notes]);
   if (!e || e.deletedAt) return <Text style={{ color: c.muted, padding: 16 }}>This event was deleted.</Text>;
   const readOnly = e.source === "ics";
-  const ref = { source: "event" as const, id, key: occurrence };
-  const schedule = occurrence && e.recurrence ? scheduleForKey(e.schedule, occurrence) : e.schedule;
+  const validKey = e.recurrence && validOccurrence(occurrence, e.schedule.kind === "timed") ? occurrence : null;
+  const ref = { source: "event" as const, id, key: validKey };
+  const schedule = validKey ? scheduleForKey(e.schedule, validKey) : e.schedule;
   const date = scheduleDate(schedule) ?? toLocalDate(new Date());
 
   const chooseDate = async () => {
@@ -135,7 +150,7 @@ function EditEvent({ id, occurrence }: { id: string; occurrence: string | null }
           <Label>Notes</Label>
           <Field value={notes} onChangeText={(v) => (setNotes(v), edited({ notes: v }))} onFocus={() => (focused.current = true)} onBlur={() => (focused.current = false)} onEndEditing={() => flush.current()} multiline placeholder="Add notes" style={{ minHeight: 100, paddingTop: 12, textAlignVertical: "top" }} />
           <View style={{ height: 24 }} />
-          <Button label="Delete event" icon="trash-2" kind="danger" onPress={async () => (await deleteEvent(id, occurrence)) && router.back()} />
+          <Button label="Delete event" icon="trash-2" kind="danger" onPress={async () => (await deleteEvent(id, validKey)) && goBack()} />
         </>
       ) : null}
     </KeyboardScroll>

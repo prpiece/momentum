@@ -30,6 +30,7 @@ function SnoozeForm({ id, occurrence }: { id: string; occurrence: string | null 
   if (!t) return null;
   const snooze = () => {
     const at = atLocalTime(date, time);
+    if (at <= new Date()) return;
     const from = occurrence ? scheduleForKey(t.schedule, occurrence) : t.schedule;
     const minutes = taskMinutes({ schedule: from, durationMin: t.durationMin }) ?? DEFAULT_TASK_MINUTES;
     const remind = t.reminders.some((r) => r.kind === "before" && r.minutes === 0) ? t.reminders : [...t.reminders.filter((r) => r.kind === "before"), { kind: "before" as const, minutes: 0 }];

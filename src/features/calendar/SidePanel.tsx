@@ -1,11 +1,12 @@
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { addMonths, format, startOfMonth } from "date-fns";
-import { ChevronLeft, ChevronRight, Inbox } from "lucide-react";
+import { ChevronLeft, ChevronRight, Inbox, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { viewDays } from "../../domain/calendar";
 import { daysBetween, formatMinutes, fromLocalDate, toLocalDate, todayLocal } from "../../domain/dates";
 import { sortVMs, type TaskVM } from "../../domain/taskViews";
 import { PRIORITIES, PRIORITY_LABEL, type Priority, type TaskList, type WeekStart } from "../../domain/types";
+import { justDragged } from "../../lib/dnd";
 import { useData } from "../../stores/data";
 import { useSettings } from "../../stores/settings";
 import { openContextMenu, openTask, setCalAnchor, setCalSpan, useUi } from "../../stores/ui";
@@ -17,18 +18,16 @@ import { useDerived } from "../tasks/selectors";
 const MAX_SPAN = 14;
 
 /** Mini month picker + "Arrange tasks": unscheduled tasks to drag onto the calendar. */
-export function SidePanel({ weekStart, visible, onClose }: { weekStart: WeekStart; visible: string[]; onClose: () => void }) {
+export function SidePanel({ weekStart, visible, overlay, onClose }: { weekStart: WeekStart; visible: string[]; overlay: boolean; onClose: () => void }) {
   useEffect(() => {
-    if (!window.matchMedia("(max-width: 719px)").matches) return;
+    if (!overlay) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return (
-    <aside
-      aria-label="Calendar panel"
-      className="flex w-[232px] shrink-0 flex-col border-l border-border max-[719px]:fixed max-[719px]:inset-x-0 max-[719px]:bottom-0 max-[719px]:z-30 max-[719px]:max-h-[75vh] max-[719px]:w-full max-[719px]:overflow-y-auto max-[719px]:rounded-t-panel max-[719px]:border-l-0 max-[719px]:border-t max-[719px]:bg-raised max-[719px]:shadow-float"
-    >
+  }, [overlay, onClose]);
+
+  const body = (
+    <>
       <div className="shrink-0 border-b border-border pt-3">
         <MiniMonth weekStart={weekStart} visible={visible} />
       </div>
@@ -36,6 +35,32 @@ export function SidePanel({ weekStart, visible, onClose }: { weekStart: WeekStar
       <div className="max-h-[30%] shrink-0 overflow-y-auto border-t border-border px-3 py-1 empty:hidden">
         <DoesntFit />
       </div>
+    </>
+  );
+
+  if (overlay) {
+    return (
+      <>
+        <div aria-hidden="true" onClick={onClose} className="absolute inset-0 z-30 bg-[var(--scrim)]" />
+        <aside
+          aria-label="Calendar panel"
+          className="layer-raised absolute inset-y-0 right-0 z-40 flex w-[min(320px,100%)] flex-col overflow-hidden border-l border-border bg-raised shadow-float max-[719px]:inset-x-0 max-[719px]:top-auto max-[719px]:bottom-0 max-[719px]:max-h-[75%] max-[719px]:w-full max-[719px]:rounded-t-panel max-[719px]:border-l-0 max-[719px]:border-t"
+        >
+          <div className="flex shrink-0 items-center justify-between border-b border-border px-3 py-2">
+            <span className="text-[length:var(--fs-sm)] font-semibold">Calendar panel</span>
+            <button type="button" aria-label="Close calendar panel" onClick={onClose} className="btn btn-ghost btn-sm icon-btn text-muted">
+              <X size={16} strokeWidth={1.75} />
+            </button>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto max-[719px]:pb-2">{body}</div>
+        </aside>
+      </>
+    );
+  }
+
+  return (
+    <aside aria-label="Calendar panel" className="flex w-[232px] shrink-0 flex-col border-l border-border">
+      {body}
     </aside>
   );
 }
@@ -70,8 +95,15 @@ function MiniMonth({ weekStart, visible }: { weekStart: WeekStart; visible: stri
   const endDrag = useRef<(() => void) | null>(null);
   useEffect(() => () => endDrag.current?.(), []);
   const startDrag = (d: string) => {
+    endDrag.current?.();
     setDrag({ from: d, to: d });
+    const onMove = (ev: PointerEvent) => {
+      if (!dragRef.current) return;
+      const hit = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("[data-mini-day]")?.dataset.miniDay;
+      if (hit && hit !== dragRef.current.to) setDrag({ ...dragRef.current, to: hit });
+    };
     const finish = (commit: boolean) => {
+      window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
       endDrag.current = null;
@@ -82,6 +114,7 @@ function MiniMonth({ weekStart, visible }: { weekStart: WeekStart; visible: stri
     const onUp = () => finish(true);
     const onCancel = () => finish(false);
     endDrag.current = () => finish(false);
+    window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onCancel);
   };
@@ -109,11 +142,12 @@ function MiniMonth({ weekStart, visible }: { weekStart: WeekStart; visible: stri
             <button
               key={d}
               type="button"
+              data-mini-day={d}
               onPointerDown={(e) => e.button === 0 && startDrag(d)}
               onPointerEnter={() => dragRef.current && setDrag({ ...dragRef.current, to: d })}
               onClick={(e) => e.detail === 0 && setCalAnchor(d)}
               aria-label={format(fromLocalDate(d), "EEEE, MMMM d")}
-              className={`mx-auto grid size-6 select-none place-items-center rounded-full tabular-nums text-[length:var(--fs-xs)] ${
+              className={`mx-auto grid size-6 touch-none select-none place-items-center rounded-full tabular-nums text-[length:var(--fs-xs)] ${
                 d === today && !dragging ? "bg-accent font-semibold text-accent-fg" : dragging ? "bg-accent/70 text-accent-fg" : inRange ? "bg-accent-soft text-fg" : fromLocalDate(d).getMonth() === m ? "text-fg hover:bg-surface-2" : "text-muted hover:bg-surface-2"
               }`}
             >
@@ -141,7 +175,7 @@ function ArrangeTasks() {
     [derived, listId, minPriority],
   );
   return (
-    <div ref={setNodeRef} className={`flex min-h-0 flex-1 flex-col gap-2.5 p-4 transition-colors ${isOver ? "bg-accent-soft" : ""}`}>
+    <div ref={setNodeRef} className={`flex min-h-[160px] flex-1 flex-col gap-2.5 p-4 transition-colors ${isOver ? "bg-accent-soft" : ""}`}>
       <h2 className="flex items-baseline justify-between text-[length:var(--fs-base)] font-semibold">
         Not planned yet <span className="text-[length:var(--fs-sm)] font-normal tabular-nums text-muted">{tasks.length}</span>
       </h2>
@@ -191,7 +225,11 @@ function ArrangeItem({ vm, list }: { vm: TaskVM; list: TaskList | undefined }) {
       ref={setNodeRef}
       {...attributes}
       {...listeners}
-      onClick={() => openTask(t.id)}
+      onClick={() => !justDragged() && openTask(t.id)}
+      onKeyDown={(e) => {
+        if (e.target === e.currentTarget && e.key === "Enter") return openTask(t.id);
+        listeners?.onKeyDown?.(e);
+      }}
       onContextMenu={(e) => openContextMenu(e, taskMenu(t.id, null))}
       className={`flex cursor-grab gap-2 rounded-[10px] border border-border bg-surface p-2.5 hover:border-border-strong ${isDragging ? "opacity-40" : ""}`}
     >

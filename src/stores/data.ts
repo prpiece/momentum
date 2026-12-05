@@ -1,13 +1,13 @@
 import { create } from "zustand";
 import { onWriteError } from "../db/client";
 import * as repo from "../db/repo";
-import { canAddChild, canNest, childFolders } from "../domain/folders";
+import { canAddChild, canNest, childFolders, folderDepth } from "../domain/folders";
 import { after, before, reorder as reorderItems } from "../domain/order";
 import { detachOccurrence, effective, missedKeys, shiftSeries, splitSeries } from "../domain/recurrence";
 import { describeChange, diffFields, type ChangeSource } from "../domain/changeHistory";
 import { waitLoops } from "../domain/waiting";
 import { taskToRow } from "../db/rows";
-import { keepEdited, serially } from "./keepEdited";
+import { serially, type KeepEdited } from "./keepEdited";
 import { toast } from "./toast";
 import { trackFirst } from "./analytics";
 import {
@@ -222,21 +222,21 @@ const siblings = (listId: string, parentId: string | null) =>
 
 // ---------- hydrate ----------
 
-async function load(purge = true) {
+async function load(keep: KeepEdited, purge = true) {
   reloadOnWriteError();
   const then = get();
   const ws = await repo.loadWorkspace(purge);
   const now = get();
-  const lists = keepEdited(byId(ws.lists), then.lists, now.lists);
+  const lists = keep(byId(ws.lists), then.lists, now.lists);
   lists[INBOX_ID] ??= INBOX;
   set({
     ready: true,
-    tasks: keepEdited(byId(ws.tasks), then.tasks, now.tasks),
-    events: keepEdited(byId(ws.events), then.events, now.events),
+    tasks: keep(byId(ws.tasks), then.tasks, now.tasks),
+    events: keep(byId(ws.events), then.events, now.events),
     lists,
-    folders: keepEdited(byId(ws.folders), then.folders, now.folders),
-    sections: keepEdited(byId(ws.sections), then.sections, now.sections),
-    tags: keepEdited(byId(ws.tags), then.tags, now.tags),
+    folders: keep(byId(ws.folders), then.folders, now.folders),
+    sections: keep(byId(ws.sections), then.sections, now.sections),
+    tags: keep(byId(ws.tags), then.tags, now.tags),
   });
 }
 export const hydrate = serially(load);
@@ -328,6 +328,12 @@ export function updateTask(id: string, patch: Partial<Task>) {
   commit(changed);
 }
 
+/** When a recurring series has no remaining occurrences, soft-delete it and detach any live subtasks so they aren't cascade-purged. */
+function exhaustedRecurring(series: Task, at: string): Task[] {
+  const detached = childrenOf(series.id).map((c) => ({ ...c, parentId: null, updatedAt: at }));
+  return [{ ...series, deletedAt: at, updatedAt: at }, ...detached];
+}
+
 /**
  * Complete / reopen / won't-do. For a recurring task this handles the current (or given)
  * occurrence: it is detached as its own finished task and the series moves on.
@@ -337,11 +343,12 @@ export function setStatus(id: string, status: TaskStatus, occurrenceKey?: string
   if (!t) return;
   const finished = status !== "open";
   const finishOccurrence = (r: Task, key: string): Task[] => {
-    const { series, single } = detachOccurrence(r, key, uid(), now());
-    const done: Task = { ...single, status, completedAt: now() };
+    const at = now();
+    const { series, single } = detachOccurrence(r, key, uid(), at);
+    const done: Task = { ...single, status, completedAt: at };
     // The finished copy keeps what was ticked; the series starts its next occurrence with an unticked checklist (FEAT-13).
     const fresh = { ...series, checklist: series.checklist.map((i) => ({ ...i, done: false })) };
-    return [effective(series) ? fresh : { ...series, deletedAt: now() }, done];
+    return [...(effective(series) ? [fresh] : exhaustedRecurring(series, at)), done];
   };
   if (t.recurrence && finished) {
     const key = occurrenceKey ?? effective(t)?.key;
@@ -377,20 +384,38 @@ export function deleteTasks(ids: string[]): string[] {
 export function restoreTasks(ids: string[]) {
   const all = new Map<string, Task>();
   for (const id of ids) {
-    for (let t: Task | undefined = get().tasks[id]; t && !all.has(t.id) && (t.id === id || t.deletedAt); t = t.parentId ? get().tasks[t.parentId] : undefined) all.set(t.id, t);
+    const seen = new Set<string>();
+    for (let t: Task | undefined = get().tasks[id]; t && !seen.has(t.id); t = t.parentId ? get().tasks[t.parentId] : undefined) {
+      seen.add(t.id);
+      if (t.id === id || t.deletedAt) all.set(t.id, t);
+    }
   }
-  commit([...all.values()].map((t) => ({ ...t, deletedAt: null })));
+  const at = now();
+  commit([...all.values()].map((t) => ({ ...t, deletedAt: null, updatedAt: at })));
 }
 
-/** Permanently drop trashed tasks (Trash: Delete forever), with their subtasks. */
+/** Permanently drop trashed tasks (Trash: Delete forever), with their trashed subtasks (detaching any live children). */
 export function purgeTasks(ids: string[]) {
+  const tasks = get().tasks;
+  const existing = ids.filter((id) => !!tasks[id]);
+  const allowed = existing.filter((id) => canEditList(tasks[id].listId));
+  if (allowed.length < existing.length) viewOnlyToast();
+  if (!allowed.length) return;
+  const allowedSet = new Set(allowed);
   const gone = new Set<string>();
+  const detach: Task[] = [];
+  const at = now();
   const walk = (id: string) => {
     if (gone.has(id)) return;
     gone.add(id);
-    Object.values(get().tasks).filter((t) => t.parentId === id).forEach((c) => walk(c.id));
+    for (const c of Object.values(tasks)) {
+      if (c.parentId !== id) continue;
+      if (c.deletedAt || allowedSet.has(c.id)) walk(c.id);
+      else detach.push({ ...c, parentId: null, updatedAt: at });
+    }
   };
-  ids.forEach(walk);
+  allowed.forEach(walk);
+  if (detach.length) commit(detach);
   set((s) => ({ tasks: Object.fromEntries(Object.entries(s.tasks).filter(([k]) => !gone.has(k))) }));
   void repo.purgeTasks([...gone]);
 }
@@ -451,17 +476,34 @@ export function setParent(id: string, parentId: string | null): boolean {
 export function editOccurrence(id: string, key: string, scope: Scope, patch: Partial<Task>) {
   const t = get().tasks[id];
   if (!t?.recurrence) return updateTask(id, patch);
+  const at = now();
   if (scope === "this") {
-    const { series, single } = detachOccurrence(t, key, uid(), now());
+    const { series, single } = detachOccurrence(t, key, uid(), at);
     const { recurrence: _r, ...rest } = patch;
-    commit([series, { ...single, ...rest }]);
+    const nextSingle: Task = { ...single, ...rest };
+    if (nextSingle.parentId && nextSingle.parentId !== single.parentId && !canParent(single.id, nextSingle.parentId)) nextSingle.parentId = single.parentId;
+    if (rest.waiting !== undefined && waitLoops(single.id, rest.waiting, get().tasks)) nextSingle.waiting = single.waiting;
+    commit([series, nextSingle]);
     return;
   }
   if (scope === "following") {
-    const { head, tail } = splitSeries(t, key, uid(), now());
-    const tailNext: Task = { ...tail, ...patch };
+    const { head, tail } = splitSeries(t, key, uid(), at);
+    const tailBase = { ...tail, recurrence: patch.recurrence !== undefined ? patch.recurrence : tail.recurrence };
+    const shifted = patch.schedule && patch.schedule.kind !== "none" && patch.schedule.kind !== "someday" ? shiftSeries(tailBase, key, patch.schedule) : {};
+    const tailNext: Task = { ...tail, ...patch, ...shifted, updatedAt: at };
     if (tailNext.schedule.kind === "none" || tailNext.schedule.kind === "someday") tailNext.recurrence = null;
-    commit(head ? [head, tailNext] : [{ ...tailNext, id: t.id }]);
+    if (tailNext.parentId && tailNext.parentId !== tail.parentId && !canParent(tailNext.id, tailNext.parentId)) tailNext.parentId = tail.parentId;
+    if (patch.waiting !== undefined && waitLoops(tailNext.id, patch.waiting, get().tasks)) tailNext.waiting = tail.waiting;
+    if (!head) {
+      commit([{ ...tailNext, id: t.id }]);
+      return;
+    }
+    if (!effective(head)) {
+      const movedKids = childrenOf(t.id).map((c) => ({ ...c, parentId: tailNext.id, listId: tailNext.listId, updatedAt: at }));
+      commit([{ ...head, deletedAt: at, updatedAt: at }, tailNext, ...movedKids]);
+      return;
+    }
+    commit([head, tailNext]);
     return;
   }
   // Unscheduling the whole series ends it as a single undated task.
@@ -473,13 +515,15 @@ export function editOccurrence(id: string, key: string, scope: Scope, patch: Par
 export function deleteOccurrence(id: string, key: string, scope: Scope): string[] {
   const t = get().tasks[id];
   if (!t?.recurrence || scope === "all") return deleteTasks([id]);
+  const at = now();
   if (scope === "this") {
-    commit([{ ...t, recurrence: { ...t.recurrence, exdates: [...t.recurrence.exdates, key] }, updatedAt: now() }]);
+    const next: Task = { ...t, recurrence: { ...t.recurrence, exdates: [...t.recurrence.exdates, key] }, updatedAt: at };
+    commit(effective(next) ? [next] : exhaustedRecurring(next, at));
     return [];
   }
-  const { head } = splitSeries(t, key, uid(), now());
+  const { head } = splitSeries(t, key, uid(), at);
   if (!head) return deleteTasks([id]);
-  commit([head]);
+  commit(effective(head) ? [head] : exhaustedRecurring(head, at));
   return [];
 }
 
@@ -551,10 +595,12 @@ export function addList(name: string, folderId: string | null = null): TaskList 
   return l;
 }
 
+const PERSONAL_LIST_KEYS = new Set<string>(["layout", "pinned", "archived", "tint", "sortOrder"]);
+
 export function updateList(id: string, patch: Partial<TaskList>) {
   const l = get().lists[id];
   if (!l) return;
-  if (!canEditList(id) && Object.keys(patch).some((k) => k !== "layout")) return viewOnlyToast(); // the view mode is a personal choice
+  if (!canEditList(id) && Object.keys(patch).some((k) => !PERSONAL_LIST_KEYS.has(k))) return viewOnlyToast();
   const next = { ...l, ...patch };
   set((s) => ({ lists: { ...s.lists, [id]: next } }));
   void repo.saveList(next);
@@ -697,7 +743,9 @@ export function updateTag(id: string, patch: Partial<Tag>): boolean {
 }
 
 export function removeTag(id: string) {
-  commit(Object.values(get().tasks).filter((t) => t.tags.includes(id)).map((t) => ({ ...t, tags: t.tags.filter((x) => x !== id) })));
+  const referencing = Object.values(get().tasks).filter((t) => t.tags.includes(id));
+  if (referencing.some((t) => !canEditList(t.listId))) return viewOnlyToast();
+  commit(referencing.map((t) => ({ ...t, tags: t.tags.filter((x) => x !== id) })));
   set((s) => {
     const { [id]: _gone, ...tags } = s.tags;
     return { tags };
@@ -709,7 +757,11 @@ export function removeTag(id: string) {
 export function skipMissed(id: string, today: string): number {
   const t = get().tasks[id];
   const keys = t ? missedKeys(t, today) : [];
-  if (t?.recurrence && keys.length) commit([{ ...t, recurrence: { ...t.recurrence, exdates: [...new Set([...t.recurrence.exdates, ...keys])] }, updatedAt: now() }]);
+  if (t?.recurrence && keys.length) {
+    const at = now();
+    const next: Task = { ...t, recurrence: { ...t.recurrence, exdates: [...new Set([...t.recurrence.exdates, ...keys])] }, updatedAt: at };
+    commit(effective(next) ? [next] : exhaustedRecurring(next, at));
+  }
   return keys.length;
 }
 
@@ -730,20 +782,32 @@ export function undoableStructure(fn: () => void): () => void {
     const sections = diff(was.sections, cur.sections);
     const tags = diff(was.tags, cur.tags);
     const tasks = diff(was.tasks, cur.tasks);
-    set({ folders: was.folders, lists: was.lists, sections: was.sections, tags: was.tags, tasks: { ...cur.tasks, ...byId(tasks) } });
+    const mergedFolders = { ...cur.folders, ...byId(folders) };
+    set({
+      folders: mergedFolders,
+      lists: { ...cur.lists, ...byId(lists) },
+      sections: { ...cur.sections, ...byId(sections) },
+      tags: { ...cur.tags, ...byId(tags) },
+      tasks: { ...cur.tasks, ...byId(tasks) },
+    });
     // Parents before children, so foreign keys hold.
-    folders.forEach((f) => void repo.saveFolder(f));
+    const byTask = new Map(tasks.map((t) => [t.id, t]));
+    const taskDepth = (t: Task, n = 0): number => {
+      const parent = t.parentId ? byTask.get(t.parentId) : undefined;
+      return parent && n < 50 ? taskDepth(parent, n + 1) : n;
+    };
+    [...folders].sort((a, b) => folderDepth(mergedFolders, a.id) - folderDepth(mergedFolders, b.id)).forEach((f) => void repo.saveFolder(f));
     tags.forEach((x) => void repo.saveTag(x));
     lists.forEach((l) => void repo.saveList(l));
     sections.forEach((x) => void repo.saveSection(x));
-    if (tasks.length) void repo.saveTasks([...tasks].sort((a, b) => Number(!!a.parentId) - Number(!!b.parentId)));
+    if (tasks.length) void repo.saveTasks([...tasks].sort((a, b) => taskDepth(a) - taskDepth(b) || Number(!!a.recurrenceParentId) - Number(!!b.recurrenceParentId)));
   };
 }
 
 /**
- * Run `fn` and return a function that reverts exactly the tasks it touched
- * (restoring old versions, soft-deleting tasks it created). Covers delete, bulk edits,
- * recurring completion: anything that goes through `commit`.
+ * Run `fn` and return a function that reverts only the fields `fn` changed
+ * (restoring old field values with fresh `updatedAt`, soft-deleting rows it created, skipping purged rows,
+ * and sanitizing FKs if referenced lists/parents/sections were deleted meanwhile).
  */
 export function undoable(fn: () => void): () => void {
   const before = { tasks: get().tasks, events: get().events };
@@ -752,9 +816,45 @@ export function undoable(fn: () => void): () => void {
   const touched = <T,>(a: ById<T>, b: ById<T>) => Object.keys(b).filter((id) => b[id] !== a[id]);
   const tasks = touched(before.tasks, after.tasks);
   const events = touched(before.events, after.events);
+  const revertFields = <T extends Record<string, unknown>>(cur: T, prev: T, next: T, at: string): T => {
+    const out: Record<string, unknown> = { ...cur, updatedAt: at };
+    for (const k of Object.keys(prev)) {
+      if (k === "updatedAt") continue;
+      if (prev[k] !== next[k]) out[k] = prev[k];
+    }
+    return out as T;
+  };
   return () => {
+    const cur = get();
     const at = now();
-    commit(tasks.map((id) => before.tasks[id] ?? { ...after.tasks[id], deletedAt: at }));
-    commitEvents(events.map((id) => before.events[id] ?? { ...after.events[id], deletedAt: at }));
+    const restoredTasks: Task[] = [];
+    for (const id of tasks) {
+      const prev = before.tasks[id];
+      const liveCur = cur.tasks[id];
+      if (!prev) {
+        if (liveCur) restoredTasks.push({ ...liveCur, deletedAt: at, updatedAt: at });
+        continue;
+      }
+      // Never resurrect a task that was permanently purged from Trash.
+      if (!liveCur) continue;
+      const merged = revertFields(liveCur, prev, after.tasks[id], at);
+      const listId = cur.lists[merged.listId] ? merged.listId : INBOX_ID;
+      const sectionId = merged.sectionId && cur.sections[merged.sectionId]?.listId === listId ? merged.sectionId : null;
+      const parentId = merged.parentId && merged.parentId !== id && cur.tasks[merged.parentId] && !cur.tasks[merged.parentId].deletedAt ? merged.parentId : null;
+      restoredTasks.push({ ...merged, listId, sectionId, parentId });
+    }
+    const restoredEvents: CalendarEvent[] = [];
+    for (const id of events) {
+      const prev = before.events[id];
+      const liveCur = cur.events[id];
+      if (!prev) {
+        if (liveCur) restoredEvents.push({ ...liveCur, deletedAt: at, updatedAt: at });
+        continue;
+      }
+      if (!liveCur) continue;
+      restoredEvents.push(revertFields(liveCur, prev, after.events[id], at));
+    }
+    commit(restoredTasks);
+    commitEvents(restoredEvents);
   };
 }

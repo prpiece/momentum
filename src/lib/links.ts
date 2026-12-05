@@ -38,14 +38,18 @@ export function webUrl(href: string | null | undefined): string | null {
   }
 }
 
-/** Sends clicks on external links (notes, What's new, update notes) to the system browser instead of navigating the app window. */
+/** Sends clicks (including middle-click) on external links (notes, What's new, update notes) to the system browser instead of navigating the app window. */
 export function installLinkGuard() {
-  document.addEventListener("click", (e) => {
-    if (e.defaultPrevented || e.button !== 0) return;
+  const handle = (e: MouseEvent) => {
+    if (e.defaultPrevented) return;
+    if (e.type === "click" && e.button !== 0) return;
+    if (e.type === "auxclick" && e.button !== 1) return;
     const a = (e.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href]");
     const href = a?.getAttribute("href");
     if (!a || !href || href.startsWith("#")) return;
     e.preventDefault();
     void openExternal(a.href).catch(() => {});
-  });
+  };
+  document.addEventListener("click", handle);
+  document.addEventListener("auxclick", handle);
 }

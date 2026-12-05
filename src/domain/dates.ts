@@ -11,8 +11,10 @@ export function isLocalDate(v: unknown): v is LocalDate {
   return d.getFullYear() === +m[1] && d.getMonth() === +m[2] - 1 && d.getDate() === +m[3];
 }
 
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
+
 export function isInstant(v: unknown): v is Instant {
-  return typeof v === "string" && v.includes("T") && !Number.isNaN(Date.parse(v));
+  return typeof v === "string" && INSTANT.test(v) && !Number.isNaN(Date.parse(v));
 }
 
 export const toLocalDate = (d: Date): LocalDate => format(d, "yyyy-MM-dd");

@@ -1,8 +1,8 @@
 import { router } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { AccessibilityInfo, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Swipeable, { SwipeDirection, type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
-import { nextBlock } from "@core/domain/autoPlan";
+import { nextBlock, type PlanBlockRecord } from "@core/domain/autoPlan";
 import { plannedWhen } from "@core/domain/planText";
 import { formatMinutes, formatTime, relativeDayLabel, todayLocal } from "@core/domain/dates";
 import type { TaskVM } from "@core/domain/taskViews";
@@ -56,11 +56,21 @@ export function Ring({ checked, color, onPress, label, size = 22 }: { checked: b
   );
 }
 
+const blocksCache = new WeakMap<Record<string, PlanBlockRecord>, PlanBlockRecord[]>();
+function blocksList(blocks: Record<string, PlanBlockRecord>): PlanBlockRecord[] {
+  let list = blocksCache.get(blocks);
+  if (!list) {
+    list = Object.values(blocks);
+    blocksCache.set(blocks, list);
+  }
+  return list;
+}
+
 /**
  * A task as a calm two-line row: the ring completes it (with Undo), the row opens its sheet.
  * Swipe right to complete, left to reschedule (04 §7); both have visible alternatives.
  */
-export function TaskRow({ vm, depth = 0, showList = true }: { vm: TaskVM; depth?: number; showList?: boolean }) {
+export const TaskRow = memo(function TaskRow({ vm, depth = 0, showList = true }: { vm: TaskVM; depth?: number; showList?: boolean }) {
   const c = useColors();
   const t = vm.task;
   const list = useData((s) => s.lists[t.listId]);
@@ -68,7 +78,7 @@ export function TaskRow({ vm, depth = 0, showList = true }: { vm: TaskVM; depth?
   const assignee = useAssigneeLabel(t.assigneeId);
   const timeFormat = useSettings((s) => s.settings.timeFormat);
   const swipe = useRef<SwipeableMethods>(null);
-  const [width, setWidth] = useState(360);
+  const { width } = useWindowDimensions();
   const { checked, toggle } = useComplete(vm);
   const done = t.status !== "open";
   const editable = canEdit(t.listId);
@@ -77,7 +87,7 @@ export function TaskRow({ vm, depth = 0, showList = true }: { vm: TaskVM; depth?
   const when = vm.date === null ? null : vm.date === today ? time : `${relativeDayLabel(vm.date, today)}${time ? ` ${time}` : ""}`;
   // Where auto-plan put it (D376), for a task without a time of its own.
   const blocks = usePlan((s) => s.blocks);
-  const planned = useMemo(() => (!done && vm.schedule.kind !== "timed" ? nextBlock(Object.values(blocks), t.id, vm.key, new Date().toISOString()) : undefined), [blocks, done, t.id, vm.key, vm.schedule.kind]);
+  const planned = useMemo(() => (!done && vm.schedule.kind !== "timed" ? nextBlock(blocksList(blocks), t.id, vm.key, new Date().toISOString()) : undefined), [blocks, done, t.id, vm.key, vm.schedule.kind]);
   const plannedAt = planned ? `Plan ${plannedWhen(planned, today, timeFormat)}` : null;
   const overdue = !done && vm.date !== null && vm.date < today;
   const ring = t.priority ? resolveColor(c, PRIORITY_VAR[t.priority]) : c.controlBorder;
@@ -155,7 +165,6 @@ export function TaskRow({ vm, depth = 0, showList = true }: { vm: TaskVM; depth?
       }}
     >
       <Pressable
-        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
         onPress={() => openTaskDetails(vm)}
         accessibilityLabel={label}
         accessibilityHint="Opens the task"
@@ -173,7 +182,7 @@ export function TaskRow({ vm, depth = 0, showList = true }: { vm: TaskVM; depth?
       </Pressable>
     </Swipeable>
   );
-}
+});
 
 const s = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "flex-start", paddingRight: GUTTER, minHeight: 52 },

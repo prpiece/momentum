@@ -26,7 +26,12 @@ export const toUpload = (referenced: Set<string>, local: Iterable<string>, settl
 
 const TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
 /** The MIME type the bucket expects for a note image; null for anything else. */
-export const imageType = (name: string): string | null => TYPES[name.slice(name.lastIndexOf(".") + 1).toLowerCase()] ?? null;
+export const imageType = (name: string): string | null => {
+  const dot = name.lastIndexOf(".");
+  if (dot < 0) return null;
+  const ext = name.slice(dot + 1).toLowerCase();
+  return Object.prototype.hasOwnProperty.call(TYPES, ext) ? TYPES[ext] : null;
+};
 
 /**
  * What an upload's reply means: `done` when the file is there now (a duplicate is an earlier upload of

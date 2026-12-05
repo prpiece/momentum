@@ -7,8 +7,14 @@ export function useResendWait(sentAt: number | null): number {
   const left = resendWaitSeconds(sentAt, now);
   useEffect(() => {
     if (sentAt === null) return;
-    setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 1000);
+    const cur = Date.now();
+    setNow(cur);
+    if (resendWaitSeconds(sentAt, cur) <= 0) return;
+    const t = setInterval(() => {
+      const next = Date.now();
+      setNow(next);
+      if (resendWaitSeconds(sentAt, next) <= 0) clearInterval(t);
+    }, 1000);
     return () => clearInterval(t);
   }, [sentAt]);
   return left;

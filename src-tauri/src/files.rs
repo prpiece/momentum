@@ -3,11 +3,14 @@
 //! write goes through these commands, which validate the folder, the name and the size.
 
 use std::{
-    collections::HashSet,
+    collections::HashMap,
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex,
+    },
     time::UNIX_EPOCH,
 };
 use tauri::{AppHandle, Manager, State};
@@ -15,17 +18,36 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::lock;
 
-/// Paths the user chose in a native dialog this session (RUST-09). The file commands that take a
-/// path from the webview only accept these, or paths inside the `backups` folder of the app's config dir.
-#[derive(Default)]
-pub struct Picked(Mutex<HashSet<PathBuf>>);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum PickMode {
+    Read = 1,
+    Write = 2,
+    Dir = 4,
+}
 
-/// The path as a `Path` if the user picked it in a dialog this session or it is inside `<config>/backups`
-/// (the rest of the config dir holds the agent token, window state, voice models and attachments).
-pub fn authorize<'a>(app: &AppHandle, picked: &Picked, path: &'a str) -> Result<&'a Path, String> {
+/// Paths the user chose in a native dialog this session (RUST-09), tagged by dialog mode (`Read`/`Write`/`Dir`).
+/// The file commands that take a path from the webview only accept these with a matching mode, or paths inside the
+/// `backups` folder of the app's config dir.
+#[derive(Default)]
+pub struct Picked(Mutex<HashMap<PathBuf, u8>>);
+
+impl Picked {
+    pub fn record(&self, path: PathBuf, mode: PickMode) {
+        *lock(&self.0).entry(path).or_insert(0) |= mode as u8;
+    }
+
+    pub fn has(&self, path: &Path, mode: PickMode) -> bool {
+        lock(&self.0).get(path).is_some_and(|&bits| (bits & mode as u8) != 0)
+    }
+}
+
+/// The path as a `Path` if the user picked it in a matching dialog this session or (for file modes) it is inside
+/// `<config>/backups` (the rest of the config dir holds the agent token, window state, voice models and attachments).
+pub fn authorize<'a>(app: &AppHandle, picked: &Picked, path: &'a str, mode: PickMode) -> Result<&'a Path, String> {
     let p = Path::new(path);
-    let own = app.path().app_config_dir().is_ok_and(|d| in_backups(&d, p));
-    if own || lock(&picked.0).contains(p) {
+    let own = mode != PickMode::Dir && app.path().app_config_dir().is_ok_and(|d| in_backups(&d, p));
+    if own || picked.has(p, mode) {
         Ok(p)
     } else {
         Err("that file wasn't chosen in a file dialog".into())
@@ -58,8 +80,9 @@ pub async fn pick_path(app: AppHandle, picked: State<'_, Picked>, save: bool, na
         let chosen = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_folder()).await.map_err(|e| e.to_string())?;
         let Some(chosen) = chosen else { return Ok(None) };
         let path = chosen.into_path().map_err(|e| e.to_string())?;
-        lock(&picked.0).insert(path.clone());
-        return Ok(Some(path.to_string_lossy().into_owned()));
+        let text = path.to_str().ok_or("file paths must be valid UTF-8")?.to_owned();
+        picked.record(path, PickMode::Dir);
+        return Ok(Some(text));
     }
     let exts: Vec<&str> = extensions.iter().map(String::as_str).collect();
     let mut dialog = app.dialog().file().add_filter(name, &exts);
@@ -74,8 +97,9 @@ pub async fn pick_path(app: AppHandle, picked: State<'_, Picked>, save: bool, na
     if save && path.extension().is_none() && let Some(e) = extensions.first() {
         path.set_extension(e);
     }
-    lock(&picked.0).insert(path.clone());
-    Ok(Some(path.to_string_lossy().into_owned()))
+    let text = path.to_str().ok_or("file paths must be valid UTF-8")?.to_owned();
+    picked.record(path, if save { PickMode::Write } else { PickMode::Read });
+    Ok(Some(text))
 }
 
 pub const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
@@ -98,9 +122,18 @@ fn dir(app: &AppHandle, kind: &str) -> Result<PathBuf, String> {
     Ok(d)
 }
 
+const RESERVED_WIN_STEMS: &[&str] = &[
+    "CON", "PRN", "AUX", "NUL",
+    "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+    "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
+
 fn valid_name(name: &str) -> Result<&str, String> {
     let (id, ext) = name.rsplit_once('.').ok_or("file name needs an extension")?;
-    let id_ok = !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    let id_ok = !id.is_empty()
+        && id.len() <= 64
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        && !RESERVED_WIN_STEMS.iter().any(|r| id.eq_ignore_ascii_case(r));
     if id_ok && EXTS.contains(&ext.to_ascii_lowercase().as_str()) {
         Ok(name)
     } else {
@@ -128,49 +161,65 @@ const IMAGE_SRC_EXTS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "a
 
 /// Copy a file the user picked (dialog) into the folder as `name`.
 #[tauri::command]
-pub fn import_image(app: AppHandle, picked: State<Picked>, kind: String, name: String, src: String) -> Result<(), String> {
-    authorize(&app, &picked, &src)?;
+pub async fn import_image(app: AppHandle, picked: State<'_, Picked>, kind: String, name: String, src: String) -> Result<(), String> {
+    authorize(&app, &picked, &src, PickMode::Read)?;
     let ext = Path::new(&src).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
     if !ext.is_some_and(|e| IMAGE_SRC_EXTS.contains(&e.as_str())) {
         return Err("that is not an image file".into());
     }
-    let size = fs::metadata(&src).map_err(|e| e.to_string())?.len();
-    if size > MAX_IMAGE_BYTES {
-        return Err("image is larger than 10 MB".into());
-    }
-    fs::copy(&src, image_path(&app, &kind, &name)?).map(|_| ()).map_err(|e| e.to_string())
+    let dst = image_path(&app, &kind, &name)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let size = fs::metadata(&src).map_err(|e| e.to_string())?.len();
+        if size > MAX_IMAGE_BYTES {
+            return Err("image is larger than 10 MB".into());
+        }
+        fs::copy(&src, dst).map(|_| ()).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Write pasted or dropped image bytes into the folder as `name`.
 #[tauri::command]
-pub fn write_image(app: AppHandle, kind: String, name: String, bytes: Vec<u8>) -> Result<(), String> {
+pub async fn write_image(app: AppHandle, kind: String, name: String, bytes: Vec<u8>) -> Result<(), String> {
     if bytes.len() as u64 > MAX_IMAGE_BYTES {
         return Err("image is larger than 10 MB".into());
     }
-    fs::write(image_path(&app, &kind, &name)?, bytes).map_err(|e| e.to_string())
+    let dst = image_path(&app, &kind, &name)?;
+    tauri::async_runtime::spawn_blocking(move || fs::write(dst, bytes).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Files in the folder with their modified time (unix seconds), for cleanup.
 #[tauri::command]
-pub fn list_images(app: AppHandle, kind: String) -> Result<Vec<(String, u64)>, String> {
-    let mut out = Vec::new();
-    for entry in fs::read_dir(dir(&app, &kind)?).map_err(|e| e.to_string())?.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if valid_name(&name).is_err() {
-            continue;
+pub async fn list_images(app: AppHandle, kind: String) -> Result<Vec<(String, u64)>, String> {
+    let folder = dir(&app, &kind)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut out = Vec::new();
+        for entry in fs::read_dir(folder).map_err(|e| e.to_string())?.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if valid_name(&name).is_err() {
+                continue;
+            }
+            let modified = entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+            out.push((name, modified));
         }
-        let modified = entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
-        out.push((name, modified));
-    }
-    Ok(out)
+        Ok(out)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn delete_image(app: AppHandle, kind: String, name: String) -> Result<(), String> {
-    match fs::remove_file(image_path(&app, &kind, &name)?) {
+pub async fn delete_image(app: AppHandle, kind: String, name: String) -> Result<(), String> {
+    let target = image_path(&app, &kind, &name)?;
+    tauri::async_runtime::spawn_blocking(move || match fs::remove_file(target) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
         _ => Ok(()),
-    }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 // ---- .zip backups (D78): the JSON export plus `attachments/<file>` and `backgrounds/<file>` ----
@@ -191,8 +240,9 @@ fn zip_path(path: &str) -> Result<&Path, String> {
 
 /// Builds the zip beside the target and renames it into place, so a failure keeps an earlier file (RUST-12).
 fn zip_backup(zip_file: &Path, json: &str, folders: &[(&str, &Path)]) -> AnyResult<()> {
+    static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
     let mut tmp = zip_file.as_os_str().to_owned();
-    tmp.push(".tmp");
+    tmp.push(format!(".{}.{}.tmp", std::process::id(), TMP_SEQ.fetch_add(1, Ordering::Relaxed)));
     let tmp = std::path::PathBuf::from(tmp);
     let built = zip_backup_to(&tmp, json, folders).and_then(|()| Ok(fs::rename(&tmp, zip_file)?));
     if built.is_err() {
@@ -241,26 +291,29 @@ const MAX_IMAGE_ENTRIES: usize = 5000;
 const MAX_IMAGE_TOTAL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 /// Restores entries `<kind>/<valid image name>` of at most 10 MB; anything else is skipped.
-/// Errors if the archive has more than `MAX_IMAGE_ENTRIES` entries or the restored images exceed `MAX_IMAGE_TOTAL_BYTES`.
-fn unzip_images(zip_file: &Path, kind: &str, att_dir: &Path) -> AnyResult<u32> {
+/// Errors if the archive has more than `MAX_IMAGE_ENTRIES` entries or total decompressed bytes across
+/// all calls sharing `total` exceed `MAX_IMAGE_TOTAL_BYTES`.
+fn unzip_images(zip_file: &Path, kind: &str, att_dir: &Path, total: &mut u64) -> AnyResult<u32> {
     let prefix = format!("{kind}/");
     let mut archive = zip::ZipArchive::new(fs::File::open(zip_file)?)?;
     if archive.len() > MAX_IMAGE_ENTRIES {
         return Err(format!("that backup has more than {MAX_IMAGE_ENTRIES} files").into());
     }
     let mut restored = 0;
-    let mut total: u64 = 0;
     for i in 0..archive.len() {
         let entry = archive.by_index(i)?;
         let Some(name) = entry.name()?.strip_prefix(prefix.as_str()).filter(|n| valid_name(n).is_ok()).map(str::to_owned) else { continue };
+        if entry.size() > MAX_IMAGE_BYTES {
+            continue;
+        }
         let mut bytes = Vec::new();
         entry.take(MAX_IMAGE_BYTES + 1).read_to_end(&mut bytes)?;
         let len = bytes.len() as u64;
+        *total = total.saturating_add(len);
+        if *total > MAX_IMAGE_TOTAL_BYTES {
+            return Err("that backup's images are larger than 2 GB".into());
+        }
         if len <= MAX_IMAGE_BYTES {
-            total += len;
-            if total > MAX_IMAGE_TOTAL_BYTES {
-                return Err("that backup's images are larger than 2 GB".into());
-            }
             fs::write(att_dir.join(name), bytes)?;
             restored += 1;
         }
@@ -269,19 +322,33 @@ fn unzip_images(zip_file: &Path, kind: &str, att_dir: &Path) -> AnyResult<u32> {
 }
 
 #[tauri::command]
-pub fn write_backup_zip(app: AppHandle, picked: State<Picked>, path: String, json: String) -> Result<(), String> {
-    authorize(&app, &picked, &path)?;
+pub async fn write_backup_zip(app: AppHandle, picked: State<'_, Picked>, path: String, json: String) -> Result<(), String> {
+    authorize(&app, &picked, &path, PickMode::Write)?;
+    let zip = zip_path(&path)?.to_path_buf();
     let (att, bg) = (dir(&app, "attachments")?, dir(&app, "backgrounds")?);
-    zip_backup(zip_path(&path)?, &json, &[("attachments", &att), ("backgrounds", &bg)]).map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        zip_backup(&zip, &json, &[("attachments", &att), ("backgrounds", &bg)]).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 const BACKUP_FOLDER_FILE: &str = "backup_folder.txt";
 
-/// Where automatic backups go: the folder saved by `set_backup_folder` if it still exists, else the app's `backups` folder.
+/// Where automatic backups go: the folder saved by `set_backup_folder` (errors if configured but unavailable),
+/// else the app's `backups` folder.
 fn backup_target(app: &AppHandle) -> Result<PathBuf, String> {
     let cfg = app.path().app_config_dir().map_err(|e| e.to_string())?;
-    let saved = fs::read_to_string(cfg.join(BACKUP_FOLDER_FILE)).ok().map(|t| PathBuf::from(t.trim())).filter(|p| p.is_dir());
-    let target = saved.unwrap_or_else(|| cfg.join("backups"));
+    let target = match fs::read_to_string(cfg.join(BACKUP_FOLDER_FILE)) {
+        Ok(t) if !t.trim().is_empty() => {
+            let p = PathBuf::from(t.trim());
+            if !p.is_dir() {
+                return Err(format!("backup folder is not available: {}", p.display()));
+            }
+            p
+        }
+        _ => cfg.join("backups"),
+    };
     fs::create_dir_all(&target).map_err(|e| e.to_string())?;
     Ok(target)
 }
@@ -297,7 +364,7 @@ pub fn set_backup_folder(app: AppHandle, picked: State<Picked>, path: Option<Str
             _ => Ok(()),
         };
     };
-    if !lock(&picked.0).contains(Path::new(&path)) || !Path::new(&path).is_dir() {
+    if !picked.has(Path::new(&path), PickMode::Dir) || !Path::new(&path).is_dir() {
         return Err("that folder wasn't chosen in a folder dialog".into());
     }
     fs::write(file, path).map_err(|e| e.to_string())
@@ -326,32 +393,56 @@ fn prune_autos(dir: &Path, keep: usize) -> Result<(), String> {
 /// `backups` folder), then the oldest automatic ones beyond `keep` are deleted. The name is validated; the folder is not
 /// passed in, so the webview can't point this at an arbitrary path.
 #[tauri::command]
-pub fn write_auto_backup(app: AppHandle, name: String, json: String, keep: usize) -> Result<String, String> {
-    let stamp_ok = name.len() <= 40 && name.chars().all(|c| c.is_ascii_digit() || c == '-');
+pub async fn write_auto_backup(app: AppHandle, name: String, json: String, keep: usize) -> Result<String, String> {
+    let stamp_ok = !name.is_empty() && name.len() <= 40 && name.chars().all(|c| c.is_ascii_digit() || c == '-');
     if !stamp_ok {
         return Err("bad backup name".into());
     }
     let backups = backup_target(&app)?;
     let (att, bg) = (dir(&app, "attachments")?, dir(&app, "backgrounds")?);
-    let file = backups.join(format!("momentum-auto-{name}.zip"));
-    zip_backup(&file, &json, &[("attachments", &att), ("backgrounds", &bg)]).map_err(|e| e.to_string())?;
-    prune_autos(&backups, keep)?;
-    Ok(file.to_string_lossy().into_owned())
+    tauri::async_runtime::spawn_blocking(move || {
+        // Reclaim excess space first; if the disk is still full and keep > 1, prune one oldest slot and retry.
+        let _ = prune_autos(&backups, keep);
+        let file = backups.join(format!("momentum-auto-{name}.zip"));
+        if let Err(first_err) = zip_backup(&file, &json, &[("attachments", &att), ("backgrounds", &bg)]) {
+            let clamped = keep.clamp(1, 60);
+            if clamped > 1 {
+                let _ = prune_autos(&backups, clamped - 1);
+                zip_backup(&file, &json, &[("attachments", &att), ("backgrounds", &bg)]).map_err(|e| e.to_string())?;
+            } else {
+                return Err(first_err.to_string());
+            }
+        }
+        prune_autos(&backups, keep)?;
+        Ok(file.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// The backup's JSON text; nothing is restored until the user confirms.
 #[tauri::command]
-pub fn read_backup_zip(app: AppHandle, picked: State<Picked>, path: String) -> Result<String, String> {
-    authorize(&app, &picked, &path)?;
-    unzip_json(zip_path(&path)?, MAX_JSON_BYTES).map_err(|e| e.to_string())
+pub async fn read_backup_zip(app: AppHandle, picked: State<'_, Picked>, path: String) -> Result<String, String> {
+    authorize(&app, &picked, &path, PickMode::Read)?;
+    let zip = zip_path(&path)?.to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || unzip_json(&zip, MAX_JSON_BYTES).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn restore_backup_attachments(app: AppHandle, picked: State<Picked>, path: String) -> Result<u32, String> {
-    authorize(&app, &picked, &path)?;
-    let zip = zip_path(&path)?;
-    let att = unzip_images(zip, "attachments", &dir(&app, "attachments")?).map_err(|e| e.to_string())?;
-    Ok(att + unzip_images(zip, "backgrounds", &dir(&app, "backgrounds")?).map_err(|e| e.to_string())?)
+pub async fn restore_backup_attachments(app: AppHandle, picked: State<'_, Picked>, path: String) -> Result<u32, String> {
+    authorize(&app, &picked, &path, PickMode::Read)?;
+    let zip = zip_path(&path)?.to_path_buf();
+    let (att_dir, bg_dir) = (dir(&app, "attachments")?, dir(&app, "backgrounds")?);
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut total = 0u64;
+        let att = unzip_images(&zip, "attachments", &att_dir, &mut total).map_err(|e| e.to_string())?;
+        let bg = unzip_images(&zip, "backgrounds", &bg_dir, &mut total).map_err(|e| e.to_string())?;
+        Ok(att + bg)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
@@ -390,7 +481,9 @@ mod tests {
 
         assert_eq!(unzip_json(&zip_file, 1024).unwrap(), "{\"x\":1}");
         assert!(unzip_json(&zip_file, 3).unwrap_err().to_string().contains("larger than"));
-        assert_eq!(unzip_images(&zip_file, "attachments", &dst).unwrap(), 1);
+        let mut total = 0;
+        assert_eq!(unzip_images(&zip_file, "attachments", &dst, &mut total).unwrap(), 1);
+        assert_eq!(total, b"png-bytes".len() as u64);
         assert_eq!(fs::read(dst.join("a1.png")).unwrap(), b"png-bytes");
         assert!(!dst.join("notes.exe").exists() && !base.join("evil.png").exists());
         fs::remove_dir_all(base).unwrap();
@@ -417,8 +510,21 @@ mod tests {
 
     #[test]
     fn rejects_paths_and_other_files() {
-        for bad in ["../x.png", "a/b.png", "a\\b.png", "x.exe", "x", ".png", "x.png.exe", "a b.png"] {
+        for bad in ["../x.png", "a/b.png", "a\\b.png", "x.exe", "x", ".png", "x.png.exe", "a b.png", "CON.png", "nul.txt", "AUX.pdf", "PRN.jpg", "COM1.png", "lpt9.webp"] {
             assert!(valid_name(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn picked_tracks_modes_separately() {
+        let picked = super::Picked::default();
+        let p = Path::new("/tmp/a.json");
+        picked.record(p.to_path_buf(), super::PickMode::Read);
+        assert!(picked.has(p, super::PickMode::Read));
+        assert!(!picked.has(p, super::PickMode::Write));
+        assert!(!picked.has(p, super::PickMode::Dir));
+        picked.record(p.to_path_buf(), super::PickMode::Write);
+        assert!(picked.has(p, super::PickMode::Read));
+        assert!(picked.has(p, super::PickMode::Write));
     }
 }

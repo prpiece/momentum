@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Switch, View } from "react-native";
 import type { AllDay } from "@core/domain/autoPlan";
 import { formatMinutes } from "@core/domain/dates";
@@ -30,6 +30,7 @@ function Day({ name, ranges, onChange }: { name: string; ranges: Settings["autoP
   const c = useColors();
   const saved = formatRanges(ranges);
   const [text, setText] = useState(saved);
+  useEffect(() => setText(saved), [saved]);
   const bad = parseRanges(text) === null;
   return (
     <View style={{ marginBottom: 8, gap: 4 }}>

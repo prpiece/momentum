@@ -56,13 +56,19 @@ export function QuickAddWindow() {
   const hint = parsing && !confirm ? deadlineHint(parsed, todayLocal(), appearance?.timeFormat ?? "24h") : null;
   const togglePlan = () =>
     setText((t) => (studyChip ? `${t.slice(0, studyChip.start)}${t.slice(studyChip.end)}`.replace(/\s+/g, " ").trim() : `${t.trimEnd()} $assignment`));
+  const busy = voice.kind === "listening" || voice.kind === "transcribing";
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+
   const hasHint = hint !== null;
+  const confirmCount = confirm?.candidates.length ?? 0;
   useEffect(() => {
     void (async () => {
       const [{ getCurrentWindow }, { LogicalSize }] = await Promise.all([import("@tauri-apps/api/window"), import("@tauri-apps/api/dpi")]);
-      await getCurrentWindow().setSize(new LogicalSize(620, hasHint ? 230 : 160));
+      const height = confirmCount > 0 ? Math.min(340, 140 + confirmCount * 44) : hasHint ? 230 : 160;
+      await getCurrentWindow().setSize(new LogicalSize(620, height));
     })().catch(() => undefined);
-  }, [hasHint]);
+  }, [hasHint, confirmCount]);
 
   useEffect(() => {
     if (appearance) apply(appearance);
@@ -75,7 +81,7 @@ export function QuickAddWindow() {
     let off: (() => void)[] = [];
     let disposed = false;
     void (async () => {
-      const { listen } = await import("@tauri-apps/api/event");
+      const { listen, emit } = await import("@tauri-apps/api/event");
       const { getCurrentWindow } = await import("@tauri-apps/api/window");
       const w = getCurrentWindow();
       off = [
@@ -106,11 +112,12 @@ export function QuickAddWindow() {
         }),
         await listen<number>("voice:level", (e) => setLevel(e.payload)),
         await w.onFocusChanged(({ payload }) => {
-          if (!payload) void hide();
+          if (!payload && !busyRef.current) void hide();
         }),
       ];
       // Unmounted while registering (StrictMode's double mount): don't leave duplicate listeners.
-      if (disposed) off.forEach((f) => f());
+      if (disposed) return off.forEach((f) => f());
+      void emit("quickadd:ready");
     })();
     return () => {
       disposed = true;
@@ -138,7 +145,6 @@ export function QuickAddWindow() {
     const { emit } = await import("@tauri-apps/api/event");
     await emit("voice:toggle");
   };
-  const busy = voice.kind === "listening" || voice.kind === "transcribing";
   const submit = async () => {
     if (!text.trim()) return;
     const { emit } = await import("@tauri-apps/api/event");
@@ -236,7 +242,7 @@ export function QuickAddWindow() {
           <Mic size={18} strokeWidth={1.75} className={voice.kind === "transcribing" ? "animate-pulse" : ""} />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-hidden pb-3 pl-[48px] pr-4">
+      <div className="min-h-0 flex-1 overflow-y-auto pb-3 pl-[48px] pr-4">
       {confirm && <CompleteConfirm candidates={confirm.candidates} picked={confirm.picked} onPick={(picked) => setConfirm({ ...confirm, picked })} onConfirm={(id) => void complete(id)} onCancel={backOut} />}
       {!confirm && ac.open && <div className="min-h-7">{ac.row}</div>}
       <div className={`min-h-7 flex-wrap items-center gap-1.5 ${confirm || ac.open ? "hidden" : "flex"}`}>

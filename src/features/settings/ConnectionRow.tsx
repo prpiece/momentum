@@ -37,7 +37,7 @@ export function ConnectionRow(props: {
               onBlur={(e) => done(e.currentTarget.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") done(e.currentTarget.value);
-                if (e.key === "Escape") (e.stopPropagation(), done(null));
+                if (e.key === "Escape") (e.preventDefault(), e.stopPropagation(), done(null));
               }}
             />
           ) : (

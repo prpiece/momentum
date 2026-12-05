@@ -15,7 +15,7 @@ export type Driver = {
  * The shared SQL writes parameters as `$1, $2…`, which sqlx binds by number. Drivers that bind an
  * array by order of appearance (expo-sqlite) need SQLite's explicit `?1, ?2…` instead.
  */
-export const numberedParams = (sql: string) => sql.replace(/\$(\d+)/g, "?$1");
+export const numberedParams = (sql: string) => sql.replace(/'(?:''|[^'])*'|\$(\d+)/g, (m, n) => (n ? `?${n}` : m));
 
 let open: (() => Promise<Driver>) | undefined;
 let conn: Promise<Driver> | undefined;
@@ -26,9 +26,14 @@ export function setDriver(opener: () => Promise<Driver>) {
   conn = undefined;
 }
 
+export const hasDriver = () => !!open;
+
 export function db(): Promise<Driver> {
   if (!open) throw new Error("No database driver set");
-  conn ??= open();
+  conn ??= open().catch((e) => {
+    conn = undefined;
+    throw e;
+  });
   return conn;
 }
 
@@ -53,6 +58,8 @@ export const onWriteError = (fn: WriteErrorListener) => {
 
 /** Runs `fn` and throws the first write error raised meanwhile (write() itself never rejects), e.g. so a restore can't claim success. */
 export async function failedWrites<T>(fn: () => Promise<T>): Promise<T> {
+  // Drain previously queued writes so unrelated background errors don't trip this scope.
+  await chain.catch(() => undefined);
   let first: unknown;
   let failed = false;
   const off = onWriteError((err) => {
@@ -85,19 +92,27 @@ export function transact<T>(fn: (d: Driver) => Promise<T>): Promise<T> {
   return run;
 }
 
-/** Queue statements to run in order. Failures are reported to listeners (the UI shows a toast). */
-export function write(...statements: [sql: string, params?: unknown[]][]): Promise<void> {
+export const notifyWrite = () => writeListeners.forEach((fn) => fn());
+export const notifyWriteError = (err: unknown) => {
+  console.error("Database write failed", err);
+  errorListeners.forEach((fn) => fn(err));
+};
+
+/** Queue statements to run in order and reject if any statement fails (unlike `write`, which swallows errors). */
+export function writeStrict(...statements: [sql: string, params?: unknown[]][]): Promise<void> {
   if (!open) return Promise.resolve();
   const run = chain.then(async () => {
     const d = await db();
     for (const [sql, params] of statements) await d.execute(sql, params ?? []);
     writeListeners.forEach((fn) => fn());
   });
-  chain = run.catch((err) => {
-    console.error("Database write failed", err);
-    errorListeners.forEach((fn) => fn(err));
-  });
-  return run.catch(() => undefined);
+  chain = run.catch(notifyWriteError);
+  return run;
+}
+
+/** Queue statements to run in order. Failures are reported to listeners (the UI shows a toast). */
+export function write(...statements: [sql: string, params?: unknown[]][]): Promise<void> {
+  return writeStrict(...statements).catch(() => undefined);
 }
 
 /** `INSERT ... ON CONFLICT(id) DO UPDATE` for every column. Never REPLACE: that would cascade-delete children. */

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { isTauri } from "../../db/client";
 import type { ModelStatus } from "../../domain/voice";
 import { useSettingsDraft } from "../../stores/settingsDraft";
+import { confirm, toast } from "../../stores/ui";
 import { cancelVoiceModelDownload, downloadVoiceModel, MODEL_DISK_MB, MODEL_DOWNLOAD_MB, refreshVoiceModel, removeVoiceModel, useVoiceModel, voiceInputDevices } from "../../lib/voice";
 
 function statusLine(s: ModelStatus): string {
@@ -10,7 +11,7 @@ function statusLine(s: ModelStatus): string {
     case "missing":
       return "Not installed";
     case "downloading":
-      return `Downloading… ${Math.round(s.received / 1e6)} of ${Math.round(s.total / 1e6)} MB`;
+      return s.total > 0 ? `Downloading… ${Math.round(s.received / 1e6)} of ${Math.round(s.total / 1e6)} MB` : `Downloading… ${Math.round(s.received / 1e6)} MB`;
     case "verifying":
       return "Verifying and unpacking…";
     case "ready":
@@ -55,16 +56,28 @@ export function VoiceSection() {
           </button>
         )}
         {status.state === "ready" && (
-          <button type="button" onClick={() => void removeVoiceModel()} className={btn}>
+          <button
+            type="button"
+            onClick={async () => {
+              if (!(await confirm("Remove voice model?", `Frees about ${MODEL_DISK_MB} MB. You can download it again later.`, "Remove"))) return;
+              await removeVoiceModel().catch((e) => toast(`Couldn't remove the voice model: ${e instanceof Error ? e.message : String(e)}`));
+            }}
+            className={btn}
+          >
             <Trash2 size={15} /> Remove
           </button>
         )}
       </div>
       {(status.state === "downloading" || status.state === "verifying") && (
-        <div className="h-1.5 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label="Voice model download" aria-valuenow={status.state === "downloading" ? Math.round((status.received / status.total) * 100) : undefined}>
+        <div
+          className="h-1.5 overflow-hidden rounded-full bg-surface-2"
+          role="progressbar"
+          aria-label="Voice model download"
+          aria-valuenow={status.state === "downloading" && status.total > 0 ? Math.min(100, Math.round((status.received / status.total) * 100)) : undefined}
+        >
           <div
-            className={`h-full rounded-full bg-accent transition-[width] duration-[var(--dur)] ${status.state === "verifying" ? "w-full animate-pulse" : ""}`}
-            style={status.state === "downloading" ? { width: `${(status.received / status.total) * 100}%` } : undefined}
+            className={`h-full rounded-full bg-accent transition-[width] duration-[var(--dur)] ${status.state === "verifying" || status.total <= 0 ? "w-full animate-pulse" : ""}`}
+            style={status.state === "downloading" && status.total > 0 ? { width: `${Math.min(100, (status.received / status.total) * 100)}%` } : undefined}
           />
         </div>
       )}

@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Dialog, IconButton } from "../../components/ui/Dialog";
 import { clipText, previewKind } from "../../domain/attachmentPreview";
-import { imageUrl } from "../../lib/appFiles";
+import { fetchAttachment, imageUrl } from "../../lib/appFiles";
 import { ImageLightbox } from "./ImageLightbox";
 
 /**
@@ -17,24 +17,39 @@ export function AttachmentPreview({ name, onClose }: { name: string; onClose: ()
 
   useEffect(() => {
     let live = true;
+    setUrl(null);
+    setText(null);
+    setFailed(false);
     (async () => {
-      const u = await imageUrl("attachments", name);
+      let u = await imageUrl("attachments", name);
+      if (!u) {
+        const ok = await fetchAttachment(name);
+        if (ok) u = await imageUrl("attachments", name);
+      }
       if (!u) throw new Error("no file");
       if (!live) return;
-      setUrl(u);
       if (kind === "text") {
-        const res = await fetch(u);
+        let res = await fetch(u);
+        if (!res.ok) {
+          const ok = await fetchAttachment(name);
+          if (ok) res = await fetch(`${u}?v=${Date.now()}`);
+        }
         if (!res.ok) throw new Error(String(res.status));
         const t = clipText(await res.text());
-        if (live) setText(t);
+        if (live) {
+          setUrl(u);
+          setText(t);
+        }
+        return;
       }
+      setUrl(u);
     })().catch(() => live && setFailed(true));
     return () => {
       live = false;
     };
   }, [name, kind]);
 
-  if (kind === "image") return url ? <ImageLightbox src={url} alt={name} onClose={onClose} /> : null;
+  if (kind === "image" && !failed) return url ? <ImageLightbox src={url} alt={name} onClose={onClose} /> : null;
   return (
     <Dialog label="File preview" width="max-w-[min(1000px,100%)]" onClose={onClose}>
       <div className="flex h-[calc(100dvh-2rem)] max-h-[860px] flex-col">
@@ -48,7 +63,7 @@ export function AttachmentPreview({ name, onClose }: { name: string; onClose: ()
           {failed || !kind ? (
             <p className="p-6 text-sm text-fg-2">This file can&apos;t be previewed.</p>
           ) : kind === "pdf" ? (
-            url && <iframe src={url} title={name} className="h-full w-full border-0" />
+            url && <iframe src={url} title={name} sandbox="" className="h-full w-full border-0" />
           ) : (
             text && (
               <>

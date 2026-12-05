@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ColorPicker } from "../../components/ui/ColorPicker";
 import { Segmented } from "../../components/ui/Segmented";
 import { Switch } from "../../components/ui/Switch";
@@ -33,8 +33,13 @@ function Preview({ file }: { file: string }) {
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
+    let live = true;
     setFailed(false);
-    void imageUrl("backgrounds", file).then(setSrc);
+    void imageUrl("backgrounds", file).then(
+      (u) => live && setSrc(u),
+      () => live && setFailed(true),
+    );
+    return () => void (live = false);
   }, [file]);
   if (failed) return <span className="text-[length:var(--fs-sm)] text-danger">This image couldn't be loaded. Choose another.</span>;
   return src ? <img src={src} alt="Background preview" className="h-10 w-16 rounded-control border border-border object-cover" onError={() => setFailed(true)} /> : null;
@@ -44,6 +49,8 @@ function Preview({ file }: { file: string }) {
 export function BackgroundSection() {
   const { draft, update } = useSettingsDraft();
   const bg = draft.background;
+  const bgRef = useRef(bg);
+  bgRef.current = bg;
   // "Image" with no file picked yet has no setting to show, so only that one step is local state.
   const [choosingImage, setChoosingImage] = useState(false);
   const mode: Mode = bg.kind === "image" || choosingImage ? "image" : bg.kind;
@@ -67,7 +74,8 @@ export function BackgroundSection() {
       } finally {
         picks--;
       }
-      update({ background: { kind: "image", file, dim: bg.kind === "image" ? bg.dim : DIM_DEFAULT, blur: bg.kind === "image" ? bg.blur : true } });
+      const cur = bgRef.current;
+      update({ background: { kind: "image", file, dim: cur.kind === "image" ? cur.dim : DIM_DEFAULT, blur: cur.kind === "image" ? cur.blur : true } });
     } catch (err) {
       toast(typeof err === "string" ? err : "Couldn't use that image.");
     }

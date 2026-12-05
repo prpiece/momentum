@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { isTauri } from "../db/client";
 import type { Update } from "@tauri-apps/plugin-updater";
+import { useSettings } from "../stores/settings";
 import { toast } from "../stores/ui";
 import { missedSections } from "../domain/changelog";
 import changelog from "../../CHANGELOG.md?raw";
@@ -80,14 +81,17 @@ export async function checkForUpdate(manual = false) {
 
 export const dismissUpdatePrompt = () => set({ prompt: false });
 
+let installing = false;
 /** Downloads, installs and restarts. The new version's own CHANGELOG.md has the "What's new". */
 export async function installUpdate() {
   const update = pending;
-  if (!update) return;
+  if (!update || installing) return;
+  installing = true;
   let total = 0;
   let got = 0;
   set({ status: { kind: "downloading", version: update.version, progress: null } });
   try {
+    await useSettings.getState().flush();
     await update.downloadAndInstall((e) => {
       if (e.event === "Started") total = e.data.contentLength ?? 0;
       if (e.event === "Progress") got += e.data.chunkLength;
@@ -97,8 +101,11 @@ export async function installUpdate() {
     await relaunch();
   } catch (err) {
     console.error("Update install failed", err);
+    pending = null;
     set({ status: { kind: "error", message: "The update couldn't be installed. Try again later." } });
     toast("The update couldn't be installed. Try again later.");
+  } finally {
+    installing = false;
   }
 }
 

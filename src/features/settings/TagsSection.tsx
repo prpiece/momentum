@@ -25,6 +25,7 @@ export function TagsSection() {
             onKeyDown={(e) => {
               if (e.key === "Enter") e.currentTarget.blur();
               if (e.key === "Escape") {
+                e.preventDefault();
                 e.currentTarget.value = t.name;
                 e.currentTarget.blur();
               }

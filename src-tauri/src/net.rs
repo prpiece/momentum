@@ -2,6 +2,7 @@
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use std::{
     net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs},
+    sync::OnceLock,
     time::Duration,
 };
 
@@ -25,7 +26,7 @@ fn feed_url(url: &str) -> Result<String, String> {
 /// (64:ff9b::/96, checked as the IPv4 it embeds) addresses are refused (RUST-10). Private LAN stays allowed.
 fn blocked(ip: IpAddr) -> bool {
     match ip {
-        IpAddr::V4(v4) => v4.is_loopback() || v4.is_link_local() || v4.is_unspecified() || (v4.octets()[0] == 100 && v4.octets()[1] & 0xc0 == 64),
+        IpAddr::V4(v4) => v4.is_loopback() || v4.is_link_local() || v4.octets()[0] == 0 || (v4.octets()[0] == 100 && v4.octets()[1] & 0xc0 == 64),
         IpAddr::V6(v6) => {
             let s = v6.segments();
             let nat64 = s[..2] == [0x64, 0xff9b] && s[2..6] == [0; 4];
@@ -62,23 +63,39 @@ fn literal_blocked(url: &reqwest::Url) -> bool {
     url.host_str().and_then(|h| h.trim_matches(['[', ']']).parse::<IpAddr>().ok()).is_some_and(blocked)
 }
 
+fn ics_client() -> Result<&'static reqwest::Client, String> {
+    static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .timeout(Duration::from_secs(30))
+                .no_proxy()
+                .dns_resolver(std::sync::Arc::new(Guard))
+                // No https -> http downgrade on redirect.
+                .redirect(reqwest::redirect::Policy::custom(|a| {
+                    if a.previous().len() >= 5
+                        || literal_blocked(a.url())
+                        || (a.previous().last().is_some_and(|u| u.scheme() == "https") && a.url().scheme() != "https")
+                    {
+                        a.stop()
+                    } else {
+                        a.follow()
+                    }
+                }))
+                .build()
+                .map_err(|e| e.to_string())
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
 #[tauri::command]
 pub async fn fetch_ics(url: String) -> Result<String, String> {
     let url = feed_url(&url)?;
     if literal_blocked(&reqwest::Url::parse(&url).map_err(|e| e.to_string())?) {
         return Err("That calendar address is not allowed".into());
     }
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(30))
-        .dns_resolver(std::sync::Arc::new(Guard))
-        // No https -> http downgrade on redirect.
-        .redirect(reqwest::redirect::Policy::custom(|a| {
-            if a.previous().len() >= 5 || literal_blocked(a.url()) || (a.previous().last().is_some_and(|u| u.scheme() == "https") && a.url().scheme() != "https") {
-                a.stop()
-            } else {
-                a.follow()
-            }
-        })).build().map_err(|e| e.to_string())?;
+    let client = ics_client()?;
     // The error text must not echo the URL: private feed addresses carry a secret token.
     let net = |e: reqwest::Error| format!("Couldn't reach the calendar ({})", e.without_url());
     let mut resp = client.get(url).send().await.map_err(net)?;
@@ -108,7 +125,7 @@ mod tests {
     #[test]
     fn blocks_loopback_link_local_and_unspecified() {
         let b = |s: &str| blocked(s.parse::<IpAddr>().unwrap());
-        assert!(b("169.254.169.254") && b("fe80::1") && b("0.0.0.0") && b("::") && b("::ffff:169.254.1.1"));
+        assert!(b("169.254.169.254") && b("fe80::1") && b("0.0.0.0") && b("0.0.0.1") && b("0.255.255.255") && b("::") && b("::ffff:169.254.1.1"));
         assert!(b("127.0.0.1") && b("127.1.2.3") && b("::1") && b("::ffff:127.0.0.1"));
         assert!(b("100.100.100.200") && b("100.64.0.1") && b("100.127.255.255") && b("fd00:ec2::254") && b("64:ff9b::a9fe:a9fe") && b("64:ff9b::6464:64c8"));
         assert!(!b("100.63.255.255") && !b("100.128.0.1") && !b("64:ff9b::808:808") && !b("fd00:ec3::1"));

@@ -23,6 +23,7 @@ export function joinList(listId: string, me: string): () => void {
     const id = useUi.getState().drawer?.id;
     return id && useData.getState().tasks[id]?.listId === listId ? id : null;
   };
+  let subscribed = false;
   const ch = supabase.channel(`list:${listId}`, { config: { private: true, presence: { key: me } } });
   ch.on("presence", { event: "sync" }, () => {
     const peers = peersFrom(ch.presenceState(), me);
@@ -30,11 +31,12 @@ export function joinList(listId: string, me: string): () => void {
   })
     .on("broadcast", { event: "chat" }, () => chatListeners.forEach((f) => f()))
     .subscribe((status) => {
-      if (status === "SUBSCRIBED") void ch.track({ taskId: current() });
+      subscribed = status === "SUBSCRIBED";
+      if (subscribed) void ch.track({ taskId: current() });
     });
   channel = ch;
   const unsub = useUi.subscribe((s, p) => {
-    if (s.drawer?.id !== p.drawer?.id) void ch.track({ taskId: current() });
+    if (subscribed && s.drawer?.id !== p.drawer?.id) void ch.track({ taskId: current() });
   });
   return () => {
     unsub();

@@ -22,6 +22,8 @@ const UNITS: Record<string, string> = { day: "DAILY", week: "WEEKLY", month: "MO
 
 export type TodoistRepeat = { rule: string; time: string | null };
 
+const DAY_TOKEN = /^(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)$/;
+
 /** "every 2 weeks", "every monday at 9am", "every weekday", "every other day"… → an RRULE, or null when it doesn't map. */
 export function todoistRepeat(text: string): TodoistRepeat | null {
   let s = text.toLowerCase().trim().replace(/^every!/, "every");
@@ -29,9 +31,11 @@ export function todoistRepeat(text: string): TodoistRepeat | null {
   const at = /\s+(?:at|@)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/.exec(s);
   if (at) {
     let h = Number(at[1]);
+    const mi = Number(at[2] ?? 0);
+    if (at[3] && (h < 1 || h > 12)) return null;
     if (at[3] === "pm" && h < 12) h += 12;
     if (at[3] === "am" && h === 12) h = 0;
-    if (h > 23) return null;
+    if (h > 23 || mi > 59) return null;
     time = `${String(h).padStart(2, "0")}:${at[2] ?? "00"}`;
     s = s.slice(0, at.index);
   }
@@ -43,10 +47,12 @@ export function todoistRepeat(text: string): TodoistRepeat | null {
   }
   if (/^every (?:week|work)day$/.test(s)) return { rule: "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", time };
   if (/^every weekend$/.test(s)) return { rule: "FREQ=WEEKLY;BYDAY=SA,SU", time };
-  const days = /^every ((?:mon|tue|wed|thu|fri|sat|sun)[a-z]*(?:\s*(?:,|and|&)\s*(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*)*)$/.exec(s);
-  if (days) {
-    const codes = days[1].split(/\s*(?:,|and|&)\s*/).map((d) => DAY_CODES[d.slice(0, 3)]);
-    if (codes.every(Boolean)) return { rule: `FREQ=WEEKLY;BYDAY=${[...new Set(codes)].join(",")}`, time };
+  if (s.startsWith("every ")) {
+    const parts = s.slice(6).split(/\s*,\s*(?:and\s+)?|\s*&\s*|\s+and\s+/);
+    if (parts.length && parts.every((p) => DAY_TOKEN.test(p))) {
+      const codes = parts.map((d) => DAY_CODES[d.slice(0, 3)]);
+      return { rule: `FREQ=WEEKLY;BYDAY=${[...new Set(codes)].join(",")}`, time };
+    }
   }
   return null;
 }
@@ -83,6 +89,9 @@ function dueOf(date: string, repeatText: string | null, isRecurring: boolean, mi
   if (abs && isLocalDate(abs[1])) {
     const base = abs[1];
     if (abs[2] === undefined) return { schedule: { kind: "day", date: base }, rule, lost };
+    const h = Number(abs[2]);
+    const mi = Number(abs[3]);
+    if (h > 23 || mi > 59) return { schedule: { kind: "day", date: base }, rule, lost };
     const hhmm = `${abs[2].padStart(2, "0")}:${abs[3]}`;
     if (abs[4]) {
       const start = new Date(`${base}T${hhmm}:00${abs[4] === "Z" ? "Z" : abs[4].replace(/^([+-]\d{2})(\d{2})$/, "$1:$2")}`);
@@ -100,9 +109,15 @@ function dueOf(date: string, repeatText: string | null, isRecurring: boolean, mi
 const text = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 const rec = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 
+const clampMinutes = (v: unknown): number | null => {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 1 && n <= 1440 ? Math.round(n) : null;
+};
+
 /** `name` titles the list for a per-project CSV. Returns null when the text has no tasks. */
 export function parseTodoist(input: string, name: string, today = todayLocal()): ImportPlan | null {
-  const plan = input.startsWith("{") || input.startsWith("[") ? fromJson(input, name, today) : fromCsv(input, name, today);
+  const trimmed = input.replace(/^\uFEFF/, "").trimStart();
+  const plan = trimmed.startsWith("{") || trimmed.startsWith("[") ? fromJson(trimmed, name, today) : fromCsv(input, name, today);
   return plan && plan.tasks.length ? plan : null;
 }
 
@@ -148,8 +163,7 @@ function fromCsv(input: string, name: string, today: string): ImportPlan | null 
     if (!title) return void out.skipped.push({ line, reason: "task without a title" });
     const indent = Math.min(Math.max(Number.parseInt(cell(r, "INDENT"), 10) || 1, 1), stack.length + 1);
     stack.length = indent - 1;
-    const amount = Number(cell(r, "DURATION"));
-    const minutes = cell(r, "DURATION_UNIT").toLowerCase() === "minute" && amount > 0 ? Math.round(amount) : null;
+    const minutes = cell(r, "DURATION_UNIT").toLowerCase() === "minute" ? clampMinutes(cell(r, "DURATION")) : null;
     const dateText = cell(r, "DATE");
     const due = dateText ? dueOf(dateText, dateText, /^every/i.test(dateText), minutes, today) : NO_DUE;
     const rule = keepRule(due.rule, due.schedule);
@@ -180,7 +194,13 @@ function fromCsv(input: string, name: string, today: string): ImportPlan | null 
 }
 
 function fromJson(input: string, name: string, today: string): ImportPlan | null {
-  const root = rec(JSON.parse(input));
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(input);
+  } catch {
+    return null;
+  }
+  const root = rec(parsed);
   if (!root || !Array.isArray(root.items)) return null;
   const out: Collected = { lists: [], sections: [], tasks: [], skipped: [], repeatsNotKept: 0 };
   const listOf = new Map<string, string>();
@@ -222,7 +242,7 @@ function fromJson(input: string, name: string, today: string): ImportPlan | null
     if (!list) return skip("task in an archived or missing project");
     const due = rec(o.due);
     const dur = rec(o.duration);
-    const minutes = dur && text(dur.unit) === "minute" && Number(dur.amount) > 0 ? Math.round(Number(dur.amount)) : null;
+    const minutes = dur && text(dur.unit) === "minute" ? clampMinutes(dur.amount) : null;
     const d = due && text(due.date) ? dueOf(text(due.date), text(due.string), due.is_recurring === true, minutes, today) : NO_DUE;
     const rule = keepRule(d.rule, d.schedule);
     if (due?.is_recurring === true && !rule) out.repeatsNotKept++;

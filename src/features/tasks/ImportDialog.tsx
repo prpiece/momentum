@@ -11,6 +11,7 @@ import { useSettings } from "../../stores/settings";
 import { setImport, toast, useUi } from "../../stores/ui";
 import { withUndo } from "../../stores/undo";
 import { createFromText } from "../../stores/quickAddSubmit";
+import { confirmShareMove } from "../friends/moveGuard";
 import { startExternalImport } from "./startExternalImport";
 
 const PREVIEW = 5;
@@ -50,8 +51,10 @@ function ImportBody() {
   const today = todayLocal();
   const close = () => setImport(false);
 
-  const run = () => {
+  const run = async () => {
     if (!items.length || !mayEdit(listId)) return; // the list went view-only while open: one toast, no import, no undo entry
+    if (!(await confirmShareMove("list", listId, items.length > 1 ? "these tasks" : "this task"))) return;
+    if (!mayEdit(listId)) return;
     const missing = new Set<string>();
     withUndo(`Imported ${items.length} task${items.length === 1 ? "" : "s"}`, () => {
       // Items come parents first, so each subtask's parent already exists. In pasted order (bottom).
@@ -74,7 +77,7 @@ function ImportBody() {
           autoFocus
           value={text}
           onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) && (e.preventDefault(), run())}
+          onKeyDown={(e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) && (e.preventDefault(), void run())}
           rows={7}
           aria-label="Text to import"
           placeholder={"Paste a list here, one task per line. Indent a line to make it a subtask:\n- Plan trip friday\n    - Book flights !high\n- Call mum"}
@@ -151,7 +154,7 @@ function ImportBody() {
         <div className="flex flex-wrap justify-end gap-2">
           <Button onClick={() => void startExternalImport()} className="mr-auto">From Todoist or TickTick…</Button>
           <Button onClick={close}>Cancel</Button>
-          <Button variant="primary" onClick={run} disabled={!items.length}>
+          <Button variant="primary" onClick={() => void run()} disabled={!items.length}>
             Import
           </Button>
         </div>

@@ -63,7 +63,7 @@ export const saveEvents = (events: CalendarEvent[]) => write(...[...events].sort
 /** Calendar subscriptions (v1.3). `purge` clears removed ones first, as `loadWorkspace` does for events. */
 export async function loadSubscriptions(purge = true): Promise<CalendarSubscription[]> {
   if (purge) await write(["DELETE FROM calendar_subscriptions WHERE deleted_at IS NOT NULL"]);
-  return parseAll(await select<Row>("SELECT * FROM calendar_subscriptions"), parseSubscription);
+  return parseAll(await selectAfterWrites<Row>("SELECT * FROM calendar_subscriptions"), parseSubscription);
 }
 export const saveSubscription = (s: CalendarSubscription) => write(upsert("calendar_subscriptions", subscriptionToRow(s)));
 export const saveList =(l: TaskList) => write(upsert("lists", listToRow(l)));
@@ -82,7 +82,7 @@ export const deleteTag = del("tags");
 export const logEntries = (entries: Activity[]) => write(...entries.map((a) => upsert("task_activity", activityToRow(a))));
 
 export async function loadActivity(taskId: string): Promise<Activity[]> {
-  const rows = await select<Row>("SELECT * FROM task_activity WHERE task_id = $1 ORDER BY at DESC LIMIT 100", [taskId]);
+  const rows = await selectAfterWrites<Row>("SELECT * FROM task_activity WHERE task_id = $1 ORDER BY at DESC LIMIT 100", [taskId]);
   return parseAll(rows, parseActivity);
 }
 
@@ -120,7 +120,7 @@ async function pruneLog() {
 
 // ---------- plan blocks (D369) ----------
 
-export const loadPlanBlocks = async () => parseAll(await select<Row>("SELECT * FROM plan_blocks"), parsePlanBlock);
+export const loadPlanBlocks = async () => parseAll(await selectAfterWrites<Row>("SELECT * FROM plan_blocks"), parsePlanBlock);
 /**
  * Writes a replan: its blocks under their revision first, then drops every block of an older revision. Readers show
  * only the highest revision (`currentBlocks`), so a stop between the statements never shows a mix.

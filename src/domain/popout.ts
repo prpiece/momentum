@@ -24,7 +24,7 @@ export function parsePopView(v: unknown): string | null {
 }
 
 export function buildPopState(view: string, title: string, vms: readonly TaskVM[], today: LocalDate, limit = 200): PopState {
-  const open = vms.filter((v) => v.task.status === "open" && !v.task.parentId && !waitingNow(v, today));
+  const open = vms.filter((v) => v.task.status === "open" && !v.task.parentId && (view === "waiting" || !waitingNow(v, today)));
   const inView = view.startsWith("list:") ? open.filter((v) => v.task.listId === view.slice(5)) : open.filter((v) => inSmartList(view as SmartListId, v, today));
   const tasks = sortVMs(inView, "date").slice(0, limit).map((v) => ({ id: v.task.id, key: v.key, title: v.task.title }));
   return { view, title, tasks };

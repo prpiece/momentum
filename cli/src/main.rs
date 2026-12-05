@@ -163,7 +163,14 @@ fn http_post(ep: &Endpoint, op: &str, args: &Value) -> Result<Value, CallError> 
     let req = format!("POST /v1/{op} HTTP/1.1\r\nHost: {addr}\r\nAuthorization: Bearer {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", ep.token, body.len());
     s.write_all(req.as_bytes()).map_err(|e| CallError::Failed(e.to_string()))?;
     let mut raw = Vec::new();
-    let _ = s.read_to_end(&mut raw);
+    if let Err(e) = s.read_to_end(&mut raw) {
+        if matches!(e.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) {
+            return Err(CallError::Failed("Momentum timed out while answering".into()));
+        }
+        if raw.is_empty() {
+            return Err(CallError::Failed(format!("failed reading answer from Momentum: {e}")));
+        }
+    }
     let text = String::from_utf8_lossy(&raw);
     let (head, body) = text.split_once("\r\n\r\n").ok_or_else(|| CallError::Failed("no answer from Momentum".into()))?;
     let status: u16 = head.split(' ').nth(1).and_then(|c| c.parse().ok()).unwrap_or(0);
@@ -216,6 +223,19 @@ fn running_script(exe: &Path) -> String {
     format!("@(Get-Process -Name '{}' -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -eq '{path}' }}).Count", name.replace('\'', "''"))
 }
 
+/// Escapes POSIX ERE metacharacters so a literal executable path can be matched safely by `pgrep -f`.
+#[cfg_attr(windows, allow(dead_code))]
+fn escape_regex(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        if matches!(c, '\\' | '.' | '+' | '*' | '?' | '(' | ')' | '[' | ']' | '{' | '}' | '^' | '$' | '|') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// Is the installed app already running? Starting a second copy from another context (an MCP host's
 /// virtualized %APPDATA%, say) would fork the database, so an app that is up but silent is never relaunched.
 fn app_running(exe: &Path) -> bool {
@@ -228,7 +248,8 @@ fn app_running(exe: &Path) -> bool {
     #[cfg(not(windows))]
     {
         // The full command line: the `momentum` symlink to this CLI has another path.
-        Command::new("pgrep").arg("-f").arg("--").arg(exe).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+        let pattern = escape_regex(&exe.to_string_lossy());
+        Command::new("pgrep").arg("-f").arg("--").arg(&pattern).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
     }
 }
 
@@ -827,6 +848,10 @@ fn tool_result(op: &str, res: R<Value>) -> Value {
     json!({ "content": content, "isError": false })
 }
 
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Tool calls in flight, by request id, and whether the client has cancelled them. A call can't be taken
 /// back once sent to the app, but a cancelled one gets no reply (MCP `notifications/cancelled`).
 #[derive(Default)]
@@ -834,57 +859,79 @@ struct Inflight(Mutex<HashMap<String, bool>>);
 
 impl Inflight {
     fn begin(&self, id: &Value) {
-        self.0.lock().unwrap().insert(id.to_string(), false);
+        lock(&self.0).insert(id.to_string(), false);
     }
     fn cancel(&self, id: &Value) {
-        if let Some(c) = self.0.lock().unwrap().get_mut(&id.to_string()) {
+        if let Some(c) = lock(&self.0).get_mut(&id.to_string()) {
             *c = true;
         }
     }
     /// True if the call was cancelled while it ran.
     fn finish(&self, id: &Value) -> bool {
-        self.0.lock().unwrap().remove(&id.to_string()).unwrap_or(false)
+        lock(&self.0).remove(&id.to_string()).unwrap_or(false)
     }
 }
+
+const MAX_MCP_WORKERS: usize = 8;
 
 fn serve_mcp() -> R<()> {
     eprintln!("momentum mcp: serving on stdio");
     let out = Arc::new(Mutex::new(std::io::stdout()));
     let inflight = Arc::new(Inflight::default());
     let send = |out: &Mutex<std::io::Stdout>, r: &Value| {
-        let mut o = out.lock().unwrap();
+        let mut o = lock(out);
         let _ = writeln!(o, "{r}");
         let _ = o.flush();
     };
-    for line in std::io::stdin().lock().lines() {
-        let line = line.map_err(|e| Fail::Error(e.to_string()))?;
-        if line.trim().is_empty() {
-            continue;
-        }
-        let Ok(msg) = serde_json::from_str::<Value>(&line) else {
-            send(&out, &json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "parse error" } }));
-            continue;
-        };
-        if msg["method"] == "notifications/cancelled" {
-            inflight.cancel(&msg["params"]["requestId"]);
-        } else if msg["method"] == "tools/call" && msg.get("id").is_some() {
-            // A call can wait up to 20 s for the app to start: it must not hold up the ones behind it.
-            let (out, inflight) = (out.clone(), inflight.clone());
-            let id = msg["id"].clone();
-            inflight.begin(&id);
-            std::thread::spawn(move || {
+    let (tx, rx) = std::sync::mpsc::channel::<Value>();
+    let rx = Arc::new(Mutex::new(rx));
+    let mut workers = Vec::with_capacity(MAX_MCP_WORKERS);
+    for _ in 0..MAX_MCP_WORKERS {
+        let (rx, out, inflight) = (rx.clone(), out.clone(), inflight.clone());
+        workers.push(std::thread::spawn(move || {
+            loop {
+                let msg = {
+                    let guard = lock(&rx);
+                    guard.recv()
+                };
+                let Ok(msg) = msg else { break };
+                let id = msg["id"].clone();
                 let reply = mcp_reply(&msg);
                 if let (false, Some(r)) = (inflight.finish(&id), reply) {
-                    let mut o = out.lock().unwrap();
+                    let mut o = lock(&out);
                     let _ = writeln!(o, "{r}");
                     let _ = o.flush();
                 }
-            });
-        } else if let Some(r) = mcp_reply(&msg) {
-            send(&out, &r);
-        }
+            }
+        }));
     }
-    Ok(())
+    let read_res = (|| -> R<()> {
+        for line in std::io::stdin().lock().lines() {
+            let line = line.map_err(|e| Fail::Error(e.to_string()))?;
+            if line.trim().is_empty() {
+                continue;
+            }
+            let Ok(msg) = serde_json::from_str::<Value>(&line) else {
+                send(&out, &json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "parse error" } }));
+                continue;
+            };
+            if msg["method"] == "notifications/cancelled" {
+                inflight.cancel(&msg["params"]["requestId"]);
+            } else if msg["method"] == "tools/call" && msg.get("id").is_some() {
+                // A call can wait up to 20 s for the app to start: dispatch to the bounded worker pool.
+                inflight.begin(&msg["id"]);
+                let _ = tx.send(msg);
+            } else if let Some(r) = mcp_reply(&msg) {
+                send(&out, &r);
+            }
+        }
+        Ok(())
+    })();
+    drop(tx);
+    for w in workers {
+        let _ = w.join();
+    }
+    read_res
 }
 
 fn run() -> R<()> {
@@ -1153,5 +1200,10 @@ mod tests {
         assert!(out.contains("image a.png (3 KB)"), "{out}");
         assert!(out.contains("image b.pdf (skipped: unsupported)"), "{out}");
         assert!(!out.contains("AAAA") && !out.contains("REVG"), "{out}");
+    }
+
+    #[test]
+    fn escapes_regex_metacharacters_for_pgrep() {
+        assert_eq!(escape_regex("/opt/Momentum (v1.7)+[bin]/momentum"), r"/opt/Momentum \(v1\.7\)\+\[bin\]/momentum");
     }
 }

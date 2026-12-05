@@ -4,6 +4,7 @@
  * `due_date`, `tags` as JSON text), the format the device and the server's `server_write` both diff, so one entry
  * reads the same wherever it was written. Pure: the stores and the server call it.
  */
+import { toLocalDate } from "./dates";
 import { isRecord, oneOf } from "./settings";
 import { PRIORITIES, PRIORITY_LABEL, type Activity, type ActivityKind, type Instant } from "./types";
 
@@ -60,8 +61,14 @@ export function describeChange(changes: FieldChange[] | null, listName: (id: str
   if (title) return { kind: "renamed", detail: String(title.after ?? "") };
   if (SCHEDULE.some(c)) {
     const day = (k: "before" | "after") => {
-      const d = c("due_date")?.[k] ?? c("start_at")?.[k];
-      return typeof d === "string" ? d.slice(0, 10) : "";
+      const due = c("due_date")?.[k];
+      if (typeof due === "string") return due.slice(0, 10);
+      const start = c("start_at")?.[k];
+      if (typeof start === "string") {
+        const dt = new Date(start);
+        return Number.isNaN(dt.getTime()) ? start.slice(0, 10) : toLocalDate(dt);
+      }
+      return "";
     };
     return { kind: "scheduled", detail: day("before") && day("after") ? `${day("before")} → ${day("after")}` : "" };
   }
@@ -289,7 +296,7 @@ const FIELD_LABEL: Record<string, string> = {
   title: "Title", description: "Notes", due_date: "Due", start_at: "Starts", end_at: "Ends", status: "Status", priority: "Priority",
   list_id: "List", tags: "Tags", deleted_at: "Deleted", someday: "Someday", section_id: "Section", parent_id: "Parent", estimate: "Estimate",
 };
-export const fieldLabel = (f: string) => FIELD_LABEL[f] ?? f.charAt(0).toUpperCase() + f.slice(1).replace(/_/g, " ");
+export const fieldLabel = (f: string) => (Object.prototype.hasOwnProperty.call(FIELD_LABEL, f) ? FIELD_LABEL[f] : f.charAt(0).toUpperCase() + f.slice(1).replace(/_/g, " "));
 
 /** A column's stored value as a short phrase: "none" when empty, a list's name, tags joined, long text cut. */
 export function showValue(field: string, v: unknown, listName: (id: string) => string): string {

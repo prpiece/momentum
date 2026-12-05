@@ -4,11 +4,12 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sherpa_onnx::{OfflineRecognizer, OfflineRecognizerConfig, OfflineTransducerModelConfig};
 use std::{
+    collections::HashSet,
     fs,
     io::{self, Write},
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, AtomicU32, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
         mpsc, Arc, Mutex,
     },
     thread,
@@ -20,8 +21,8 @@ use crate::lock;
 
 /// Parakeet TDT 0.6B v2 (English), int8 sherpa-onnx build. Pinned: a changed file fails the hash.
 const MODEL_URL: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2";
-const MODEL_SHA256: &str = "157c157bc51155e03e37d2466522a3a737dd9c72bb25f36eb18912964161e1ad";
-const MODEL_BYTES: u64 = 482_468_385;
+const MODEL_SHA256: &str = "6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714";
+const MODEL_BYTES: u64 = 482_440_461;
 /// The archive's top folder, and the files the recognizer needs from it.
 const ARCHIVE_DIR: &str = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8";
 const MODEL_FILES: [&str; 4] = ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"];
@@ -47,10 +48,31 @@ type Captured = Result<(Vec<f32>, u32), String>;
 pub struct Voice {
     status: Mutex<Option<ModelStatus>>,
     cancel: AtomicBool,
+    download_task: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
     recognizer: Mutex<Option<Arc<OfflineRecognizer>>>,
     recording: Mutex<Option<Recording>>,
     /// A `voice_start` is opening the microphone (it awaits, so `recording` can't be held): the claim that keeps a second start out.
     starting: AtomicBool,
+    /// Set when `voice_stop` or `voice_cancel` arrives while `voice_start` is still opening the microphone.
+    cancel_start: AtomicBool,
+    /// Set while `voice_stop` is loading the model / decoding audio, blocking `voice_remove` and concurrent `voice_start`.
+    transcribing: AtomicBool,
+    /// Set while `voice_remove` is deleting the model folder on a background thread.
+    removing: AtomicBool,
+}
+
+struct FlagGuard<'a>(&'a AtomicBool);
+impl Drop for FlagGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+struct DirGuard(PathBuf);
+impl Drop for DirGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
 }
 
 struct Recording {
@@ -92,16 +114,15 @@ fn install(archive: &Path, voice: &Path, sha256: &str, top: &str) -> Result<(), 
     }
     let unpack = voice.join("unpack");
     let _ = fs::remove_dir_all(&unpack);
+    let _unpack_guard = DirGuard(unpack.clone());
     let file = fs::File::open(archive).map_err(|e| e.to_string())?;
     tar::Archive::new(bzip2::read::BzDecoder::new(file)).unpack(&unpack).map_err(|e| format!("Couldn't unpack the voice model: {e}"))?;
     let unpacked = unpack.join(top);
     if !MODEL_FILES.iter().all(|f| unpacked.join(f).is_file()) {
-        let _ = fs::remove_dir_all(&unpack);
         return Err("The voice model archive is missing files.".into());
     }
     let _ = fs::remove_dir_all(model_dir(voice));
     fs::rename(&unpacked, model_dir(voice)).map_err(|e| e.to_string())?;
-    let _ = fs::remove_dir_all(&unpack);
     let _ = fs::remove_file(archive);
     Ok(())
 }
@@ -128,6 +149,9 @@ pub fn voice_model_status(app: AppHandle, v: State<Voice>) -> Result<ModelStatus
 #[tauri::command]
 pub async fn voice_download(app: AppHandle) -> Result<(), String> {
     let v = app.state::<Voice>();
+    if v.removing.load(Ordering::Acquire) {
+        return Err("The model is being removed. Try again in a moment.".into());
+    }
     {
         let mut s = lock(&v.status);
         if matches!(*s, Some(ModelStatus::Downloading { .. } | ModelStatus::Verifying)) {
@@ -135,81 +159,178 @@ pub async fn voice_download(app: AppHandle) -> Result<(), String> {
         }
         *s = Some(ModelStatus::Downloading { received: 0, total: MODEL_BYTES });
     }
-    v.cancel.store(false, Ordering::Relaxed);
-    let result = download_and_install(&app, &v).await;
+    v.cancel.store(false, Ordering::SeqCst);
+    let (tx, mut rx) = tauri::async_runtime::channel::<Result<(), String>>(1);
+    let task_app = app.clone();
+    let handle = tauri::async_runtime::spawn(async move {
+        let res = download_and_install(&task_app).await;
+        let _ = tx.send(res).await;
+    });
+    *lock(&v.download_task) = Some(handle);
+    let result = rx.recv().await.unwrap_or_else(|| Err("Download cancelled".into()));
+    *lock(&v.download_task) = None;
+    if v.cancel.load(Ordering::SeqCst) {
+        if let Ok(dir) = voice_dir(&app) {
+            let _ = fs::remove_file(dir.join("model.tar.bz2.part"));
+        }
+        set_status(&app, &v, ModelStatus::Missing);
+        return Err("Download cancelled".into());
+    }
     match &result {
         Ok(()) => set_status(&app, &v, ModelStatus::Ready),
-        Err(_) if v.cancel.load(Ordering::Relaxed) => set_status(&app, &v, ModelStatus::Missing),
         Err(message) => set_status(&app, &v, ModelStatus::Error { message: message.clone() }),
     }
     result
 }
 
-async fn download_and_install(app: &AppHandle, v: &Voice) -> Result<(), String> {
+async fn download_and_install(app: &AppHandle) -> Result<(), String> {
+    let v = app.state::<Voice>();
     let dir = voice_dir(app)?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let part = dir.join("model.tar.bz2.part");
-    let existing = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
-    set_status(app, v, ModelStatus::Downloading { received: existing, total: MODEL_BYTES });
+    let mut existing = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+    // Drop a stale or oversized .part file (e.g. from an older upstream archive) so we don't skip downloading or hit 416.
+    if existing > MODEL_BYTES {
+        let _ = fs::remove_file(&part);
+        existing = 0;
+    }
+    set_status(app, &v, ModelStatus::Downloading { received: existing, total: MODEL_BYTES });
     if existing < MODEL_BYTES {
-        let mut req = reqwest::Client::builder()
+        let client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(20))
             // A stalled connection errors out (resumable from the .part) instead of hanging forever.
             .read_timeout(Duration::from_secs(30))
+            // Forbid HTTPS -> HTTP redirect downgrades.
+            .redirect(reqwest::redirect::Policy::custom(|a| {
+                if a.previous().len() >= 10
+                    || (a.previous().last().is_some_and(|u| u.scheme() == "https") && a.url().scheme() != "https")
+                {
+                    a.stop()
+                } else {
+                    a.follow()
+                }
+            }))
             .build()
-            .map_err(|e| e.to_string())?
-            .get(MODEL_URL);
+            .map_err(|e| e.to_string())?;
+        let net = |e: reqwest::Error| format!("Download failed: {e}");
+        let mut req = client.get(MODEL_URL);
         if existing > 0 {
             req = req.header(reqwest::header::RANGE, format!("bytes={existing}-"));
         }
-        let net = |e: reqwest::Error| format!("Download failed: {e}");
-        let mut resp = req.send().await.and_then(|r| r.error_for_status()).map_err(net)?;
+        let mut resp = req.send().await.map_err(net)?;
+        // If a stale .part caused 416 Range Not Satisfiable, discard it and restart cleanly from byte 0.
+        if resp.status() == reqwest::StatusCode::RANGE_NOT_SATISFIABLE && existing > 0 {
+            let _ = fs::remove_file(&part);
+            existing = 0;
+            resp = client.get(MODEL_URL).send().await.map_err(net)?;
+        }
+        let mut resp = resp.error_for_status().map_err(net)?;
         let append = resumes(existing, resp.status().as_u16());
-        let mut file = fs::OpenOptions::new().create(true).write(true).append(append).truncate(!append).open(&part).map_err(|e| e.to_string())?;
         let mut received = if append { existing } else { 0 };
         let mut reported = received;
-        while let Some(chunk) = resp.chunk().await.map_err(net)? {
-            if v.cancel.load(Ordering::Relaxed) {
-                drop(file);
-                let _ = fs::remove_file(&part);
-                return Err("Download cancelled".into());
+        // Stream chunks to a blocking writer thread so file I/O never stalls Tokio workers.
+        let (chunk_tx, chunk_rx) = mpsc::sync_channel::<Vec<u8>>(8);
+        let write_part = part.clone();
+        let writer = tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+            let mut file = fs::OpenOptions::new()
+                .create(true)
+                .write(true)
+                .append(append)
+                .truncate(!append)
+                .open(&write_part)
+                .map_err(|e| e.to_string())?;
+            while let Ok(bytes) = chunk_rx.recv() {
+                file.write_all(&bytes).map_err(|e| e.to_string())?;
             }
-            file.write_all(&chunk).map_err(|e| e.to_string())?;
+            file.flush().map_err(|e| e.to_string())?;
+            Ok(())
+        });
+        let mut stream_err: Option<String> = None;
+        while let Some(chunk) = match resp.chunk().await {
+            Ok(c) => c,
+            Err(e) => {
+                stream_err = Some(net(e));
+                None
+            }
+        } {
+            if v.cancel.load(Ordering::SeqCst) {
+                stream_err = Some("Download cancelled".into());
+                break;
+            }
+            if received.saturating_add(chunk.len() as u64) > MODEL_BYTES {
+                stream_err = Some("The voice model download exceeded its expected size.".into());
+                break;
+            }
             received += chunk.len() as u64;
+            if chunk_tx.send(chunk.to_vec()).is_err() {
+                break;
+            }
             if received - reported >= 1 << 20 {
                 reported = received;
-                set_status(app, v, ModelStatus::Downloading { received, total: MODEL_BYTES });
+                set_status(app, &v, ModelStatus::Downloading { received, total: MODEL_BYTES });
             }
         }
-        file.flush().map_err(|e| e.to_string())?;
+        drop(chunk_tx);
+        let write_res = writer.await.map_err(|e| e.to_string())?;
+        if let Some(err) = stream_err {
+            if v.cancel.load(Ordering::SeqCst) || err.contains("expected size") {
+                let _ = fs::remove_file(&part);
+            }
+            return Err(err);
+        }
+        write_res?;
     }
-    set_status(app, v, ModelStatus::Verifying);
-    tauri::async_runtime::spawn_blocking(move || install(&part, &dir, MODEL_SHA256, ARCHIVE_DIR))
+    if v.cancel.load(Ordering::SeqCst) {
+        let _ = fs::remove_file(&part);
+        return Err("Download cancelled".into());
+    }
+    set_status(app, &v, ModelStatus::Verifying);
+    let install_dir = dir.clone();
+    let install_part = part.clone();
+    tauri::async_runtime::spawn_blocking(move || install(&install_part, &install_dir, MODEL_SHA256, ARCHIVE_DIR))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())??;
+    if v.cancel.load(Ordering::SeqCst) {
+        let _ = fs::remove_dir_all(model_dir(&dir));
+        let _ = fs::remove_file(&part);
+        return Err("Download cancelled".into());
+    }
+    Ok(())
 }
 
 #[tauri::command]
 pub fn voice_cancel_download(v: State<Voice>) {
-    v.cancel.store(true, Ordering::Relaxed);
+    v.cancel.store(true, Ordering::SeqCst);
+    if let Some(handle) = lock(&v.download_task).take() {
+        handle.abort();
+    }
 }
 
 #[tauri::command]
-pub fn voice_remove(app: AppHandle, v: State<Voice>) -> Result<(), String> {
-    // The status lock is held until the folder is gone, so a download can't start (it takes this lock first) half-way through.
-    let mut status = lock(&v.status);
-    let mic_busy = v.starting.load(Ordering::Relaxed) || lock(&v.recording).is_some();
-    if let Some(why) = remove_blocker(&status, mic_busy) {
-        return Err(why.into());
+pub async fn voice_remove(app: AppHandle) -> Result<(), String> {
+    let v = app.state::<Voice>();
+    if v.removing.swap(true, Ordering::AcqRel) {
+        return Ok(());
+    }
+    let _removing_guard = FlagGuard(&v.removing);
+    {
+        let status = lock(&v.status);
+        let mic_busy = v.starting.load(Ordering::Acquire) || v.transcribing.load(Ordering::Acquire) || lock(&v.recording).is_some();
+        if let Some(why) = remove_blocker(&status, mic_busy) {
+            return Err(why.into());
+        }
     }
     lock(&v.recognizer).take();
     let dir = voice_dir(&app)?;
-    if dir.exists() {
-        fs::remove_dir_all(&dir).map_err(|e| format!("Couldn't remove the voice model: {e}"))?;
-    }
-    *status = Some(ModelStatus::Missing);
-    drop(status);
-    let _ = app.emit("voice:model", ModelStatus::Missing);
+    tauri::async_runtime::spawn_blocking(move || {
+        if dir.exists() {
+            fs::remove_dir_all(&dir).map_err(|e| format!("Couldn't remove the voice model: {e}"))?;
+        }
+        Ok::<(), String>(())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    set_status(&app, &v, ModelStatus::Missing);
     Ok(())
 }
 
@@ -273,15 +394,20 @@ fn load_recognizer_with(dir: &Path, method: &str) -> Result<OfflineRecognizer, S
 }
 
 /// Loaded on first use and kept; callers are on background threads.
+/// Loads ONNX outside `v.recognizer` so `voice_remove` / other readers are never blocked for seconds.
 fn recognizer(app: &AppHandle) -> Result<Arc<OfflineRecognizer>, String> {
     let v = app.state::<Voice>();
-    let mut slot = lock(&v.recognizer);
-    if let Some(r) = slot.as_ref() {
+    if let Some(r) = lock(&v.recognizer).as_ref() {
         return Ok(r.clone());
     }
-    let r = Arc::new(load_recognizer(&model_dir(&voice_dir(app)?))?);
-    *slot = Some(r.clone());
-    Ok(r)
+    let dir = model_dir(&voice_dir(app)?);
+    let loaded = Arc::new(load_recognizer(&dir)?);
+    let mut slot = lock(&v.recognizer);
+    if let Some(existing) = slot.as_ref() {
+        return Ok(existing.clone());
+    }
+    *slot = Some(loaded.clone());
+    Ok(loaded)
 }
 
 fn transcribe(r: &OfflineRecognizer, samples: &[f32], rate: u32) -> String {
@@ -299,17 +425,56 @@ fn transcribe_raw(r: &OfflineRecognizer, samples: &[f32], rate: u32, hotwords: O
 }
 
 /// Mono f32 from an interleaved buffer of any sample format.
+/// For multi-channel interfaces (>2 channels), captures channel 0 so unused inputs don't attenuate speech.
 fn push_mono<T: cpal::Sample>(data: &[T], channels: usize, out: &mut Vec<f32>) -> f32
 where
     f32: cpal::FromSample<T>,
 {
+    let ch = channels.max(1);
     let mut sum_sq = 0.0;
-    for frame in data.chunks(channels.max(1)) {
-        let m = frame.iter().map(|s| s.to_sample::<f32>()).sum::<f32>() / frame.len() as f32;
+    for frame in data.chunks(ch) {
+        let m = if ch > 2 {
+            frame[0].to_sample::<f32>()
+        } else {
+            frame.iter().map(|s| s.to_sample::<f32>()).sum::<f32>() / frame.len() as f32
+        };
         sum_sq += m * m;
         out.push(m);
     }
-    (sum_sq / (data.len() / channels.max(1)).max(1) as f32).sqrt()
+    (sum_sq / (data.len() / ch).max(1) as f32).sqrt()
+}
+
+fn format_supported(f: cpal::SampleFormat) -> bool {
+    matches!(f, cpal::SampleFormat::F32 | cpal::SampleFormat::I16 | cpal::SampleFormat::U16 | cpal::SampleFormat::I32 | cpal::SampleFormat::U8)
+}
+
+fn pick_input_config(device: &cpal::Device) -> Result<cpal::SupportedStreamConfig, String> {
+    use cpal::traits::DeviceTrait;
+    use cpal::SampleFormat as F;
+    if let Ok(c) = device.default_input_config()
+        && format_supported(c.sample_format())
+    {
+        return Ok(c);
+    }
+    let configs = device.supported_input_configs().map_err(|e| format!("Couldn't open the microphone: {e}"))?;
+    let mut best: Option<(u8, u16, cpal::SupportedStreamConfig)> = None;
+    for range in configs {
+        let rank = match range.sample_format() {
+            F::F32 => 0,
+            F::I16 => 1,
+            F::I32 => 2,
+            F::U16 => 3,
+            F::U8 => 4,
+            _ => continue,
+        };
+        let rate = 16_000u32.clamp(range.min_sample_rate(), range.max_sample_rate());
+        let ch = range.channels();
+        let cand = (rank, ch, range.with_sample_rate(rate));
+        if best.as_ref().is_none_or(|b| (cand.0, cand.1) < (b.0, b.1)) {
+            best = Some(cand);
+        }
+    }
+    best.map(|(_, _, c)| c).ok_or_else(|| "Unsupported microphone format".into())
 }
 
 /// Records the default input device on its own thread (cpal streams aren't `Send` everywhere)
@@ -327,26 +492,35 @@ fn record(app: AppHandle, mic: Option<String>, stop: mpsc::Receiver<()>, started
     let Some(device) = saved.or_else(|| host.default_input_device()) else {
         return fail(&started, "No microphone found.".into());
     };
-    let config = match device.default_input_config() {
+    let config = match pick_input_config(&device) {
         Ok(c) => c,
-        Err(e) => return fail(&started, format!("Couldn't open the microphone: {e}")),
+        Err(e) => return fail(&started, e),
     };
     let (rate, channels) = (config.sample_rate(), config.channels() as usize);
     let max = rate as usize * MAX_SECONDS;
     let buf = Arc::new(Mutex::new(Vec::<f32>::with_capacity(rate as usize * 10)));
+    let count = Arc::new(AtomicUsize::new(0));
     let level = Arc::new(AtomicU32::new(0));
+    let stream_err = Arc::new(Mutex::new(None::<String>));
     macro_rules! stream {
         ($t:ty) => {{
-            let (buf, level) = (buf.clone(), level.clone());
+            let (buf, count, level, err_slot) = (buf.clone(), count.clone(), level.clone(), stream_err.clone());
             device.build_input_stream(
                 config.clone().into(),
                 move |data: &[$t], _: &_| {
                     let mut b = lock(&buf);
                     if b.len() < max {
                         level.store(push_mono(data, channels, &mut b).to_bits(), Ordering::Relaxed);
+                        count.store(b.len(), Ordering::Relaxed);
                     }
                 },
-                |e| eprintln!("microphone stream error: {e}"),
+                move |e| {
+                    eprintln!("microphone stream error: {e}");
+                    let mut slot = lock(&err_slot);
+                    if slot.is_none() {
+                        *slot = Some(format!("Microphone disconnected: {e}"));
+                    }
+                },
                 None,
             )
         }};
@@ -364,15 +538,29 @@ fn record(app: AppHandle, mic: Option<String>, stop: mpsc::Receiver<()>, started
         Err(e) => return fail(&started, format!("Couldn't start the microphone: {e}")),
     };
     let _ = started.send(Ok(notice));
-    // The buffer is full after MAX_SECONDS: close the microphone then, even if the stop never arrives.
+    // The buffer is full after MAX_SECONDS or on stream error: close the microphone and notify the UI.
+    let mut hit_max = false;
     while let Err(mpsc::RecvTimeoutError::Timeout) = stop.recv_timeout(Duration::from_millis(60)) {
-        if lock(&buf).len() >= max {
+        if lock(&stream_err).is_some() {
+            break;
+        }
+        if count.load(Ordering::Relaxed) >= max {
+            hit_max = true;
             break;
         }
         // RMS of speech sits around 0.01..0.3; stretch it so the meter moves.
         let _ = app.emit("voice:level", (f32::from_bits(level.load(Ordering::Relaxed)) * 6.0).min(1.0));
     }
     drop(stream);
+    if let Some(err) = lock(&stream_err).take() {
+        lock(&app.state::<Voice>().recording).take();
+        let _ = app.emit("voice:error", &err);
+        return Err(err);
+    }
+    if hit_max {
+        lock(&app.state::<Voice>().recording).take();
+        let _ = app.emit("voice:stopped", "max_duration");
+    }
     let samples = std::mem::take(&mut *lock(&buf));
     Ok((samples, rate))
 }
@@ -382,12 +570,15 @@ fn record(app: AppHandle, mic: Option<String>, stop: mpsc::Receiver<()>, started
 #[tauri::command]
 pub async fn voice_start(app: AppHandle, mic: Option<String>) -> Result<Option<String>, String> {
     let v = app.state::<Voice>();
+    if v.removing.load(Ordering::Acquire) || v.transcribing.load(Ordering::Acquire) {
+        return Ok(None);
+    }
     if v.starting.swap(true, Ordering::AcqRel) {
         return Ok(None); // another start is already opening the microphone
     }
-    let result = start_recording(&app, mic).await;
-    v.starting.store(false, Ordering::Release);
-    result
+    let _starting_guard = FlagGuard(&v.starting);
+    v.cancel_start.store(false, Ordering::Release);
+    start_recording(&app, mic).await
 }
 
 async fn start_recording(app: &AppHandle, mic: Option<String>) -> Result<Option<String>, String> {
@@ -406,6 +597,15 @@ async fn start_recording(app: &AppHandle, mic: Option<String>) -> Result<Option<
         .await
         .map_err(|e| e.to_string())?;
     let notice = started?;
+    // If voice_stop or voice_cancel arrived while the mic was opening, close the stream immediately.
+    if v.cancel_start.swap(false, Ordering::AcqRel) {
+        let _ = stop_tx.send(());
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            let _ = done.join();
+        })
+        .await;
+        return Ok(None);
+    }
     *lock(&v.recording) = Some(Recording { stop: stop_tx, done });
     let warm = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -416,29 +616,57 @@ async fn start_recording(app: &AppHandle, mic: Option<String>) -> Result<Option<
 
 /// Names of the input devices, for Settings → Voice.
 #[tauri::command]
-pub fn voice_input_devices() -> Vec<String> {
-    use cpal::traits::{DeviceTrait, HostTrait};
-    let mut names: Vec<String> = cpal::default_host().input_devices().map(|d| d.filter_map(|d| d.description().ok().map(|x| x.name().to_string())).collect()).unwrap_or_default();
-    names.dedup();
-    names
+pub async fn voice_input_devices() -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        use cpal::traits::{DeviceTrait, HostTrait};
+        let mut seen = HashSet::new();
+        let mut names = Vec::new();
+        if let Ok(devices) = cpal::default_host().input_devices() {
+            for d in devices {
+                if let Ok(desc) = d.description() {
+                    let name = desc.name().to_string();
+                    if seen.insert(name.clone()) {
+                        names.push(name);
+                    }
+                }
+            }
+        }
+        names
+    })
+    .await
+    .unwrap_or_default()
 }
 
 fn finish_recording(v: &Voice) -> Option<thread::JoinHandle<Captured>> {
-    let rec = lock(&v.recording).take()?;
-    let _ = rec.stop.send(());
-    Some(rec.done)
+    let rec = lock(&v.recording).take();
+    if let Some(rec) = rec {
+        let _ = rec.stop.send(());
+        Some(rec.done)
+    } else {
+        if v.starting.load(Ordering::Acquire) {
+            v.cancel_start.store(true, Ordering::Release);
+        }
+        None
+    }
 }
 
 /// Push-to-talk released: stop and return the transcript (empty if nothing was heard).
 #[tauri::command]
 pub async fn voice_stop(app: AppHandle) -> Result<String, String> {
-    if lock(&app.state::<Voice>().recording).is_none() {
+    let v = app.state::<Voice>();
+    if lock(&v.recording).is_none() {
+        if v.starting.load(Ordering::Acquire) {
+            v.cancel_start.store(true, Ordering::Release);
+        }
         return Ok(String::new());
     }
     tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        let v = app.state::<Voice>();
+        v.transcribing.store(true, Ordering::Release);
+        let _transcribing_guard = FlagGuard(&v.transcribing);
         // Post-roll: people release the key before the last syllable has left the buffer.
         thread::sleep(POST_ROLL);
-        let Some(done) = finish_recording(&app.state::<Voice>()) else { return Ok(String::new()) };
+        let Some(done) = finish_recording(&v) else { return Ok(String::new()) };
         let (samples, rate) = done.join().map_err(|_| "The microphone thread crashed.".to_string())??;
         if samples.len() < rate as usize / 4 {
             return Ok(String::new());
@@ -535,6 +763,10 @@ mod tests {
         let mut out = Vec::new();
         push_mono(&[i16::MAX], 1, &mut out);
         assert!((out[0] - 1.0).abs() < 1e-3);
+        // Multi-channel (>2): takes channel 0 without attenuating across unused channels.
+        let mut out = Vec::new();
+        push_mono(&[0.8f32, 0.0, 0.0, 0.0, 0.4, 0.0, 0.0, 0.0], 4, &mut out);
+        assert_eq!(out, vec![0.8, 0.4]);
     }
 
     fn tone(n: usize, amp: f32) -> Vec<f32> {

@@ -1,5 +1,5 @@
 import { useScope } from "@core/stores/members";
-import { useKeepAwake } from "expo-keep-awake";
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
@@ -8,10 +8,11 @@ import { formatTime, toLocalDate, todayLocal } from "@core/domain/dates";
 import { elapsedMs, remainingMs, type FocusMode } from "@core/domain/focus";
 import { derive, inSmartList } from "@core/domain/taskViews";
 import { useData } from "@core/stores/data";
-import { pauseFocus, resumeFocus, skipPhase, startFocus, stopFocus, tickFocus, useFocus } from "@core/stores/focus";
+import { pauseFocus, resumeFocus, skipPhase, startFocus, stopFocus, useFocus } from "@core/stores/focus";
 import { useSync } from "@core/lib/sync/engine";
 import { useSettings } from "@core/stores/settings";
 import { useSocial } from "@core/stores/social";
+import { tickMobileFocus } from "@/focusTick";
 import { joinedEnd, joinFocus, useShareFocus } from "@/social/focusTogether";
 import { nameOf, run } from "@/social/actions";
 import { askNotificationPermission } from "@/notify";
@@ -25,7 +26,6 @@ const PHASE = { focus: "Focus", short: "Short break", long: "Long break" } as co
 /** Focus (S8): a timer or stopwatch, optionally on a task. Time comes from timestamps, so it's right after the phone sleeps. */
 export default function Focus() {
   const c = useColors();
-  useKeepAwake(); // the timer face stays on while this screen is open (MOB-19)
   const insets = useSafeAreaInsets();
   const timer = useFocus((s) => s.timer);
   const sessions = useFocus((s) => s.sessions);
@@ -48,10 +48,20 @@ export default function Focus() {
         .map((f) => ({ friend: f, endsAt: focusing[f.id] })),
     [friends, focusing, now],
   );
+  const active = timer.status === "running" || timer.status === "paused";
+  const tickNeeded = active || together.length > 0;
   useEffect(() => {
-    const i = setInterval(() => (tickFocus(), setNow(Date.now())), 1000);
+    if (!tickNeeded) return;
+    setNow(Date.now());
+    const i = setInterval(() => (tickMobileFocus(), setNow(Date.now())), 1000);
     return () => clearInterval(i);
-  }, []);
+  }, [tickNeeded]);
+  // Keep the screen awake only while a session is active (MOB-19).
+  useEffect(() => {
+    if (!active) return;
+    void activateKeepAwakeAsync("focus");
+    return () => void deactivateKeepAwake("focus");
+  }, [active]);
   const choices = useMemo(() => {
     const today = todayLocal();
     return derive(tasks, lists, scope).roots.filter((vm) => vm.task.status === "open" && (inSmartList("today", vm, today) || inSmartList("inbox", vm, today))).slice(0, 20);
@@ -62,7 +72,6 @@ export default function Focus() {
     return sec >= 60 ? `${sec >= 3600 ? `${Math.floor(sec / 3600)}h ` : ""}${Math.floor((sec % 3600) / 60)}m focused today` : null;
   }, [sessions]);
 
-  const active = timer.status === "running" || timer.status === "paused";
   const left = active && timer.mode === "pomodoro" ? (remainingMs(timer, now, cfg) ?? 0) : null;
   const shown = active ? (left ?? elapsedMs(timer, now)) : mode === "pomodoro" ? cfg.focusMin * 60_000 : 0;
   const onId = active ? timer.taskId : taskId;
@@ -93,7 +102,7 @@ export default function Focus() {
   return (
     <View style={[s.page, { paddingTop: insets.top, paddingBottom: insets.bottom + 16 }]}>
       <View style={s.top}>
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Hide focus" style={s.hide}>
+        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} accessibilityRole="button" accessibilityLabel="Hide focus" style={s.hide}>
           <Icon name="chevron-down" size={22} color={c.accentText} />
           <Text style={{ color: c.accentText, fontSize: 16, fontWeight: "500" }}>Hide</Text>
         </Pressable>

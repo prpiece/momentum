@@ -5,6 +5,17 @@ Each top-level bullet is one item. For a bigger release, give items a screenshot
 `  ![Alt text](whats-new/0.5.0/name.png)`, with the image in `public/whats-new/`. "What's new" then becomes a
 step-by-step tour. Screenshot lines are left out of the GitHub notes.
 
+## v1.7.1
+
+- **Safer sign-in and sign-out.** Cancelling or closing the "add this device's data" prompt now cancels the sign-in instead of wiping your data. Removing a device's data on sign-out also clears undo history, the focus timer, reminders and settings, so nothing carries over to the next account.
+- **Restoring a backup no longer touches your cloud copy.** Sync pauses while a backup is restored, so the restore can't be sent to your other devices as deletions.
+- **Reminders you don't lose.** Reminders that were due while the app was starting now show up, and Snooze until tomorrow 9:00 works at any time of day.
+- **Agents and the command line work again.** Every agent tool, including the ones that make lists, folders, habits and events, now works on desktop, and the hosted agent connection reads tasks correctly.
+- **Shared lists are safer.** Chat history stays with a list when its owner changes, view-only members can't move or change things by accident, and moving tasks into a shared list asks first.
+- **Calendar, repeat and habit fixes.** Evening tasks show on the right day in every time zone, repeating events survive the clocks going back, repeating tasks keep their time zone when edited on your phone, and quit and limit habits now remind you.
+- **Phone fixes.** Alarms no longer crash Android 14, the focus timer keeps your time while the phone sleeps, the date picker opens after a menu on iPhone, and background sync works while the phone is locked.
+- **Smoother and sturdier.** Big lists scroll more smoothly, popups and menus no longer close on you, the Board and Matrix views let you add the first task, and many smaller fixes to backups, imports, windows and the keyboard.
+
 ## v1.7.0
 
 - **See who's in a shared list with you.** When friends have the same shared list open, their faces show next to the list's filter, and a ring with their name marks the task each one has open.

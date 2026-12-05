@@ -74,8 +74,8 @@ export function NavBar({ position, style }: { position: BarPosition; style: BarS
     const avail = nav.clientWidth - (listsRef.current?.offsetWidth ?? 0) - GAP;
     setFit(fitItems(avail, widths, GAP, (moreRef.current?.offsetWidth ?? 0) + GAP));
   };
-  // Every render: counts and the focus badge change item widths. Same result, no re-render.
-  useLayoutEffect(measure);
+  // Re-measure when counts, destinations, or bar layout change; ResizeObserver handles window resizes.
+  useLayoutEffect(measure, [counts, dests.length, style, position]);
   useLayoutEffect(() => {
     const ro = new ResizeObserver(() => measure());
     if (navRef.current) ro.observe(navRef.current);

@@ -27,11 +27,13 @@ export default function ListScreen() {
   const [showDone, setShowDone] = useState(false);
   const list = lists[id];
   const smart = id === "someday" || id === "waiting" ? id : null;
+  const missing = !smart && id !== "upcoming" && !list;
   const title = id === "upcoming" ? "Upcoming" : smart === "someday" ? "Someday" : smart === "waiting" ? "Waiting" : (list?.name ?? "List");
   const { role, viewer } = useRole(id);
   const today = useToday();
-  // A viewer can't add here (D262): the + falls back to the default list.
-  useQuickAddContext(id === "upcoming" || smart === "waiting" || viewer ? {} : smart === "someday" ? { schedule: { kind: "someday" } } : { listId: id ?? INBOX_ID });
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace("/"));
+  // A viewer (or a deleted/nonexistent list) can't add here (D262): the + falls back to the default list / Inbox.
+  useQuickAddContext(id === "upcoming" || smart === "waiting" || viewer || missing ? {} : smart === "someday" ? { schedule: { kind: "someday" } } : { listId: list ? id : INBOX_ID });
 
   const { rows, open } = useMemo(() => {
     const d = derive(tasks, lists, scope);
@@ -77,11 +79,11 @@ export default function ListScreen() {
         <PageHeader
           title={title}
           sub={[viewer ? "View only" : role ? "Shared" : "", open ? `${open} open` : ""].filter(Boolean).join(" · ") || undefined}
-          back={{ label: "Browse", onPress: () => router.back() }}
-          actions={editable ? <IconButton icon="more-horizontal" label={`${title} options`} onPress={() => void listMenu(list, (v) => resolveColor(c, v, c.muted))} /> : null}
+          back={{ label: "Browse", onPress: goBack }}
+          actions={editable ? <IconButton icon="more-horizontal" label={`${title} options`} onPress={() => void listMenu(list, (v) => resolveColor(c, v, c.muted), goBack)} /> : null}
         />
       }
-      ListEmptyComponent={<Empty text="Nothing here" hint={id === "upcoming" ? "Tasks with a date after today show up here." : smart === "someday" ? "Tasks with no date yet. Add “someday” to a task to put it here." : smart === "waiting" ? "Tasks waiting for someone or another task. Try “Contract waiting @sam fri”." : `Tap + to add to ${title}.`} />}
+      ListEmptyComponent={<Empty text={missing ? "This list was deleted" : "Nothing here"} hint={missing ? "It was removed on this phone or another device." : id === "upcoming" ? "Tasks with a date after today show up here." : smart === "someday" ? "Tasks with no date yet. Add “someday” to a task to put it here." : smart === "waiting" ? "Tasks waiting for someone or another task. Try “Contract waiting @sam fri”." : `Tap + to add to ${title}.`} />}
       renderItem={({ item }) =>
         item.kind === "header" ? (
           <GroupHeader label={item.title} count={item.count} />

@@ -9,13 +9,20 @@ import type { Member } from "../../lib/sync/social";
 /** Lists and folders you are in with friends: who is in them, how many tasks are open, and Open / sharing settings. */
 export function SharedLists({ members, meId }: { members: Record<string, Member[]>; meId: string }) {
   const shares = useSocial((s) => s.shares);
+  const ready = useData((s) => s.ready);
   const lists = useData((s) => s.lists);
   const folders = useData((s) => s.folders);
   const tasks = useData((s) => s.tasks);
-  const active = useMemo(() => shares.filter((s) => s.status === "active"), [shares]);
+  const active = useMemo(
+    () =>
+      shares.filter(
+        (s) => s.status === "active" && (!ready || (s.kind === "list" ? !!lists[s.containerId] : !!folders[s.containerId])),
+      ),
+    [shares, ready, lists, folders],
+  );
   const open = useMemo(() => {
     const n: Record<string, number> = {};
-    for (const t of Object.values(tasks)) if (t.status === "open" && t.listId) n[t.listId] = (n[t.listId] ?? 0) + 1;
+    for (const t of Object.values(tasks)) if (t.status === "open" && !t.deletedAt && t.listId) n[t.listId] = (n[t.listId] ?? 0) + 1;
     return n;
   }, [tasks]);
   if (!active.length) return null;
@@ -40,11 +47,9 @@ export function SharedLists({ members, meId }: { members: Record<string, Member[
                   {n !== null && ` · ${n} open`}
                 </span>
               </span>
-              {s.role === "owner" && (
-                <button type="button" aria-label={`Sharing settings for ${name}`} title="Sharing settings" onClick={() => openShare(s.kind, s.containerId)} className="btn btn-ghost btn-sm icon-btn text-muted">
-                  <Settings2 size={15} strokeWidth={1.75} />
-                </button>
-              )}
+              <button type="button" aria-label={`Sharing settings for ${name}`} title="Sharing settings" onClick={() => openShare(s.kind, s.containerId)} className="btn btn-ghost btn-sm icon-btn text-muted">
+                <Settings2 size={15} strokeWidth={1.75} />
+              </button>
               {s.kind === "list" && exists && (
                 <button type="button" className="btn btn-ghost btn-sm text-fg-2" onClick={() => go(`list:${s.containerId}`)}>
                   Open
